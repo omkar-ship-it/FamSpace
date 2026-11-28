@@ -158,7 +158,7 @@ export function Burst({ show }: { show: boolean }) {
  * Press and hold. A tap stays a tap; holding for `ms` fires instead, and the
  * click that follows the release is swallowed.
  */
-export function useHold(onHold: () => void, ms = 650) {
+export function useHold(onHold: () => void, ms = 450) {
   const timer = useRef<number | null>(null);
   const fired = useRef(false);
   const [holding, setHolding] = useState(false);
@@ -179,59 +179,105 @@ export function useHold(onHold: () => void, ms = 650) {
 }
 
 /** A heart that floats up from where you held. */
-export function FloatHeart({ show }: { show: boolean }) {
+export function FloatHeart({ show, emoji = "❤️" }: { show: boolean; emoji?: string }) {
   return (
     <AnimatePresence>
       {show && (
-        <motion.span className="pointer-events-none absolute left-1/2 top-0 z-20 -translate-x-1/2 text-[30px]" initial={{ y: 0, opacity: 1, scale: 0.6 }} animate={{ y: -70, opacity: 0, scale: 1.4 }} exit={{ opacity: 0 }} transition={{ duration: 1.1, ease: "easeOut" }} aria-hidden="true">💛</motion.span>
+        <motion.span className="pointer-events-none absolute left-1/2 top-0 z-20 -translate-x-1/2 text-[30px]" initial={{ y: 0, opacity: 1, scale: 0.6 }} animate={{ y: -70, opacity: 0, scale: 1.4 }} exit={{ opacity: 0 }} transition={{ duration: 1.1, ease: "easeOut" }} aria-hidden="true">{emoji}</motion.span>
       )}
     </AnimatePresence>
   );
 }
 
 /** The big "hold to send" heart in someone's card. */
-export function HoldHeart({ name, onSend }: { name: string; onSend: () => void }) {
+export function HoldHeart({ name, onSend, onNote }: { name: string; onSend: () => void; onNote: () => void }) {
   const [sent, setSent] = useState(false);
-  const { holding, handlers } = useHold(() => { navigator.vibrate?.([90, 110, 160]); setSent(true); onSend(); window.setTimeout(() => setSent(false), 1600); }, 700);
+  const { holding, handlers } = useHold(() => { navigator.vibrate?.([90, 110, 160]); setSent(true); onSend(); window.setTimeout(() => setSent(false), 1600); }, 450);
   return (
     <div className="mt-5 flex flex-col items-center">
-      <button type="button" {...handlers} aria-label={`Hold to tell ${name} you're thinking of them`} className="relative grid h-20 w-20 select-none place-items-center rounded-full [touch-action:none]" style={{ background: "linear-gradient(135deg,#ffd27a,#f2a03d)" }}>
+      <button type="button" {...handlers} aria-label={`Hold to tell ${name} you're thinking of them`} className="relative grid h-20 w-20 select-none place-items-center rounded-full [touch-action:none]" style={{ background: "linear-gradient(135deg,#ff7a8f,#e2304f)", boxShadow: "0 10px 24px -10px rgba(226,48,79,.7)" }}>
         <motion.span animate={holding ? { scale: [1, 1.18, 1.05, 1.22] } : sent ? { scale: [1, 1.4, 1] } : { scale: 1 }} transition={holding ? { duration: 0.7 } : { duration: 0.5 }}>
           <Heart size={34} fill="#fff" className="text-white" />
         </motion.span>
-        <svg className="pointer-events-none absolute -inset-1.5" viewBox="0 0 92 92" width="92" height="92"><motion.circle cx="46" cy="46" r="43" fill="none" stroke="#f2a03d" strokeWidth="4" strokeLinecap="round" initial={false} animate={{ pathLength: holding ? 1 : 0 }} transition={{ duration: holding ? 0.7 : 0.2, ease: "linear" }} style={{ rotate: -90, transformOrigin: "50% 50%" }} /></svg>
+        <svg className="pointer-events-none absolute -inset-1.5" viewBox="0 0 92 92" width="92" height="92"><motion.circle cx="46" cy="46" r="43" fill="none" stroke="#e2304f" strokeWidth="4" strokeLinecap="round" initial={false} animate={{ pathLength: holding ? 1 : 0 }} transition={{ duration: holding ? 0.7 : 0.2, ease: "linear" }} style={{ rotate: -90, transformOrigin: "50% 50%" }} /></svg>
         <FloatHeart show={sent} />
       </button>
-      <p className="mt-2 text-[14px] font-medium text-[var(--soft)]">{sent ? `${name} will feel it 💛` : "Hold to send “thinking of you”"}</p>
+      <p className="mt-2 text-[14px] font-medium text-[var(--soft)]">{sent ? `${name} will feel it ❤️` : "Hold to send “thinking of you”"}</p>
+      <button type="button" onClick={onNote} className="mt-1 text-[14px] font-semibold text-[#d23a57]">Or send a note with it</button>
     </div>
   );
 }
 
-/** What arrives: their face inside a beating heart, and a way to send one back. */
-export function BuzzOverlay({ from, onClose, onBack }: { from: Person | null; onClose: () => void; onBack: () => void }) {
+/** What arrives: their face inside a beating heart (or their emoji), their words, and a way back. */
+export function BuzzOverlay({ from, emoji = "❤️", text, onClose, onBack, onNote }: { from: Person | null; emoji?: string; text?: string | null; onClose: () => void; onBack: () => void; onNote: () => void }) {
   const [back, setBack] = useState(false);
   useEffect(() => {
     if (!from) return;
     navigator.vibrate?.([90, 110, 160, 650, 90, 110, 160]);
-    const t = window.setTimeout(onClose, 7000);
+    const t = window.setTimeout(onClose, text ? 11000 : 7000);
     return () => window.clearTimeout(t);
-  }, [from, onClose]);
+  }, [from, onClose, text]);
   return (
     <AnimatePresence>
       {from && (
-        <motion.div className="fixed inset-0 z-[65] flex flex-col items-center justify-center px-8 text-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={{ background: "radial-gradient(circle at 50% 40%, rgba(255,214,140,.96), rgba(245,165,110,.97) 55%, rgba(222,120,150,.97))" }} onClick={onClose}>
+        <motion.div className="fixed inset-0 z-[65] flex flex-col items-center justify-center px-8 text-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={{ background: "radial-gradient(circle at 50% 38%, rgba(255,222,226,.97), rgba(255,145,165,.97) 55%, rgba(214,70,110,.97))" }} onClick={onClose}>
           <div className="relative grid h-56 w-56 place-items-center">
             {[0, 1, 2].map((i) => (
               <motion.span key={i} className="absolute inset-0 rounded-full border-2 border-white/60" initial={{ scale: 0.6, opacity: 0.8 }} animate={{ scale: 1.5, opacity: 0 }} transition={{ duration: 2.2, repeat: Infinity, delay: i * 0.7, ease: "easeOut" }} />
             ))}
-            <motion.span animate={{ scale: [1, 1.12, 1, 1.16, 1] }} transition={{ duration: 1.4, repeat: Infinity, times: [0, 0.12, 0.3, 0.42, 1] }} className="absolute text-[190px] leading-none drop-shadow-[0_12px_30px_rgba(180,60,60,.35)]">💛</motion.span>
-            <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ ...spring, delay: 0.2 }} className="relative mt-2"><Avatar p={from} size={84} ring={4} /></motion.span>
+            <motion.span initial={{ scale: 0.3 }} animate={{ scale: [1, 1.12, 1, 1.16, 1] }} transition={{ duration: 1.4, repeat: Infinity, times: [0, 0.12, 0.3, 0.42, 1] }} className="absolute text-[190px] leading-none drop-shadow-[0_14px_30px_rgba(150,20,50,.35)]">{emoji}</motion.span>
+            <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ ...spring, delay: 0.15 }} className="relative mt-2"><Avatar p={from} size={84} ring={4} /></motion.span>
           </div>
-          <motion.h2 initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.25 }} className="mt-6 text-[30px] font-bold leading-tight tracking-[-0.02em] text-[#4a1d1d]">{first(from.name)} is thinking of you</motion.h2>
-          <motion.button type="button" initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.4 }} onClick={(e) => { e.stopPropagation(); if (!back) { setBack(true); onBack(); window.setTimeout(onClose, 1300); } }} className="press mt-8 min-h-[54px] rounded-full bg-white px-7 text-[17px] font-bold text-[#c8566f] shadow-lg">
-            {back ? "Sent 💛" : "Send one back 💛"}
+          <motion.h2 initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.2 }} className="mt-6 text-[29px] font-bold leading-tight tracking-[-0.02em] text-[#4a0f1e]">{text ? `From ${first(from.name)}` : `${first(from.name)} is thinking of you`}</motion.h2>
+          {text && <motion.p initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.3 }} className="mt-3 max-w-[320px] rounded-[22px] bg-white/85 px-5 py-3.5 text-[19px] font-medium leading-snug text-[#4a0f1e] shadow-sm">“{text}”</motion.p>}
+          <motion.button type="button" initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.35 }} onClick={(e) => { e.stopPropagation(); if (!back) { setBack(true); onBack(); window.setTimeout(onClose, 1100); } }} className="press mt-7 min-h-[54px] rounded-full bg-white px-7 text-[17px] font-bold text-[#d23a57] shadow-lg">
+            {back ? "Sent ❤️" : "Send one back ❤️"}
           </motion.button>
-          <p className="mt-4 text-[13.5px] text-[#4a1d1d]/70">Tap anywhere to close</p>
+          <button type="button" onClick={(e) => { e.stopPropagation(); onClose(); onNote(); }} className="mt-3 text-[15px] font-semibold text-[#4a0f1e]/80">Reply with a note</button>
+          <p className="mt-5 text-[13px] text-[#4a0f1e]/60">Tap anywhere to close</p>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+/* ------------------------------------------------------------------ send love */
+
+export const LOVE = ["❤️", "💛", "🤗", "😘", "🥹", "🙏", "☕", "🌙"];
+const PHRASES = ["Thinking of you", "Miss you", "Love you", "Proud of you", "Call me when free", "Chai later?", "Good night", "Take care"];
+
+/** A buzz with something to say: pick a feeling, a few words if you like. */
+export function LoveSheet({ to, onClose, onSend }: { to: Person | null; onClose: () => void; onSend: (emoji: string, text: string) => void }) {
+  const [emoji, setEmoji] = useState("❤️");
+  const [text, setText] = useState("");
+  const send = () => { onSend(emoji, text.trim()); setText(""); setEmoji("❤️"); onClose(); };
+  return (
+    <AnimatePresence>
+      {to && (
+        <motion.div className="fixed inset-0 z-50 flex items-end justify-center" initial={{ opacity: 1 }} exit={{ opacity: 1 }}>
+          <motion.button type="button" aria-label="Close" className="absolute inset-0 bg-[#16201b]/40 backdrop-blur-[2px]" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
+          <motion.div role="dialog" aria-label={`Send love to ${first(to.name)}`} className="relative w-full rounded-t-[28px] bg-[var(--bg)] px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-3" initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={spring}>
+            <div className="mx-auto h-1.5 w-10 rounded-full bg-[var(--line)]" />
+            <div className="mt-4 flex items-center gap-3">
+              <span className="relative"><Avatar p={to} size={48} /><span className="absolute -bottom-1 -right-1 text-[20px]">{emoji}</span></span>
+              <div className="min-w-0 flex-1"><p className="text-[19px] font-semibold tracking-[-0.01em]">Send love to {first(to.name)}</p><p className="text-[13.5px] text-[var(--soft)]">Their phone buzzes with a heartbeat</p></div>
+            </div>
+            <div className="mt-4 grid grid-cols-8 gap-1.5">
+              {LOVE.map((e) => (
+                <motion.button key={e} type="button" whileTap={{ scale: 1.25 }} aria-label={`Send ${e}`} aria-pressed={emoji === e} onClick={() => setEmoji(e)} className="grid aspect-square place-items-center rounded-[14px] text-[24px] transition-colors" style={{ background: emoji === e ? "#ffe3e8" : "var(--card)", boxShadow: emoji === e ? "inset 0 0 0 2px #e2304f" : "none" }}>{e}</motion.button>
+              ))}
+            </div>
+            <div className="scroll -mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-1">
+              {PHRASES.map((ph) => (
+                <button key={ph} type="button" onClick={() => setText(ph)} className="press flex-none rounded-full px-3.5 py-2 text-[14px] font-medium" style={{ background: text === ph ? "#e2304f" : "var(--card)", color: text === ph ? "#fff" : "var(--ink)" }}>{ph}</button>
+              ))}
+            </div>
+            <form className="mt-3 flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
+              <input aria-label="Add a few words" value={text} maxLength={80} onChange={(e) => setText(e.target.value)} placeholder="Add a few words (optional)" className="field min-h-[50px] flex-1 text-[16px]" />
+              <button type="submit" className="press flex min-h-[50px] flex-none items-center gap-1.5 rounded-full px-5 text-[16px] font-bold text-white" style={{ background: "linear-gradient(135deg,#ff6f86,#e2304f)" }}>Send {emoji}</button>
+            </form>
+            <p className="mt-2 px-1 text-right text-[12px] text-[var(--faint)]"><span className="num">{text.length}</span>/80</p>
+          </motion.div>
         </motion.div>
       )}
     </AnimatePresence>

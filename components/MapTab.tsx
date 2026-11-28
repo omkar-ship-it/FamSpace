@@ -2,7 +2,7 @@
 
 import MapGL, { Layer, Marker, Source, type MapRef } from "react-map-gl/mapbox";
 import { AnimatePresence, motion, useAnimationControls } from "framer-motion";
-import { ChevronDown, BatteryCharging, BatteryLow, BatteryMedium, BatteryFull, Crosshair, MapPin, Navigation, Phone, HandHeart, ChevronUp, LocateFixed } from "lucide-react";
+import { ChevronDown, Heart, BatteryCharging, BatteryLow, BatteryMedium, BatteryFull, Crosshair, MapPin, Navigation, Phone, HandHeart, ChevronUp, LocateFixed } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ago, away, clock, first, metres, useAreaName, useNow, type CircleState, type Member } from "./client";
 import type { Pos, ShareStatus } from "./sharing";
@@ -43,13 +43,14 @@ export function useWhere(m: Member, now: number) {
   return { line: area ? `Near ${area}` : "On the map", tone: "ink" as const, when };
 }
 
-function MemberRow({ m, meId, myPos, onPick, now, sos, onBuzz }: { m: Member; meId: string; myPos: Pos | null; onPick: (m: Member) => void; now: number; sos: boolean; onBuzz: (m: Member) => void }) {
+function MemberRow({ m, meId, myPos, onPick, now, sos, onBuzz, onLove }: { m: Member; meId: string; myPos: Pos | null; onPick: (m: Member) => void; now: number; sos: boolean; onBuzz: (m: Member) => void; onLove: (m: Member) => void }) {
   const w = useWhere(m, now);
   const dist = myPos && m.location && m.id !== meId ? away(metres(myPos, m.location)) : null;
   const [sent, setSent] = useState(false);
   const hold = useHold(() => { if (m.id === meId) return; navigator.vibrate?.([90, 110, 160]); setSent(true); onBuzz(m); window.setTimeout(() => setSent(false), 1200); });
   return (
-    <button type="button" onClick={() => onPick(m)} {...(m.id === meId ? {} : hold.handlers)} className="press flex w-full select-none items-center gap-3.5 rounded-[18px] px-2 py-2.5 text-left hover:bg-[var(--sunk)]" style={{ background: hold.holding ? "var(--warm-soft)" : undefined }}>
+    <div className="flex items-center rounded-[18px] hover:bg-[var(--sunk)]" style={{ background: hold.holding ? "#ffe3e8" : undefined }}>
+    <button type="button" onClick={() => onPick(m)} {...(m.id === meId ? {} : hold.handlers)} className="press flex min-w-0 flex-1 select-none items-center gap-3.5 px-2 py-2.5 text-left">
       <span className="relative">
         <FloatHeart show={sent} />
         <Avatar p={m} size={50} />
@@ -67,6 +68,9 @@ function MemberRow({ m, meId, myPos, onPick, now, sos, onBuzz }: { m: Member; me
         {dist && <span className="text-[12.5px] text-[var(--faint)]">{dist}</span>}
       </span>
     </button>
+    {/* Quiet, always there: the way in to sending love, for anyone who hasn't found the hold. */}
+    {m.id !== meId && <button type="button" aria-label={`Send love to ${m.name}`} onClick={() => onLove(m)} className="press mr-1 grid h-10 w-10 flex-none place-items-center rounded-full text-[#e2304f]/70 hover:bg-[#ffe3e8] hover:text-[#e2304f]"><Heart size={19} /></button>}
+    </div>
   );
 }
 
@@ -85,11 +89,11 @@ function Pin({ m, me, sos, onClick, now, onBuzz }: { m: Member; me: boolean; sos
   );
 }
 
-export function MemberSheet({ m, meId, open, onClose, myPos, onNudge, onCheckin, now, onBuzz }: { m: Member | null; meId: string; open: boolean; onClose: () => void; myPos: Pos | null; onNudge: (m: Member) => void; onCheckin: () => void; now: number; onBuzz: (m: Member) => void }) {
+export function MemberSheet({ m, meId, open, onClose, myPos, onNudge, onCheckin, now, onBuzz, onLove }: { m: Member | null; meId: string; open: boolean; onClose: () => void; myPos: Pos | null; onNudge: (m: Member) => void; onCheckin: () => void; now: number; onBuzz: (m: Member) => void; onLove: (m: Member) => void }) {
   return (
     <Sheet open={open} onClose={onClose}>
       {m && <MemberBody m={m} meId={meId} myPos={myPos} onNudge={onNudge} onCheckin={onCheckin} now={now} />}
-      {m && m.id !== meId && <HoldHeart name={first(m.name)} onSend={() => onBuzz(m)} />}
+      {m && m.id !== meId && <HoldHeart name={first(m.name)} onSend={() => onBuzz(m)} onNote={() => { onClose(); onLove(m); }} />}
     </Sheet>
   );
 }
@@ -166,9 +170,9 @@ function SosButton({ onFire }: { onFire: () => void }) {
   );
 }
 
-export function MapTab({ state, meId, myPos, share, onShare, onCheckin, onSos, onNudge, focus, onFocused, onSwitch, notice, onBuzz }: {
+export function MapTab({ state, meId, myPos, share, onShare, onCheckin, onSos, onNudge, focus, onFocused, onSwitch, notice, onBuzz, onLove }: {
   state: CircleState; meId: string; myPos: Pos | null; share: ShareStatus; onShare: () => void;
-  onCheckin: () => void; onSos: () => void; onNudge: (m: Member) => void; focus: string | null; onFocused: () => void; onSwitch: () => void; notice?: React.ReactNode; onBuzz: (m: Member) => void;
+  onCheckin: () => void; onSos: () => void; onNudge: (m: Member) => void; focus: string | null; onFocused: () => void; onSwitch: () => void; notice?: React.ReactNode; onBuzz: (m: Member) => void; onLove: (m: Member) => void;
 }) {
   const map = useRef<MapRef>(null);
   const now = useNow(20_000);
@@ -296,8 +300,8 @@ export function MapTab({ state, meId, myPos, share, onShare, onCheckin, onSos, o
               </span>
             </button>
           )}
-          {ordered.map((m) => <MemberRow key={m.id} m={m} meId={meId} myPos={myPos} onPick={pick} now={now} sos={m.id === sosBy} onBuzz={onBuzz} />)}
-          {members.length > 1 && <p className="px-3 pt-1 text-center text-[12.5px] text-[var(--faint)]">Press and hold someone to send “thinking of you” 💛</p>}
+          {ordered.map((m) => <MemberRow key={m.id} m={m} meId={meId} myPos={myPos} onPick={pick} now={now} sos={m.id === sosBy} onBuzz={onBuzz} onLove={onLove} />)}
+          {members.length > 1 && <p className="px-3 pt-1 text-center text-[12.5px] text-[var(--faint)]">Tap ♡ to send love, or hold someone for a quick one</p>}
           {members.length === 1 && (
             <p className="mx-2 mt-2 rounded-[18px] bg-[var(--warm-soft)] p-4 text-[14.5px] leading-snug">It&apos;s just you so far. Open the <b>Circle</b> tab to invite your family with a code.</p>
           )}
@@ -307,7 +311,7 @@ export function MapTab({ state, meId, myPos, share, onShare, onCheckin, onSos, o
         </div>
       </motion.section>
 
-      <MemberSheet m={live} meId={meId} open={open} onClose={() => setOpen(false)} myPos={myPos} onNudge={onNudge} onCheckin={() => { setOpen(false); onCheckin(); }} now={now} onBuzz={onBuzz} />
+      <MemberSheet m={live} meId={meId} open={open} onClose={() => setOpen(false)} myPos={myPos} onNudge={onNudge} onCheckin={() => { setOpen(false); onCheckin(); }} now={now} onBuzz={onBuzz} onLove={onLove} />
     </div>
   );
 }

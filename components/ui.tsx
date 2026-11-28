@@ -8,7 +8,9 @@ export const spring = { type: "spring", stiffness: 420, damping: 36 } as const;
 
 export function Avatar({ p, size = 44, ring = 0, className = "" }: { p: { name: string | null; photoUrl: string | null; hue: number }; size?: number; ring?: number; className?: string }) {
   const [broken, setBroken] = useState(false);
-  const initials = (p.name ?? "?").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+  // Letters only: half an emoji makes a "?" box ("Elephant 🐘" is "E", not "E?").
+  const words = (p.name ?? "?").trim().split(/\s+/);
+  const initials = words.map((w) => Array.from(w).find((ch) => /[\p{L}\p{N}]/u.test(ch))).filter(Boolean).slice(0, 2).join("").toUpperCase() || Array.from(p.name ?? "?")[0];
   return (
     <span
       className={`relative inline-grid flex-none place-items-center overflow-hidden rounded-full font-semibold text-white ${className}`}
