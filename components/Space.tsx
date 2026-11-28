@@ -46,7 +46,7 @@ export function Composer({ open, onClose, circleId, prompt, onPosted }: { open: 
       {photo && (
         <div className="relative mt-2 overflow-hidden rounded-[18px]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photo} alt="" className="max-h-[42dvh] w-full object-cover" />
+          <img src={photo} alt="" className="max-h-[320px] w-full object-cover" />
           <button type="button" aria-label="Remove photo" onClick={() => setPhoto(null)} className="absolute right-2.5 top-2.5 grid h-8 w-8 place-items-center rounded-full bg-black/55 text-white"><X size={16} /></button>
         </div>
       )}
@@ -203,8 +203,8 @@ function Thread({ p, me, onClose, onReact, onReply, onDelete }: { p: Post | null
   return (
     <Sheet open={Boolean(p)} onClose={onClose} wide>
       {p && (
-        <div className="flex max-h-[calc(92dvh-96px)] flex-col">
-          <div className="scroll min-h-0 flex-1 pb-2 pt-2">
+        <div>
+          <div className="pb-2 pt-2">
             <Header p={p} me={me} onDelete={() => { onClose(); onDelete(); }} />
             <Body p={p} me={me} clamp={false} />
             <div className="mt-4 flex flex-wrap gap-1.5">
@@ -234,7 +234,7 @@ function Thread({ p, me, onClose, onReact, onReply, onDelete }: { p: Post | null
             </ul>
             <div ref={end} />
           </div>
-          <form className="flex flex-none items-end gap-2 border-t border-[var(--line)] pt-3" onSubmit={(e) => { e.preventDefault(); send(); }}>
+          <form className="sticky -bottom-6 -mx-5 flex items-end gap-2 border-t border-[var(--line)] bg-[var(--bg)] px-5 pb-6 pt-3" onSubmit={(e) => { e.preventDefault(); send(); }}>
             <Avatar p={me} size={36} />
             <textarea aria-label="Reply" rows={1} value={text} maxLength={500} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder={`Reply to ${p.author.id === me.id ? "everyone" : first(p.author.name)}…`} className="max-h-28 min-h-[42px] min-w-0 flex-1 resize-none rounded-[21px] bg-white px-4 py-2.5 text-[16px] leading-snug outline-none ring-1 ring-[var(--line)] transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]" />
             <button type="submit" aria-label="Send reply" disabled={!text.trim() || sending} className="press grid h-[42px] w-[42px] flex-none place-items-center rounded-full bg-[var(--brand)] text-white disabled:opacity-30"><ArrowUp size={20} /></button>
@@ -330,7 +330,7 @@ export function Space({ state, me, onAddMoment, onAnswer, refreshKey }: { state:
         </div>
       </header>
 
-      <div className="mx-auto max-w-[620px] px-3 pb-32 pt-3 sm:px-4">
+      <div className="mx-auto max-w-[620px] px-3 pb-32 pt-3">
         <button type="button" onClick={onAddMoment} className="press flex w-full items-center gap-3 rounded-[22px] bg-white py-3 pl-3 pr-3 text-left">
           <Avatar p={me} size={38} />
           <span className="min-w-0 flex-1 truncate text-[16px] text-[var(--faint)]">Share something with {state.circle.name}…</span>

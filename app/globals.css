@@ -47,3 +47,29 @@ input, textarea { font: inherit; color: inherit; }
 .mapboxgl-marker { opacity: 1 !important; }
 .mapboxgl-ctrl-logo, .mapboxgl-ctrl-attrib { opacity: 0.55; }
 @media (prefers-reduced-motion: reduce) { .pulse, .sos-pulse { animation: none; } }
+
+/* ---------- the phone frame ---------- */
+.sf-stage { position: fixed; inset: 0; background: var(--bg); }
+.sf-phone { position: absolute; inset: 0; overflow: hidden; background: var(--bg); transform: translateZ(0); }
+.sf-phone > * { height: 100%; overflow-y: auto; }
+.sf-aside { display: none; }
+@media (min-width: 640px) and (min-height: 620px) {
+  .sf-stage {
+    display: flex; align-items: center; justify-content: center; gap: 72px;
+    background:
+      radial-gradient(1200px 600px at 15% 10%, #e6efe9 0%, transparent 60%),
+      radial-gradient(900px 500px at 90% 90%, #fbeee0 0%, transparent 55%),
+      #f1eee8;
+  }
+  .sf-phone {
+    position: relative; inset: auto; flex: none;
+    width: 402px; height: min(874px, calc(100dvh - 48px));
+    border-radius: 46px;
+    box-shadow: 0 0 0 10px #16201b, 0 0 0 11px #2c3833, 0 40px 80px -30px rgba(22, 32, 27, 0.55);
+  }
+}
+@media (min-width: 1040px) and (min-height: 620px) {
+  .sf-aside { display: block; width: 300px; }
+}
+button, a, label { touch-action: manipulation; }
+button { -webkit-user-select: none; user-select: none; }

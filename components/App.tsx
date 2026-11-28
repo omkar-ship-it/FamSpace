@@ -10,6 +10,7 @@ import { Space, Composer } from "./Space";
 import { CircleTab } from "./CircleTab";
 import { enablePush, isInstalled, isIos, pushState, useSharing, type Pos } from "./sharing";
 import { Avatar, Sheet, Spinner, Toasts, spring, useToast } from "./ui";
+import { Frame, useInstall } from "./Frame";
 
 type MeData = { me: Me | null; circles?: CircleSummary[]; testMode: boolean };
 type Tab = "map" | "space" | "circle";
@@ -20,7 +21,7 @@ const store = {
 };
 
 export default function App({ joinCode }: { joinCode?: string }) {
-  return <Toasts><Root joinCode={joinCode} /></Toasts>;
+  return <Frame><Toasts><Root joinCode={joinCode} /></Toasts></Frame>;
 }
 
 function Root({ joinCode }: { joinCode?: string }) {
@@ -42,7 +43,7 @@ function Root({ joinCode }: { joinCode?: string }) {
   }, [joinCode]);
   useEffect(() => { if (joinCode) window.history.replaceState(null, "", "/"); }, [joinCode]);
 
-  if (!data) return <div className="grid h-dvh place-items-center"><Spinner size={28} /></div>;
+  if (!data) return <div className="grid h-full place-items-center"><Spinner size={28} /></div>;
   if (!data.me) return <Welcome testMode={data.testMode} joining={joining} onDone={load} />;
   if (!data.me.name) return <Profile me={data.me} onDone={load} />;
   const alreadyIn = joining && data.circles?.some((c) => c.name === joining.name);
@@ -223,6 +224,34 @@ function MySos({ state, onResolve }: { state: CircleState; onResolve: () => void
   );
 }
 
+/** "Add SafeFam to your Home Screen": once, on phones, until it's installed or dismissed. */
+function InstallNotice() {
+  const inst = useInstall();
+  const [gone, setGone] = useState(() => store.get("sf_install_seen") === "1");
+  const [howIos, setHowIos] = useState(false);
+  const say = useToast();
+  if (gone || !inst.can) return null;
+  const close = () => { store.set("sf_install_seen", "1"); setGone(true); };
+  return (
+    <div className="mx-2 mb-2 mt-1 rounded-[18px] bg-white p-3.5">
+      <div className="flex items-center gap-3">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/icon.svg" alt="" className="h-10 w-10 flex-none rounded-[12px]" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15.5px] font-semibold">Put SafeFam on your Home Screen</span>
+          <span className="block text-[13.5px] leading-snug text-[var(--soft)]">Opens like an app, and alerts can reach you</span>
+        </span>
+        <button type="button" aria-label="Not now" onClick={close} className="press grid h-8 w-8 flex-none place-items-center rounded-full text-[var(--faint)]">✕</button>
+      </div>
+      {howIos ? (
+        <p className="mt-3 rounded-[14px] bg-[var(--sunk)] px-3.5 py-2.5 text-[14px] leading-snug">In Safari, tap <Share size={14} className="mb-0.5 inline" /> <b>Share</b>, then <b>Add to Home Screen</b>.</p>
+      ) : (
+        <button type="button" onClick={async () => { if (inst.can === "ios") setHowIos(true); else if (await inst.install()) { say("SafeFam is on your Home Screen"); close(); } }} className="btn btn-primary mt-3 min-h-[44px] w-full text-[15px]">Add to Home Screen</button>
+      )}
+    </div>
+  );
+}
+
 function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSummary[]; reload: () => void; onAddCircle: () => void }) {
   const say = useToast();
   const [cid, setCid] = useState<string>(() => {
@@ -266,20 +295,19 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
   const nudge = async (m: Member) => { await api(`/api/circles/${current.id}/nudge`, { body: { userId: m.id } }).then(() => say(`Asked ${first(m.name)}`)).catch((e) => say(e.message)); };
   const meMember = useMemo(() => ({ id: me.id, name: me.name, photoUrl: me.photoUrl, hue: me.hue }), [me]);
 
-  if (!state) return <div className="grid h-dvh place-items-center"><Spinner size={28} /></div>;
+  if (!state) return <div className="grid h-full place-items-center"><Spinner size={28} /></div>;
 
   return (
     <div className="fixed inset-0 flex flex-col bg-[var(--bg)]">
       <main className="relative min-h-0 flex-1">
         <AnimatePresence>{state.sos && state.sos.by !== me.id && <SosBanner key="sos" state={state} meId={me.id} onSee={(id) => { setTab("map"); setFocus(id); }} onResolve={resolve} />}</AnimatePresence>
         <div className="h-full" hidden={tab !== "map"}>
-          <MapTab state={state} meId={me.id} myPos={share.pos} share={share.status} onShare={share.start} onCheckin={() => setSheet("checkin")} onSos={sos} onNudge={nudge} focus={focus} onFocused={() => setFocus(null)} onSwitch={() => setSheet("switch")} />
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between px-4 pt-[max(env(safe-area-inset-top),14px)] md:left-[404px]">
-            <button type="button" onClick={() => setSheet("switch")} className="press pointer-events-auto flex min-h-[46px] items-center gap-2 rounded-full bg-white/95 pl-3 pr-3.5 text-[16px] font-semibold shadow-[0_8px_24px_-10px_rgba(0,0,0,.35)] backdrop-blur md:hidden" style={{ visibility: state.sos && !mySos ? "hidden" : "visible" }}>
+          <MapTab state={state} meId={me.id} myPos={share.pos} share={share.status} onShare={share.start} onCheckin={() => setSheet("checkin")} onSos={sos} onNudge={nudge} focus={focus} onFocused={() => setFocus(null)} onSwitch={() => setSheet("switch")} notice={<InstallNotice />} />
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between px-4 pt-[max(env(safe-area-inset-top),14px)]">
+            <button type="button" onClick={() => setSheet("switch")} className="press pointer-events-auto flex min-h-[46px] items-center gap-2 rounded-full bg-white/95 pl-3 pr-3.5 text-[16px] font-semibold shadow-[0_8px_24px_-10px_rgba(0,0,0,.35)] backdrop-blur" style={{ visibility: state.sos && !mySos ? "hidden" : "visible" }}>
               <span className="text-[20px]">{state.circle.emoji}</span><span className="max-w-[46vw] truncate">{state.circle.name}</span><ChevronDown size={17} className="text-[var(--soft)]" />
               {unreadElsewhere > 0 && <span className="h-2 w-2 rounded-full bg-[var(--warm)]" />}
             </button>
-            <span className="hidden md:block" />
             <button type="button" aria-label="You" onClick={() => setSheet("me")} className="press pointer-events-auto rounded-full shadow-[0_8px_24px_-10px_rgba(0,0,0,.35)]" style={{ visibility: state.sos && !mySos ? "hidden" : "visible" }}><Avatar p={me} size={46} ring={3} /></button>
           </div>
         </div>

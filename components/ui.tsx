@@ -25,8 +25,8 @@ export function Avatar({ p, size = 44, ring = 0, className = "" }: { p: { name: 
   );
 }
 
-/** A bottom sheet on phones, a centred card on wider screens. */
-export function Sheet({ open, onClose, title, children, wide = false }: { open: boolean; onClose: () => void; title?: string; children: React.ReactNode; wide?: boolean }) {
+/** A bottom sheet, sized to the app frame. */
+export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title?: string; children: React.ReactNode; wide?: boolean }) {
   useEffect(() => {
     if (!open) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -36,12 +36,12 @@ export function Sheet({ open, onClose, title, children, wide = false }: { open: 
   return (
     <AnimatePresence>
       {open && (
-        <motion.div className="fixed inset-0 z-50 flex items-end justify-center md:items-center" initial={{ opacity: 1 }} exit={{ opacity: 1 }}>
+        <motion.div className="fixed inset-0 z-50 flex items-end justify-center" initial={{ opacity: 1 }} exit={{ opacity: 1 }}>
           <motion.button type="button" aria-label="Close" className="absolute inset-0 bg-[#16201b]/40 backdrop-blur-[2px]" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
           <motion.div
             role="dialog"
             aria-label={title}
-            className={`relative max-h-[92dvh] w-full overflow-hidden rounded-t-[28px] bg-[var(--bg)] pb-[env(safe-area-inset-bottom)] shadow-2xl md:rounded-[28px] ${wide ? "md:max-w-[560px]" : "md:max-w-[440px]"}`}
+            className="relative flex max-h-[92%] w-full flex-col overflow-hidden rounded-t-[28px] bg-[var(--bg)] pb-[env(safe-area-inset-bottom)] shadow-2xl"
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
@@ -51,14 +51,14 @@ export function Sheet({ open, onClose, title, children, wide = false }: { open: 
             dragElastic={{ top: 0, bottom: 0.6 }}
             onDragEnd={(_, i) => (i.offset.y > 110 || i.velocity.y > 600) && onClose()}
           >
-            <div className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-[var(--line)] md:hidden" />
+            <div className="mx-auto mt-2.5 h-1.5 w-10 flex-none rounded-full bg-[var(--line)]" />
             {title && (
-              <div className="flex items-center justify-between px-5 pb-1 pt-3">
+              <div className="flex flex-none items-center justify-between px-5 pb-1 pt-3">
                 <h2 className="text-[19px] font-semibold tracking-[-0.01em]">{title}</h2>
                 <button type="button" onClick={onClose} aria-label="Close" className="press grid h-9 w-9 place-items-center rounded-full bg-[var(--sunk)]"><X size={18} /></button>
               </div>
             )}
-            <div className="scroll max-h-[calc(92dvh-60px)] px-5 pb-6 pt-2">{children}</div>
+            <div className="scroll min-h-0 flex-1 px-5 pb-6 pt-2">{children}</div>
           </motion.div>
         </motion.div>
       )}

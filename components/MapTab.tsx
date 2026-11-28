@@ -158,9 +158,9 @@ function SosButton({ onFire }: { onFire: () => void }) {
   );
 }
 
-export function MapTab({ state, meId, myPos, share, onShare, onCheckin, onSos, onNudge, focus, onFocused, onSwitch }: {
+export function MapTab({ state, meId, myPos, share, onShare, onCheckin, onSos, onNudge, focus, onFocused, onSwitch, notice }: {
   state: CircleState; meId: string; myPos: Pos | null; share: ShareStatus; onShare: () => void;
-  onCheckin: () => void; onSos: () => void; onNudge: (m: Member) => void; focus: string | null; onFocused: () => void; onSwitch: () => void;
+  onCheckin: () => void; onSos: () => void; onNudge: (m: Member) => void; focus: string | null; onFocused: () => void; onSwitch: () => void; notice?: React.ReactNode;
 }) {
   const map = useRef<MapRef>(null);
   const now = useNow(20_000);
@@ -189,8 +189,7 @@ export function MapTab({ state, meId, myPos, share, onShare, onCheckin, onSos, o
     if (!map.current || !pts.length) return;
     if (pts.length === 1) { map.current.flyTo({ center: [pts[0].lng, pts[0].lat], zoom: 14.5, duration: animate ? 900 : 0 }); return; }
     const lats = pts.map((p) => p.lat), lngs = pts.map((p) => p.lng);
-    const wide = window.innerWidth >= 768;
-    map.current.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: wide ? { top: 90, bottom: 90, left: 440, right: 90 } : { top: 110, bottom: 360, left: 60, right: 60 }, maxZoom: 15, duration: animate ? 900 : 0 });
+    map.current.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: { top: 110, bottom: 360, left: 60, right: 60 }, maxZoom: 15, duration: animate ? 900 : 0 });
   }, [located, state.places]);
 
   useEffect(() => {
@@ -201,7 +200,7 @@ export function MapTab({ state, meId, myPos, share, onShare, onCheckin, onSos, o
 
   const pick = useCallback((m: Member) => {
     setPicked(m); setOpen(true);
-    if (m.location) map.current?.flyTo({ center: [m.location.lng, m.location.lat], zoom: 15.5, duration: 800, padding: { bottom: window.innerWidth >= 768 ? 0 : 280, top: 0, left: window.innerWidth >= 768 ? 380 : 0, right: 0 } });
+    if (m.location) map.current?.flyTo({ center: [m.location.lng, m.location.lat], zoom: 15.5, duration: 800, padding: { bottom: 280, top: 0, left: 0, right: 0 } });
   }, []);
 
   // A notification or the SOS banner can ask to look at someone.
@@ -255,7 +254,7 @@ export function MapTab({ state, meId, myPos, share, onShare, onCheckin, onSos, o
       )}
 
       {/* Map controls */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--panel)+14px)] z-10 flex items-end justify-between px-4 md:bottom-6 md:left-[404px] md:right-0" style={{ ["--panel" as string]: tall ? "62dvh" : "248px" }}>
+      <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--panel)+14px)] z-10 flex items-end justify-between px-4" style={{ ["--panel" as string]: tall ? "64%" : "248px" }}>
         <button type="button" onClick={onCheckin} className="press pointer-events-auto flex min-h-[50px] items-center gap-2 rounded-full bg-white px-5 text-[15.5px] font-semibold text-[var(--brand-ink)] shadow-[0_8px_24px_-10px_rgba(0,0,0,.35)]"><HandHeart size={19} className="text-[var(--brand)]" />Check in</button>
         <div className="pointer-events-auto flex flex-col items-center gap-3">
           <button type="button" aria-label="Show everyone" onClick={() => fitAll()} className="press grid h-12 w-12 place-items-center rounded-full bg-white shadow-[0_8px_24px_-10px_rgba(0,0,0,.35)]"><Crosshair size={21} /></button>
@@ -266,20 +265,20 @@ export function MapTab({ state, meId, myPos, share, onShare, onCheckin, onSos, o
       {/* People panel: bottom sheet on phones, side card on desktop */}
       <motion.section
         aria-label="People"
-        className="absolute inset-x-0 bottom-0 z-20 flex flex-col rounded-t-[28px] bg-[var(--bg)] shadow-[0_-10px_40px_-18px_rgba(0,0,0,.35)] md:inset-y-4 md:left-4 md:right-auto md:!h-auto md:w-[380px] md:rounded-[28px]"
-        animate={{ height: tall ? "62dvh" : 248 }}
+        className="absolute inset-x-0 bottom-0 z-20 flex flex-col rounded-t-[28px] bg-[var(--bg)] shadow-[0_-10px_40px_-18px_rgba(0,0,0,.35)]"
+        animate={{ height: tall ? "64%" : 248 }}
         transition={spring}
         style={{ height: 248 }}
       >
-        <button type="button" onClick={() => setTall(!tall)} aria-label={tall ? "Show less" : "Show more"} className="flex flex-none flex-col items-center pt-2.5 md:hidden">
+        <button type="button" onClick={() => setTall(!tall)} aria-label={tall ? "Show less" : "Show more"} className="flex flex-none flex-col items-center pt-2.5">
           <span className="h-1.5 w-10 rounded-full bg-[var(--line)]" />
         </button>
-        <div className="flex flex-none items-center justify-between px-5 pb-1 pt-2 md:pt-5">
-          <button type="button" onClick={onSwitch} className="press flex min-w-0 items-center gap-1.5 text-left"><h2 className="truncate text-[19px] font-semibold tracking-[-0.01em]">{state.circle.emoji} {state.circle.name}</h2><ChevronDown size={17} className="hidden flex-none text-[var(--soft)] md:block" /></button>
-          <button type="button" onClick={() => setTall(!tall)} className="press flex items-center gap-1 text-[14px] font-medium text-[var(--soft)] md:hidden">{members.length} {members.length === 1 ? "person" : "people"}<motion.span animate={{ rotate: tall ? 180 : 0 }}><ChevronUp size={17} /></motion.span></button>
-          <span className="hidden text-[14px] text-[var(--soft)] md:block">{members.length} {members.length === 1 ? "person" : "people"}</span>
+        <div className="flex flex-none items-center justify-between px-5 pb-1 pt-2">
+          <button type="button" onClick={onSwitch} className="press flex min-w-0 items-center gap-1.5 text-left"><h2 className="truncate text-[19px] font-semibold tracking-[-0.01em]">{state.circle.emoji} {state.circle.name}</h2><ChevronDown size={17} className="hidden flex-none text-[var(--soft)]" /></button>
+          <button type="button" onClick={() => setTall(!tall)} className="press flex items-center gap-1 text-[14px] font-medium text-[var(--soft)]">{members.length} {members.length === 1 ? "person" : "people"}<motion.span animate={{ rotate: tall ? 180 : 0 }}><ChevronUp size={17} /></motion.span></button>
         </div>
-        <div className="scroll min-h-0 flex-1 px-3 pb-3 md:h-auto">
+        <div className="scroll min-h-0 flex-1 px-3 pb-3">
+          {notice}
           {share !== "live" && state.sharing && (
             <button type="button" onClick={onShare} className="press mx-2 mb-2 mt-1 flex w-[calc(100%-1rem)] items-center gap-3 rounded-[18px] bg-[var(--brand)] p-3.5 text-left text-white">
               <span className="grid h-10 w-10 flex-none place-items-center rounded-full bg-white/15"><LocateFixed size={20} /></span>

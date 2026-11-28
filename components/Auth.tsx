@@ -69,7 +69,7 @@ export function Welcome({ onDone, joining }: { onDone: () => void; testMode?: bo
   const digits = phone.replace(/\D/g, "");
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-[460px] flex-col px-6 pb-[max(env(safe-area-inset-bottom),24px)] pt-[max(env(safe-area-inset-top),20px)]">
+    <main className="mx-auto flex min-h-full max-w-[460px] flex-col px-6 pb-[max(env(safe-area-inset-bottom),24px)] pt-[max(env(safe-area-inset-top),20px)]">
       <AnimatePresence mode="wait" initial={false}>
         {step === "hello" && (
           <motion.section key="hello" {...slide} className="flex flex-1 flex-col">
@@ -146,7 +146,7 @@ export function Profile({ me, onDone }: { me: Me; onDone: () => void }) {
     catch (e) { setErr((e as Error).message); setBusy(null); }
   };
   return (
-    <main className="mx-auto flex min-h-dvh max-w-[460px] flex-col px-6 pb-[max(env(safe-area-inset-bottom),24px)] pt-[max(env(safe-area-inset-top),28px)]">
+    <main className="mx-auto flex min-h-full max-w-[460px] flex-col px-6 pb-[max(env(safe-area-inset-bottom),24px)] pt-[max(env(safe-area-inset-top),28px)]">
       <motion.section {...slide} className="flex flex-1 flex-col">
         <h1 className="text-[30px] font-semibold leading-tight tracking-[-0.03em]">Who&apos;s joining?</h1>
         <p className="mt-2 text-[16px] text-[var(--soft)]">A name and a face, so your family knows it&apos;s you on the map.</p>
@@ -199,7 +199,7 @@ export function CircleSetup({ me, onDone, onBack, presetCode }: { me: Me; onDone
   const surname = (me.name ?? "").trim().split(" ").slice(1).join(" ");
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-[460px] flex-col px-6 pb-[max(env(safe-area-inset-bottom),24px)] pt-[max(env(safe-area-inset-top),20px)]">
+    <main className="mx-auto flex min-h-full max-w-[460px] flex-col px-6 pb-[max(env(safe-area-inset-bottom),24px)] pt-[max(env(safe-area-inset-top),20px)]">
       <AnimatePresence mode="wait" initial={false}>
         {mode === "pick" && (
           <motion.section key="pick" {...slide} className="flex flex-1 flex-col">
