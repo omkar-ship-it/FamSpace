@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ago, first, upload, usePoll, useAreaName, type CircleState, type CircleSummary, type Me, type Member } from "./client";
 import { Welcome, Profile, CircleSetup } from "./Auth";
 import { MapTab } from "./MapTab";
-import { Space, Composer } from "./Space";
+import { Space } from "./Space";
 import { CircleTab } from "./CircleTab";
 import { enablePush, isInstalled, isIos, pushState, useSharing, type Pos } from "./sharing";
 import { Avatar, Sheet, Spinner, Toasts, spring, useToast } from "./ui";
@@ -260,8 +260,7 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
     return [q, saved].find((x) => x && circles.some((c) => c.id === x)) ?? circles[0].id;
   });
   const [tab, setTab] = useState<Tab>(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "space" ? "space" : "map"));
-  const [sheet, setSheet] = useState<"me" | "checkin" | "switch" | "compose" | null>(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("checkin") ? "checkin" : null));
-  const [prompt, setPrompt] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<"me" | "checkin" | "switch" | null>(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("checkin") ? "checkin" : null));
   const [focus, setFocus] = useState<string | null>(null);
   const [postKey, setPostKey] = useState(0);
   useEffect(() => { if (window.location.search) window.history.replaceState(null, "", "/"); }, []);
@@ -311,7 +310,7 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
             <button type="button" aria-label="You" onClick={() => setSheet("me")} className="press pointer-events-auto rounded-full shadow-[0_8px_24px_-10px_rgba(0,0,0,.35)]" style={{ visibility: state.sos && !mySos ? "hidden" : "visible" }}><Avatar p={me} size={46} ring={3} /></button>
           </div>
         </div>
-        {tab === "space" && <Space state={state} me={meMember} refreshKey={postKey} onAddMoment={() => { setPrompt(null); setSheet("compose"); }} onAnswer={(p) => { setPrompt(p); setSheet("compose"); }} />}
+        {tab === "space" && <Space state={state} me={meMember} refreshKey={postKey} />}
         {tab === "circle" && <CircleTab state={state} meId={me.id} circles={circles} myPos={share.pos} onRefresh={() => { refresh(); reload(); }} onSwitch={(id) => { setCid(id); }} onAddCircle={onAddCircle} onLeft={() => { store.set("sf_circle", null); reload(); }} />}
       </main>
 
@@ -345,7 +344,6 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
       </Sheet>
       <MeSheet open={sheet === "me"} onClose={() => setSheet(null)} me={me} reload={reload} sharingStatus={share.status} />
       <CheckinSheet open={sheet === "checkin"} onClose={() => setSheet(null)} circleId={current.id} now={share.now} state={state} onDone={() => { setPostKey((k) => k + 1); reload(); }} />
-      <Composer open={sheet === "compose"} onClose={() => setSheet(null)} circleId={current.id} prompt={prompt} onPosted={() => setPostKey((k) => k + 1)} />
       <AnimatePresence>{mySos && <MySos key="mysos" state={state} onResolve={resolve} />}</AnimatePresence>
     </div>
   );

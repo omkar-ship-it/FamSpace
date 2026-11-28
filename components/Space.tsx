@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUp, Camera, Heart, ImagePlus, MessageCircle, MoreHorizontal, X } from "lucide-react";
+import { ArrowUp, Camera, ImagePlus, MoreHorizontal, Plus, SmilePlus, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ago, api, clock, dayLabel, first, upload, usePoll, type CircleState, type Person, type Post } from "./client";
 import { Avatar, Sheet, Spinner, spring, useToast } from "./ui";
@@ -17,9 +17,9 @@ type Feed = { posts: Post[]; prompt: string };
 
 /* ------------------------------------------------------------------ composer */
 
-export function Composer({ open, onClose, circleId, prompt, onPosted }: { open: boolean; onClose: () => void; circleId: string; prompt: string | null; onPosted: () => void }) {
-  const [text, setText] = useState("");
-  const [photo, setPhoto] = useState<string | null>(null);
+export function Composer({ open, onClose, circleId, prompt, onPosted, seedText = "", seedPhoto = null }: { open: boolean; onClose: () => void; circleId: string; prompt: string | null; onPosted: () => void; seedText?: string; seedPhoto?: string | null }) {
+  const [text, setText] = useState(seedText);
+  const [photo, setPhoto] = useState<string | null>(seedPhoto);
   const [busy, setBusy] = useState<"photo" | "post" | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const say = useToast();
@@ -65,11 +65,29 @@ export function Composer({ open, onClose, circleId, prompt, onPosted }: { open: 
 
 /* ------------------------------------------------------------------ pieces */
 
-/** The other emojis people used, beside the heart: "😂🙏". */
-function ReactionSummary({ p }: { p: Post }) {
-  const others = EMOJI.slice(1).filter((e) => p.reactions.some((r) => r.emoji === e));
-  if (!others.length) return null;
-  return <span className="text-[15px] tracking-[-0.1em]">{others.join("")}</span>;
+/** Reactions as small pills, like a group chat: tap one to add yours. */
+function Reactions({ p, meId, onReact }: { p: Post; meId: string; onReact: (e: string) => void }) {
+  const [picking, setPicking] = useState(false);
+  const mine = p.reactions.find((r) => r.userId === meId)?.emoji;
+  const used = EMOJI.filter((e) => p.reactions.some((r) => r.emoji === e));
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+      {used.map((e) => (
+        <motion.button key={e} type="button" layout whileTap={{ scale: 1.2 }} onClick={() => onReact(e)} aria-label={`React ${e}`} aria-pressed={mine === e} className="flex h-8 items-center gap-1 rounded-full px-2.5 text-[15px]" style={{ background: mine === e ? "var(--brand-soft)" : "var(--sunk)", boxShadow: mine === e ? "inset 0 0 0 1.5px var(--brand)" : "none" }}>
+          {e}<span className="num text-[13px] font-semibold">{p.reactions.filter((r) => r.emoji === e).length}</span>
+        </motion.button>
+      ))}
+      <AnimatePresence initial={false}>
+        {picking ? (
+          <motion.span key="pick" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} className="flex h-8 items-center gap-0.5 rounded-full bg-white px-1 shadow-[0_4px_16px_-6px_rgba(0,0,0,.25)] ring-1 ring-[var(--line)]">
+            {EMOJI.map((e) => <button key={e} type="button" aria-label={`React ${e}`} onClick={() => { setPicking(false); onReact(e); }} className="press grid h-7 w-7 place-items-center text-[16px]">{e}</button>)}
+          </motion.span>
+        ) : (
+          <motion.button key="add" type="button" initial={{ opacity: 0 }} animate={{ opacity: 1 }} aria-label="Add a reaction" onClick={() => setPicking(true)} className="press grid h-8 w-9 place-items-center rounded-full bg-[var(--sunk)] text-[var(--soft)]"><SmilePlus size={17} /></motion.button>
+        )}
+      </AnimatePresence>
+    </div>
+  );
 }
 
 function Photo({ src }: { src: string }) {
@@ -134,29 +152,22 @@ function Header({ p, me, onDelete }: { p: Post; me: Person; onDelete?: () => voi
 }
 
 /** One card in the feed. Tapping anywhere opens the conversation. */
-function PostCard({ p, me, onOpen, onHeart, onDelete }: { p: Post; me: Person; onOpen: () => void; onHeart: () => void; onDelete: () => void }) {
-  const mine = p.reactions.find((r) => r.userId === me.id);
+function PostCard({ p, me, onOpen, onReact, onDelete }: { p: Post; me: Person; onOpen: () => void; onReact: (e: string) => void; onDelete: () => void }) {
   const last = p.comments.at(-1);
+  const repliers = [...new Map(p.comments.map((c) => [c.author.id, c.author])).values()].slice(-3);
   return (
     <motion.article layout="position" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98 }} transition={spring} onClick={onOpen} className="cursor-pointer rounded-[24px] bg-white px-4 pb-2 pt-4 transition-shadow hover:shadow-[0_6px_24px_-12px_rgba(0,0,0,.18)]">
       <Header p={p} me={me} onDelete={onDelete} />
       <Body p={p} me={me} clamp />
-      {last && (
-        <p className="mt-3 truncate rounded-[14px] bg-[var(--sunk)] px-3 py-2 text-[14.5px]">
-          <span className="font-semibold">{last.author.id === me.id ? "You" : first(last.author.name)}</span> <span className="text-[var(--soft)]">{last.text}</span>
-        </p>
-      )}
-      <footer className="mt-1.5 flex items-center gap-1">
-        <motion.button type="button" whileTap={{ scale: 1.2 }} aria-label={mine ? "Remove your reaction" : "Love this"} aria-pressed={Boolean(mine)} onClick={(e) => { e.stopPropagation(); onHeart(); }} className="-ml-2 flex min-h-[44px] items-center gap-1.5 rounded-full px-2.5 text-[14.5px]" style={{ color: mine ? "var(--sos)" : "var(--soft)" }}>
-          {mine && mine.emoji !== "❤️" ? <span className="text-[17px]">{mine.emoji}</span> : <Heart size={20} fill={mine ? "currentColor" : "none"} />}
-          {p.reactions.length > 0 && <span className="num font-medium text-[var(--soft)]">{p.reactions.length}</span>}
-        </motion.button>
-        <ReactionSummary p={p} />
+      <footer className="mt-3 flex min-h-[40px] items-center gap-3">
+        <Reactions p={p} meId={me.id} onReact={onReact} />
         <span className="flex-1" />
-        <span className="flex min-h-[44px] items-center gap-1.5 px-1 text-[14.5px] text-[var(--soft)]">
-          <MessageCircle size={19} />{p.comments.length ? <span className="num">{p.comments.length} {p.comments.length === 1 ? "reply" : "replies"}</span> : "Reply"}
+        <span className="flex flex-none items-center gap-2 text-[14px]">
+          {repliers.length > 0 && <span className="flex -space-x-1.5">{repliers.map((a) => <Avatar key={a.id} p={a} size={22} ring={2} />)}</span>}
+          <span className="font-semibold text-[var(--brand)]">{p.comments.length ? `${p.comments.length} ${p.comments.length === 1 ? "reply" : "replies"}` : "Reply"}</span>
         </span>
       </footer>
+      {last && <p className="-mt-0.5 pb-1 text-right text-[12.5px] text-[var(--faint)]">Active {ago(last.createdAt)}</p>}
     </motion.article>
   );
 }
@@ -247,8 +258,17 @@ function Thread({ p, me, onClose, onReact, onReply, onDelete }: { p: Post | null
 
 /* ------------------------------------------------------------------ space */
 
-export function Space({ state, me, onAddMoment, onAnswer, refreshKey }: { state: CircleState; me: Person; onAddMoment: () => void; onAnswer: (prompt: string) => void; refreshKey: number }) {
+export function Space({ state, me, refreshKey }: { state: CircleState; me: Person; refreshKey: number }) {
   const say = useToast();
+  const [compose, setComposeState] = useState<{ prompt: string | null; text: string; photo: string | null; n: number }>({ prompt: null, text: "", photo: null, n: 0 });
+  const [composing, setComposing] = useState(false);
+  const setCompose = (c: { prompt: string | null; text: string; photo: string | null; n: number }) => { setComposeState(c); setComposing(true); };
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const onAddMoment = () => setCompose({ prompt: null, text: draft, photo: null, n: Date.now() });
+  const onAnswer = (prompt: string) => setCompose({ prompt, text: "", photo: null, n: Date.now() });
   const { data, refresh, setData } = usePoll<Feed>(`/api/circles/${state.circle.id}/posts`, 12_000);
   const [older, setOlder] = useState<Post[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -287,6 +307,26 @@ export function Space({ state, me, onAddMoment, onAnswer, refreshKey }: { state:
     await api(`/api/posts/${p.id}`, { method: "DELETE" }).then(() => say("Deleted")).catch(() => { say("Couldn't delete"); refresh(); });
   }, [edit, refresh, say]);
 
+  /** Text-only updates go straight out from the bar, like a message. */
+  const quick = async () => {
+    const t = draft.trim();
+    if (!t || sending) return;
+    setSending(true);
+    try {
+      await api(`/api/circles/${state.circle.id}/posts`, { body: { kind: "moment", text: t } });
+      setDraft("");
+      await refresh();
+      scroller.current?.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (e) { say((e as Error).message); }
+    setSending(false);
+  };
+  const photoFirst = async (f?: File) => {
+    if (!f) return;
+    setUploading(true);
+    try { setCompose({ prompt: null, text: draft, photo: await upload(f), n: Date.now() }); setDraft(""); } catch (e) { say((e as Error).message); }
+    setUploading(false);
+  };
+
   const more = async () => {
     const last = posts.at(-1);
     if (!last || loadingMore) return;
@@ -319,7 +359,8 @@ export function Space({ state, me, onAddMoment, onAnswer, refreshKey }: { state:
   const real = posts.filter((p) => !ACTIVITY.has(p.kind)).length;
 
   return (
-    <div className="scroll h-full">
+    <div className="relative h-full">
+    <div ref={scroller} className="scroll h-full">
       <header className="sticky top-0 z-20 border-b border-[var(--line)]/70 bg-[var(--bg)]/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-[620px] items-center gap-3 px-5 pb-3 pt-[max(env(safe-area-inset-top),14px)]">
           <div className="min-w-0 flex-1">
@@ -330,15 +371,10 @@ export function Space({ state, me, onAddMoment, onAnswer, refreshKey }: { state:
         </div>
       </header>
 
-      <div className="mx-auto max-w-[620px] px-3 pb-32 pt-3">
-        <button type="button" onClick={onAddMoment} className="press flex w-full items-center gap-3 rounded-[22px] bg-white py-3 pl-3 pr-3 text-left">
-          <Avatar p={me} size={38} />
-          <span className="min-w-0 flex-1 truncate text-[16px] text-[var(--faint)]">Share something with {state.circle.name}…</span>
-          <span className="grid h-10 w-10 flex-none place-items-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)]"><Camera size={19} /></span>
-        </button>
+      <div className="mx-auto max-w-[620px] px-3 pb-28 pt-3">
 
         {data && (
-          <section className="mt-3 rounded-[22px] bg-[var(--warm-soft)] p-4">
+          <section className="rounded-[22px] bg-[var(--warm-soft)] p-4">
             <p className="text-[12.5px] font-semibold uppercase tracking-[0.1em] text-[#a2601f]">Today&apos;s question</p>
             <p className="mt-1.5 text-[19px] font-semibold leading-snug tracking-[-0.015em] text-[#3d2410]">{data.prompt}</p>
             <div className="mt-3 flex items-center gap-3">
@@ -366,7 +402,7 @@ export function Space({ state, me, onAddMoment, onAnswer, refreshKey }: { state:
               <AnimatePresence initial={false}>
                 {d.blocks.map((b) =>
                   b.t === "post" ? (
-                    <PostCard key={b.p.id} p={b.p} me={me} onOpen={() => setOpen(b.p.id)} onHeart={() => react(b.p, b.p.reactions.find((r) => r.userId === me.id)?.emoji ?? "❤️")} onDelete={() => remove(b.p)} />
+                    <PostCard key={b.p.id} p={b.p} me={me} onOpen={() => setOpen(b.p.id)} onReact={(e) => react(b.p, e)} onDelete={() => remove(b.p)} />
                   ) : (
                     <Activity key={b.items[0].id} items={b.items} me={me} />
                   )
@@ -379,7 +415,29 @@ export function Space({ state, me, onAddMoment, onAnswer, refreshKey }: { state:
         {posts.length >= 30 && !end && <button type="button" onClick={more} className="btn btn-ghost mt-6 w-full">{loadingMore ? <Spinner /> : "Show earlier"}</button>}
       </div>
 
+    </div>
+
+      {/* The bar at the bottom, where thumbs are. */}
+      <form onSubmit={(e) => { e.preventDefault(); quick(); }} className="absolute inset-x-0 bottom-0 z-20 flex items-end gap-2 border-t border-[var(--line)] bg-[var(--bg)]/95 px-3 pb-2.5 pt-2.5 backdrop-blur-md">
+        <button type="button" aria-label="New post" onClick={onAddMoment} className="press grid h-[42px] w-[42px] flex-none place-items-center rounded-full bg-[var(--brand)] text-white"><Plus size={22} /></button>
+        <div className="flex min-h-[42px] min-w-0 flex-1 items-end rounded-[21px] bg-white ring-1 ring-[var(--line)] focus-within:ring-2 focus-within:ring-[var(--brand)]">
+          <textarea aria-label="Share with the family" rows={1} value={draft} maxLength={1000} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); quick(); } }} placeholder={`Share with ${state.circle.name}…`} className="max-h-28 min-h-[42px] min-w-0 flex-1 resize-none bg-transparent py-2.5 pl-4 text-[16px] leading-snug outline-none focus-visible:outline-none" />
+          {!draft.trim() && (
+            <label className="press grid h-[42px] w-[42px] flex-none cursor-pointer place-items-center text-[var(--brand)]" aria-label="Share a photo">
+              <input type="file" accept="image/*" className="sr-only" onChange={(e) => { photoFirst(e.target.files?.[0]); e.target.value = ""; }} />
+              {uploading ? <Spinner size={18} /> : <Camera size={21} />}
+            </label>
+          )}
+        </div>
+        <AnimatePresence initial={false}>
+          {draft.trim() && (
+            <motion.button key="send" type="submit" aria-label="Post" disabled={sending} initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.5, opacity: 0 }} transition={spring} className="grid h-[42px] w-[42px] flex-none place-items-center rounded-full bg-[var(--brand)] text-white">{sending ? <Spinner size={18} light /> : <ArrowUp size={20} />}</motion.button>
+          )}
+        </AnimatePresence>
+      </form>
+
       <Thread p={opened} me={me} onClose={() => setOpen(null)} onReact={(e) => opened && react(opened, e)} onReply={(t) => (opened ? reply(opened, t) : Promise.resolve())} onDelete={() => opened && remove(opened)} />
+      <Composer key={compose.n} open={composing} onClose={() => setComposing(false)} circleId={state.circle.id} prompt={compose.prompt} seedText={compose.text} seedPhoto={compose.photo} onPosted={() => { refresh(); scroller.current?.scrollTo({ top: 0, behavior: "smooth" }); }} />
     </div>
   );
 }
