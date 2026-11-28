@@ -1,5 +1,5 @@
 import { randomInt } from "crypto";
-import { and, desc, eq, gt, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { db } from "./db";
 import { circles, invites, locations, memberships, places, posts, presence, users } from "./db/schema";
 
@@ -25,18 +25,26 @@ export async function liveInvite(circleId: string, by: string) {
 
 /** Everything the map and the circle screen need, in one read. */
 export async function circleState(circleId: string, meId: string) {
-  const [circle] = await db.select().from(circles).where(eq(circles.id, circleId)).limit(1);
-  const rows = await db
-    .select({ m: memberships, u: users, loc: locations })
-    .from(memberships)
-    .innerJoin(users, eq(users.id, memberships.userId))
-    .leftJoin(locations, eq(locations.userId, memberships.userId))
-    .where(eq(memberships.circleId, circleId))
-    .orderBy(memberships.joinedAt);
-  const placeRows = await db.select().from(places).where(eq(places.circleId, circleId)).orderBy(places.createdAt);
-  const here = placeRows.length
-    ? await db.select().from(presence).where(inArray(presence.placeId, placeRows.map((p) => p.id)))
-    : [];
+  // One round of queries, all at once.
+  const [[circle], rows, placeRows, here, [sos]] = await Promise.all([
+    db.select().from(circles).where(eq(circles.id, circleId)).limit(1),
+    db
+      .select({ m: memberships, u: users, loc: locations })
+      .from(memberships)
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .leftJoin(locations, eq(locations.userId, memberships.userId))
+      .where(eq(memberships.circleId, circleId))
+      .orderBy(memberships.joinedAt),
+    db.select().from(places).where(eq(places.circleId, circleId)).orderBy(places.createdAt),
+    db.select({ placeId: presence.placeId, userId: presence.userId, since: presence.since }).from(presence).innerJoin(places, eq(places.id, presence.placeId)).where(eq(places.circleId, circleId)),
+    db
+      .select({ p: posts, u: users })
+      .from(posts)
+      .innerJoin(users, eq(users.id, posts.authorId))
+      .where(and(eq(posts.circleId, circleId), eq(posts.kind, "sos"), isNull(posts.resolvedAt), gt(posts.createdAt, new Date(Date.now() - 12 * 3600e3))))
+      .orderBy(desc(posts.createdAt))
+      .limit(1),
+  ]);
   const now = new Date();
   const members = rows.map(({ m, u, loc }) => {
     const paused = Boolean(u.pausedUntil && u.pausedUntil > now);
@@ -58,13 +66,6 @@ export async function circleState(circleId: string, meId: string) {
       place: visible && place ? { id: place.id, name: place.name, kind: place.kind, since: at!.since } : null,
     };
   });
-  const [sos] = await db
-    .select({ p: posts, u: users })
-    .from(posts)
-    .innerJoin(users, eq(users.id, posts.authorId))
-    .where(and(eq(posts.circleId, circleId), eq(posts.kind, "sos"), isNull(posts.resolvedAt), gt(posts.createdAt, new Date(Date.now() - 12 * 3600e3))))
-    .orderBy(desc(posts.createdAt))
-    .limit(1);
   const me = rows.find((r) => r.u.id === meId)!.m;
   return {
     circle: { id: circle.id, name: circle.name, emoji: circle.emoji },

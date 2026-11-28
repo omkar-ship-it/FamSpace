@@ -40,23 +40,42 @@ export async function api<T = { ok: true }>(url: string, init?: { method?: strin
   return data as T;
 }
 
+/** Last good answer per URL, so a screen you come back to shows at once and refreshes quietly. */
+const cache = new Map<string, unknown>();
+/** Fetch something ahead of time, so the screen that needs it opens already filled. */
+export function prefetch(url: string) {
+  if (cache.has(url)) return;
+  api(url).then((d) => cache.set(url, d)).catch(() => {});
+}
+
 /** Polls a URL; refresh() fetches now. Pauses while the tab is hidden. */
 export function usePoll<T>(url: string | null, every: number) {
-  const [data, setData] = useState<T | null>(null);
+  const [data, setDataRaw] = useState<T | null>(() => (url ? ((cache.get(url) as T) ?? null) : null));
+  const setData = useCallback((v: T | null | ((d: T | null) => T | null)) => {
+    setDataRaw((d) => {
+      const next = typeof v === "function" ? (v as (d: T | null) => T | null)(d) : v;
+      if (url && next) cache.set(url, next);
+      return next;
+    });
+  }, [url]);
   const [error, setError] = useState<string | null>(null);
   const live = useRef(url);
   const refresh = useCallback(async () => {
     if (!url) return;
     try {
       const d = await api<T>(url);
+      cache.set(url, d);
       if (live.current === url) { setData(d); setError(null); }
     } catch (e) {
       if (live.current === url) setError((e as Error).message);
     }
-  }, [url]);
+  }, [url, setData]);
   useEffect(() => {
     live.current = url;
     if (!url) return;
+    // Switching circles: show what we already know about the new one straight away.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDataRaw((cache.get(url) as T) ?? null);
     let t: number | undefined;
     const tick = async () => {
       if (document.visibilityState === "visible") await refresh();
@@ -71,7 +90,7 @@ export function usePoll<T>(url: string | null, every: number) {
 }
 
 /** Shrinks a photo in the browser before upload: fast on mobile data, and inside server limits. */
-export async function shrink(file: File, max = 1600): Promise<Blob> {
+export async function shrink(file: File, max = 1440): Promise<Blob> {
   if (!file.type.startsWith("image/") || file.type === "image/gif") return file;
   const bmp = await createImageBitmap(file).catch(() => null);
   if (!bmp) return file;

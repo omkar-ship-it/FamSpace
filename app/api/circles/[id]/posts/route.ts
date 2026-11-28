@@ -15,8 +15,10 @@ export async function GET(req: Request, { params }: P) {
   const r = await inCircle(id);
   if ("error" in r) return r.error;
   const before = new URL(req.url).searchParams.get("before");
-  const list = await feed(id, before ? new Date(before) : undefined);
-  if (!before) await db.update(memberships).set({ lastSeenSpaceAt: new Date() }).where(and(eq(memberships.circleId, id), eq(memberships.userId, r.me.id)));
+  const [list] = await Promise.all([
+    feed(id, before ? new Date(before) : undefined),
+    before ? null : db.update(memberships).set({ lastSeenSpaceAt: new Date() }).where(and(eq(memberships.circleId, id), eq(memberships.userId, r.me.id))),
+  ]);
   return json({ posts: list, prompt: todaysPrompt() });
 }
 

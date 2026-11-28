@@ -1,6 +1,6 @@
-import { and, eq, gt, ne, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { circles, memberships, posts, users } from "@/lib/db/schema";
+import { circles, memberships, users } from "@/lib/db/schema";
 import { body, fail, json, signedIn, str } from "@/lib/http";
 import { testMode } from "@/lib/otp";
 
@@ -18,17 +18,13 @@ export async function GET() {
       sharing: memberships.sharing,
       lastSeen: memberships.lastSeenSpaceAt,
       members: sql<number>`(select count(*)::int from memberships m where m.circle_id = ${circles.id})`,
+      unread: sql<number>`(select count(*)::int from posts p where p.circle_id = ${circles.id} and p.created_at > ${memberships.lastSeenSpaceAt} and p.author_id <> ${me.id})`,
     })
     .from(memberships)
     .innerJoin(circles, eq(circles.id, memberships.circleId))
     .where(eq(memberships.userId, me.id))
     .orderBy(memberships.joinedAt);
-  const withUnread = await Promise.all(
-    mine.map(async (c) => {
-      const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(posts).where(and(eq(posts.circleId, c.id), gt(posts.createdAt, c.lastSeen), ne(posts.authorId, me.id)));
-      return { ...c, unread: n };
-    })
-  );
+  const withUnread = mine;
   return json({ me: { id: me.id, phone: me.phone, name: me.name, photoUrl: me.photoUrl, hue: me.hue, pausedUntil: me.pausedUntil }, circles: withUnread, testMode: testMode() });
 }
 

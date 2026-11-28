@@ -385,7 +385,18 @@ export function Space({ state, me, refreshKey }: { state: CircleState; me: Perso
           </section>
         )}
 
-        {!data && <div className="grid place-items-center py-20"><Spinner /></div>}
+        {!data && (
+          <div className="space-y-2.5" aria-label="Loading">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="animate-pulse rounded-[24px] bg-white p-4" style={{ animationDelay: `${i * 120}ms` }}>
+                <div className="flex items-center gap-3"><span className="h-[38px] w-[38px] rounded-full bg-[var(--sunk)]" /><span className="h-3.5 w-32 rounded-full bg-[var(--sunk)]" /></div>
+                <div className="mt-4 h-3.5 w-11/12 rounded-full bg-[var(--sunk)]" />
+                <div className="mt-2.5 h-3.5 w-7/12 rounded-full bg-[var(--sunk)]" />
+                {i === 0 && <div className="mt-4 h-40 rounded-[16px] bg-[var(--sunk)]" />}
+              </div>
+            ))}
+          </div>
+        )}
 
         {data && real === 0 && (
           <div className="px-8 pb-2 pt-10 text-center">

@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { Bell, ChevronDown, HandHeart, LogOut, Map as MapIcon, MapPinOff, Phone, Sparkles, Users, Camera, Share, Check, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, ago, first, upload, usePoll, useAreaName, type CircleState, type CircleSummary, type Me, type Member } from "./client";
+import { api, ago, first, prefetch, upload, usePoll, useAreaName, type CircleState, type CircleSummary, type Me, type Member } from "./client";
 import { Welcome, Profile, CircleSetup } from "./Auth";
 import { MapTab } from "./MapTab";
 import { Space } from "./Space";
@@ -270,6 +270,8 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
 
   const current = circles.find((c) => c.id === cid) ?? circles[0];
   const { data: state, refresh } = usePoll<CircleState>(`/api/circles/${current.id}`, 8000);
+  // Load the Space feed in the background while the map is up, so the tab opens already filled.
+  useEffect(() => { prefetch(`/api/circles/${current.id}/posts`); }, [current.id]);
   const [firing, setFiring] = useState(false);
   const mySos = state?.sos?.by === me.id || firing;
   const paused = Boolean(me.pausedUntil && new Date(me.pausedUntil) > new Date());

@@ -27,6 +27,12 @@ export async function endSession() {
   jar.delete(COOKIE);
 }
 
+/** The session id from the cookie, if it looks like one of ours. */
+export async function sessionId(): Promise<string | null> {
+  const sid = (await cookies()).get(COOKIE)?.value;
+  return sid && UUID.test(sid) ? sid : null;
+}
+
 export async function currentUser(): Promise<Me | null> {
   const sid = (await cookies()).get(COOKIE)?.value;
   if (!sid || !UUID.test(sid)) return null;
