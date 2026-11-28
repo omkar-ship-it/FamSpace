@@ -165,7 +165,11 @@ function MeSheet({ open, onClose, me, reload, sharingStatus }: { open: boolean; 
       <h3 className="mb-2 mt-5 px-1 text-[13px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">Alerts</h3>
       <div className="rounded-[22px] bg-white p-4">
         {push === "on" ? (
-          <p className="flex items-center gap-2 text-[16px] font-semibold text-[var(--brand)]"><Check size={19} />Alerts are on for this device</p>
+          <>
+            <p className="flex items-center gap-2 text-[16px] font-semibold text-[var(--brand)]"><Check size={19} />Alerts are on for this device</p>
+            <p className="mt-1 text-[14px] leading-snug text-[var(--soft)]">You&apos;ll hear about SOS alerts, check-ins, arrivals and new posts.</p>
+            <button type="button" disabled={busy} onClick={async () => { setBusy(true); await api("/api/push/test", { body: {} }).then(() => say("Test alert sent. Check your notifications.")).catch((e) => say(e.message)); setBusy(false); }} className="btn btn-ghost mt-3 w-full text-[15px]"><Bell size={17} />Send me a test alert</button>
+          </>
         ) : isIos() && !isInstalled() ? (
           <>
             <p className="text-[16px] font-semibold">Add SafeFam to your Home Screen</p>
@@ -224,6 +228,40 @@ function MySos({ state, onResolve }: { state: CircleState; onResolve: () => void
   );
 }
 
+/**
+ * "Turn on alerts". An SOS nobody hears is worth nothing, so this stays
+ * until alerts are on or it's dismissed. On iPhone it waits until SafeFam
+ * is on the Home Screen, because Safari only allows alerts there.
+ */
+function AlertsNotice() {
+  const say = useToast();
+  const [state, setState] = useState(pushState);
+  const [gone, setGone] = useState(() => store.get("sf_alerts_seen") === "1");
+  const [busy, setBusy] = useState(false);
+  if (gone || state !== "off" || (isIos() && !isInstalled())) return null;
+  const on = async () => {
+    setBusy(true);
+    const r = await enablePush().catch(() => "unsupported" as const);
+    setBusy(false);
+    setState(r === "on" ? "on" : r === "denied" ? "denied" : "unsupported");
+    if (r === "on") say("Alerts are on");
+    else if (r === "denied") say("Alerts are blocked in your browser settings");
+  };
+  return (
+    <div className="mx-2 mb-2 mt-1 flex items-center gap-3 rounded-[18px] bg-[var(--ink)] p-3.5 text-white">
+      <span className="grid h-10 w-10 flex-none place-items-center rounded-full bg-white/12"><Bell size={19} /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15.5px] font-semibold">Turn on alerts</span>
+        <span className="block text-[13.5px] leading-snug text-white/70">SOS, check-ins and new posts, even when SafeFam is closed</span>
+      </span>
+      <span className="flex flex-none flex-col items-end gap-1">
+        <button type="button" disabled={busy} onClick={on} className="press rounded-full bg-white px-4 py-2 text-[14px] font-semibold text-[var(--ink)]">{busy ? "…" : "Turn on"}</button>
+        <button type="button" onClick={() => { store.set("sf_alerts_seen", "1"); setGone(true); }} className="text-[12.5px] text-white/60">Not now</button>
+      </span>
+    </div>
+  );
+}
+
 /** "Add SafeFam to your Home Screen": once, on phones, until it's installed or dismissed. */
 function InstallNotice() {
   const inst = useInstall();
@@ -277,8 +315,16 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
   const paused = Boolean(me.pausedUntil && new Date(me.pausedUntil) > new Date());
   const share = useSharing(circles.some((c) => c.sharing) && !paused, mySos);
   useEffect(() => { const t = window.setInterval(reload, 30_000); return () => window.clearInterval(t); }, [reload]);
-  // Keep the worker registered so taps on notifications open the app.
-  useEffect(() => { if ("serviceWorker" in navigator && pushState() === "on") navigator.serviceWorker.register("/sw.js").catch(() => {}); }, []);
+  // The worker is what makes SafeFam installable and lets alerts arrive while it's closed.
+  useEffect(() => {
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+    // Alerts already allowed: make sure this device's subscription is on file (it can lapse).
+    if (pushState() === "on") enablePush().catch(() => {});
+    const clear = () => { if (document.visibilityState === "visible") (navigator as Navigator & { clearAppBadge?: () => Promise<void> }).clearAppBadge?.().catch(() => {}); };
+    clear();
+    document.addEventListener("visibilitychange", clear);
+    return () => document.removeEventListener("visibilitychange", clear);
+  }, []);
 
   const unreadElsewhere = circles.filter((c) => c.id !== current.id).reduce((n, c) => n + c.unread, 0);
   const unreadHere = tab === "space" ? 0 : current.unread;
@@ -303,7 +349,7 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
       <main className="relative min-h-0 flex-1">
         <AnimatePresence>{state.sos && state.sos.by !== me.id && <SosBanner key="sos" state={state} meId={me.id} onSee={(id) => { setTab("map"); setFocus(id); }} onResolve={resolve} />}</AnimatePresence>
         <div className="h-full" hidden={tab !== "map"}>
-          <MapTab state={state} meId={me.id} myPos={share.pos} share={share.status} onShare={share.start} onCheckin={() => setSheet("checkin")} onSos={sos} onNudge={nudge} focus={focus} onFocused={() => setFocus(null)} onSwitch={() => setSheet("switch")} notice={<InstallNotice />} />
+          <MapTab state={state} meId={me.id} myPos={share.pos} share={share.status} onShare={share.start} onCheckin={() => setSheet("checkin")} onSos={sos} onNudge={nudge} focus={focus} onFocused={() => setFocus(null)} onSwitch={() => setSheet("switch")} notice={<><AlertsNotice /><InstallNotice /></>} />
           <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between px-4 pt-[max(env(safe-area-inset-top),14px)]">
             <button type="button" onClick={() => setSheet("switch")} className="press pointer-events-auto flex min-h-[46px] items-center gap-2 rounded-full bg-white/95 pl-3 pr-3.5 text-[16px] font-semibold shadow-[0_8px_24px_-10px_rgba(0,0,0,.35)] backdrop-blur" style={{ visibility: state.sos && !mySos ? "hidden" : "visible" }}>
               <span className="text-[20px]">{state.circle.emoji}</span><span className="max-w-[46vw] truncate">{state.circle.name}</span><ChevronDown size={17} className="text-[var(--soft)]" />

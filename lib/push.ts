@@ -1,4 +1,5 @@
 import * as webpush from "web-push";
+import { after } from "next/server";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { db } from "./db";
 import { memberships, pushSubs } from "./db/schema";
@@ -8,8 +9,16 @@ if (ready) webpush.setVapidDetails("mailto:hello@safefam.app", process.env.NEXT_
 
 export type Push = { title: string; body: string; url?: string; tag?: string; urgent?: boolean };
 
+/**
+ * Sends after the response has gone back, so posting, checking in or an
+ * SOS never waits on the push services.
+ */
 export async function pushTo(userIds: string[], msg: Push) {
   if (!ready || !userIds.length) return;
+  after(() => deliver(userIds, msg));
+}
+
+async function deliver(userIds: string[], msg: Push) {
   const subs = await db.select().from(pushSubs).where(inArray(pushSubs.userId, userIds));
   await Promise.allSettled(
     subs.map(async (s) => {
@@ -25,6 +34,9 @@ export async function pushTo(userIds: string[], msg: Push) {
 
 /** Everyone in the circle but the sender. */
 export async function pushCircle(circleId: string, exceptUserId: string, msg: Push) {
-  const rows = await db.select({ id: memberships.userId }).from(memberships).where(and(eq(memberships.circleId, circleId), ne(memberships.userId, exceptUserId)));
-  await pushTo(rows.map((r) => r.id), msg);
+  if (!ready) return;
+  after(async () => {
+    const rows = await db.select({ id: memberships.userId }).from(memberships).where(and(eq(memberships.circleId, circleId), ne(memberships.userId, exceptUserId)));
+    await deliver(rows.map((r) => r.id), msg);
+  });
 }

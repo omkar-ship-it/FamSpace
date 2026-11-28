@@ -1,30 +1,37 @@
-// SafeFam service worker: notifications only. No offline caching of family data.
+// SafeFam service worker: notifications and the app badge. No offline caching of family data.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
 self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { title: "SafeFam", body: e.data && e.data.text() }; }
-  e.waitUntil(
-    self.registration.showNotification(d.title || "SafeFam", {
-      body: d.body || "",
-      tag: d.tag,
-      renotify: Boolean(d.tag),
-      requireInteraction: Boolean(d.urgent),
-      icon: "/icon-512.png",
-      badge: "/icon-512.png",
-      data: { url: d.url || "/" },
-      vibrate: d.urgent ? [300, 120, 300, 120, 600] : [80],
-    })
-  );
+  const show = self.registration.showNotification(d.title || "SafeFam", {
+    body: d.body || "",
+    tag: d.tag,
+    renotify: Boolean(d.tag),
+    requireInteraction: Boolean(d.urgent),
+    icon: "/icon-192.png",
+    badge: "/icon-maskable-192.png",
+    data: { url: d.url || "/" },
+    vibrate: d.urgent ? [400, 150, 400, 150, 800] : [80],
+  });
+  // A dot on the Home Screen icon until SafeFam is opened.
+  const badge = self.navigator.setAppBadge ? self.navigator.setAppBadge().catch(() => {}) : Promise.resolve();
+  e.waitUntil(Promise.all([show, badge]));
 });
 
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || "/";
+  const url = new URL((e.notification.data && e.notification.data.url) || "/", self.location.origin).href;
   e.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
-      for (const c of list) if ("focus" in c) { c.navigate(url); return c.focus(); }
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (list) => {
+      for (const c of list) {
+        if ("focus" in c) {
+          await c.focus();
+          if ("navigate" in c) await c.navigate(url).catch(() => {});
+          return;
+        }
+      }
       return self.clients.openWindow(url);
     })
   );
