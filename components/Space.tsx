@@ -268,7 +268,6 @@ export function Space({ state, me, refreshKey }: { state: CircleState; me: Perso
   const [uploading, setUploading] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const onAddMoment = () => setCompose({ prompt: null, text: draft, photo: null, n: Date.now() });
-  const onAnswer = (prompt: string) => setCompose({ prompt, text: "", photo: null, n: Date.now() });
   const { data, refresh, setData } = usePoll<Feed>(`/api/circles/${state.circle.id}/posts`, 12_000);
   const [older, setOlder] = useState<Post[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -353,9 +352,6 @@ export function Space({ state, me, refreshKey }: { state: CircleState; me: Perso
     return out;
   }, [posts]);
 
-  const today = new Date().toDateString();
-  const answered = posts.filter((p) => p.kind === "answer" && p.prompt === data?.prompt && new Date(p.createdAt).toDateString() === today);
-  const iAnswered = answered.some((p) => p.author.id === me.id);
   const real = posts.filter((p) => !ACTIVITY.has(p.kind)).length;
 
   return (
@@ -373,17 +369,6 @@ export function Space({ state, me, refreshKey }: { state: CircleState; me: Perso
 
       <div className="mx-auto max-w-[620px] px-3 pb-28 pt-3">
 
-        {data && (
-          <section className="rounded-[22px] bg-[var(--warm-soft)] p-4">
-            <p className="text-[12.5px] font-semibold uppercase tracking-[0.1em] text-[#a2601f]">Today&apos;s question</p>
-            <p className="mt-1.5 text-[19px] font-semibold leading-snug tracking-[-0.015em] text-[#3d2410]">{data.prompt}</p>
-            <div className="mt-3 flex items-center gap-3">
-              {answered.length > 0 && <span className="flex -space-x-2">{answered.slice(0, 4).map((p) => <Avatar key={p.id} p={p.author} size={26} ring={2} />)}</span>}
-              <span className="min-w-0 flex-1 truncate text-[14px] text-[#8a5a2b]">{answered.length ? `${answered.length} answered` : "Nobody's answered yet"}</span>
-              <button type="button" onClick={() => onAnswer(data.prompt)} className="press flex-none rounded-full bg-[#3d2410] px-4 py-2 text-[14.5px] font-semibold text-white">{iAnswered ? "Add another" : "Answer"}</button>
-            </div>
-          </section>
-        )}
 
         {!data && (
           <div className="space-y-2.5" aria-label="Loading">
@@ -401,13 +386,13 @@ export function Space({ state, me, refreshKey }: { state: CircleState; me: Perso
         {data && real === 0 && (
           <div className="px-8 pb-2 pt-10 text-center">
             <p className="text-[17px] font-semibold">Your family&apos;s own feed</p>
-            <p className="mt-1.5 text-[15px] leading-snug text-[var(--soft)]">A photo from lunch, a win at school, an answer to today&apos;s question. Arrivals and check-ins appear here by themselves.</p>
+            <p className="mt-1.5 text-[15px] leading-snug text-[var(--soft)]">A photo from lunch, a win at school, a quick update. Arrivals and check-ins appear here by themselves.</p>
             <button type="button" onClick={onAddMoment} className="btn btn-primary mt-5">Share the first post</button>
           </div>
         )}
 
         {days.map((d) => (
-          <section key={d.day} className="mt-5">
+          <section key={d.day} className="mt-5 first:mt-1">
             <h2 className="mb-2 px-2 text-[13px] font-semibold text-[var(--faint)]">{d.day}</h2>
             <div className="space-y-2.5">
               <AnimatePresence initial={false}>
