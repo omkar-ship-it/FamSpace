@@ -55,8 +55,9 @@ function Root({ joinCode }: { joinCode?: string }) {
       <CircleSetup
         me={data.me}
         presetCode={code}
+        startWithCode={store.get("sf_want_code") === "1"}
         onBack={data.circles?.length ? () => { setAdding(false); setCode(null); store.set("sf_join", null); } : undefined}
-        onDone={(id) => { store.set("sf_circle", id); store.set("sf_join", null); setCode(null); setAdding(false); load(); }}
+        onDone={(id) => { store.set("sf_circle", id); store.set("sf_join", null); store.set("sf_want_code", null); setCode(null); setAdding(false); load(); }}
       />
     );
   }

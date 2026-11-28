@@ -5,35 +5,9 @@ import { ArrowLeft, ArrowRight, Camera, Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, upload, type Me } from "./client";
 import { Avatar, Spinner, spring } from "./ui";
+import { Landing } from "./Landing";
 
 const slide = { initial: { opacity: 0, x: 28 }, animate: { opacity: 1, x: 0 }, exit: { opacity: 0, x: -28 }, transition: spring };
-
-/** The quiet animation on the welcome screen: a few people, circling home. */
-function Orbit() {
-  const dots = [
-    { r: 128, hue: 12, d: 38, s: 0 },
-    { r: 128, hue: 200, d: 38, s: 0.5 },
-    { r: 86, hue: 148, d: 26, s: 0.2 },
-    { r: 86, hue: 292, d: 26, s: 0.72 },
-    { r: 128, hue: 32, d: 38, s: 0.78 },
-  ];
-  return (
-    <div className="relative mx-auto grid h-[300px] w-[300px] place-items-center" aria-hidden="true">
-      {[128, 86, 44].map((r, i) => (
-        <motion.span key={r} className="absolute rounded-full border" style={{ width: r * 2, height: r * 2, borderColor: `rgba(29,90,69,${0.1 + i * 0.07})` }} initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ ...spring, delay: 0.1 + i * 0.08 }} />
-      ))}
-      {dots.map((d, i) => (
-        <motion.span key={i} className="absolute left-1/2 top-1/2" style={{ width: 0, height: 0 }} animate={{ rotate: 360 }} initial={{ rotate: d.s * 360 }} transition={{ duration: d.d, repeat: Infinity, ease: "linear" }}>
-          <motion.span className="absolute block h-[26px] w-[26px] rounded-full ring-4 ring-[var(--bg)]" style={{ left: d.r - 13, top: -13, background: `hsl(${d.hue} 50% 52%)` }} initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ ...spring, delay: 0.4 + i * 0.07 }} />
-        </motion.span>
-      ))}
-      <motion.span className="pulse grid h-[72px] w-[72px] place-items-center overflow-hidden rounded-[22px]" initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ ...spring, delay: 0.2 }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/icon.svg" alt="" width={72} height={72} />
-      </motion.span>
-    </div>
-  );
-}
 
 export function Welcome({ onDone, joining }: { onDone: () => void; testMode?: boolean; joining: { name: string; emoji: string } | null }) {
   const [step, setStep] = useState<"hello" | "phone" | "code">("hello");
@@ -73,16 +47,7 @@ export function Welcome({ onDone, joining }: { onDone: () => void; testMode?: bo
     <main className="scroll mx-auto flex h-full max-w-[460px] flex-col px-6 pb-[max(env(safe-area-inset-bottom),24px)] pt-[max(env(safe-area-inset-top),20px)]">
       <AnimatePresence mode="wait" initial={false}>
         {step === "hello" && (
-          <motion.section key="hello" {...slide} className="flex flex-1 flex-col">
-            <p className="flex items-center gap-2 text-[17px] font-semibold tracking-[-0.01em] text-[var(--brand)]"><img src="/icon.svg" alt="" width={26} height={26} className="rounded-[8px]" />FamCircle</p> {/* eslint-disable-line @next/next/no-img-element */}
-            <div className="flex flex-1 flex-col justify-center py-6">
-              <Orbit />
-              <h1 className="mt-8 text-[38px] font-semibold leading-[1.05] tracking-[-0.035em]">{joining ? <>Join {joining.emoji} {joining.name}</> : <>Your family,<br />close.</>}</h1>
-              <p className="mt-4 text-[17px] leading-relaxed text-[var(--soft)]">{joining ? "You've been invited to their circle. See that everyone got home, and share the little moments of the day." : "See that everyone got home. Share the little moments of the day. Just your people, nobody else."}</p>
-            </div>
-            <button type="button" className="btn btn-primary w-full" onClick={() => setStep("phone")}>Continue with phone <ArrowRight size={19} /></button>
-            <p className="mt-4 text-center text-[13.5px] leading-snug text-[var(--faint)]">Your location is only ever shared with circles you join, and you can pause it any time.</p>
-          </motion.section>
+          <Landing joining={joining} onStart={() => setStep("phone")} onCode={() => { try { localStorage.setItem("sf_want_code", "1"); } catch {} setStep("phone"); }} />
         )}
         {step === "phone" && (
           <motion.section key="phone" {...slide} className="flex flex-1 flex-col">
@@ -168,8 +133,8 @@ export function Profile({ me, onDone }: { me: Me; onDone: () => void }) {
 
 const EMOJI = ["🏡", "💛", "🌿", "👨‍👩‍👧", "🦁", "🌸", "⭐", "🏖️", "🐘", "☕"];
 
-export function CircleSetup({ me, onDone, onBack, presetCode }: { me: Me; onDone: (id: string) => void; onBack?: () => void; presetCode?: string | null }) {
-  const [mode, setMode] = useState<"pick" | "make" | "join">(presetCode ? "join" : "pick");
+export function CircleSetup({ me, onDone, onBack, presetCode, startWithCode = false }: { me: Me; onDone: (id: string) => void; onBack?: () => void; presetCode?: string | null; startWithCode?: boolean }) {
+  const [mode, setMode] = useState<"pick" | "make" | "join">(presetCode || startWithCode ? "join" : "pick");
   const [name, setName] = useState("");
   const [emoji, setEmoji] = useState("🏡");
   const [code, setCode] = useState(presetCode ?? "");
