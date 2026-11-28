@@ -70,7 +70,9 @@ export function Composer({ open, onClose, circleId, prompt, onPosted, seedText =
   const tag = useMentions(people, meId);
   const others = people.filter((m) => m.id !== meId);
   const [who, setWho] = useState<string[] | null>(null); // null: everyone
-  const [panel, setPanel] = useState<"who" | "when" | "link" | null>(start === "drop" ? "when" : start === "link" ? "link" : start === "people" ? "who" : null);
+  const [panel, setPanel] = useState<"who" | "when" | null>(start === "drop" ? "when" : start === "people" ? "who" : null);
+  // The link box sits alongside the other choices; opening it never closes them.
+  const [showLink, setShowLink] = useState(start === "link");
   const [unlock, setUnlock] = useState<Date | null>(null);
   const [linkText, setLinkText] = useState("");
   const [link, setLink] = useState<Unfurled | null>(null);
@@ -125,7 +127,7 @@ export function Composer({ open, onClose, circleId, prompt, onPosted, seedText =
           <button type="button" aria-label="Remove photo" onClick={() => setPhoto(null)} className="absolute right-2.5 top-2.5 grid h-8 w-8 place-items-center rounded-full bg-black/55 text-white"><X size={16} /></button>
         </div>
       )}
-      {(panel === "link" || linkText) && (
+      {(showLink || linkText) && (
         <div className="mt-2">
           <label className="flex items-center gap-2 rounded-[14px] bg-white px-3 ring-1 ring-[var(--line)] focus-within:ring-2 focus-within:ring-[var(--brand)]">
             <Link2 size={17} className="flex-none text-[var(--brand)]" />
@@ -142,7 +144,7 @@ export function Composer({ open, onClose, circleId, prompt, onPosted, seedText =
           <input type="file" accept="image/*" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
           {busy === "photo" ? <Spinner size={15} /> : <ImagePlus size={16} className="text-[var(--brand)]" />}{photo ? "Change photo" : "Photo"}
         </label>
-        <button type="button" onClick={() => setPanel(panel === "link" ? null : "link")} className="press flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-[14.5px] font-medium" style={chip(panel === "link")}><Link2 size={16} />Link</button>
+        <button type="button" onClick={() => { if (showLink) { setShowLink(false); setLinkText(""); setLink(null); } else setShowLink(true); }} aria-pressed={showLink} className="press flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-[14.5px] font-medium" style={chip(showLink || Boolean(linkText))}><Link2 size={16} />Link</button>
         <button type="button" onClick={() => setPanel(panel === "who" ? null : "who")} aria-expanded={panel === "who"} className="press flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-[14.5px] font-medium" style={chip(Boolean(who))}>
           {who ? <Lock size={14} /> : <Users size={15} />}{who ? (who.length === 1 ? `Only ${first(others.find((m) => m.id === who[0])?.name)}` : `${who.length} people`) : "Everyone"}
         </button>
