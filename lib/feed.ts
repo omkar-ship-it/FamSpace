@@ -25,7 +25,7 @@ export async function feed(circleId: string, meId: string, before?: Date, limit 
     : [[], []];
   const now = new Date();
   return rows.map(({ p, u }) => {
-    // A sealed smile drop shows who it's from and when it opens. Nothing else leaves the server.
+    // A sealed surprise drop shows who it's from and when it opens. Nothing else leaves the server.
     const locked = sealed(p, meId, now);
     return {
       id: p.id,
@@ -42,6 +42,7 @@ export async function feed(circleId: string, meId: string, before?: Date, limit 
       resolvedAt: p.resolvedAt,
       createdAt: p.createdAt,
       unlockAt: p.unlockAt,
+      link: locked || !p.linkUrl ? null : { url: p.linkUrl, title: p.linkTitle, image: p.linkImage, site: p.linkSite },
       locked,
       audience: p.audience,
       author: u,

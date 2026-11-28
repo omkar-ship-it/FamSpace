@@ -19,7 +19,7 @@ export function opensLabel(at: Date, now = new Date()) {
 }
 
 /**
- * Smile drops whose moment has come: tell their people "it just opened".
+ * Surprise drops whose moment has come: tell their people "it just opened".
  *
  * There's no clock running on the server, so this rides along with requests
  * the app makes all the time (the map refresh, location updates). Anyone in
@@ -39,11 +39,11 @@ export function releaseDue() {
         db.select({ name: circles.name }).from(circles).where(eq(circles.id, p.circleId)).limit(1),
       ]);
       const who = firstName(author?.name);
-      const msg = { title: `🎁 ${who}'s smile drop just opened`, body: p.audioUrl ? "A voice note. Tap to listen." : p.photoUrl ? "A photo. Tap to see it." : (p.text ?? "").slice(0, 120), url: `/?c=${p.circleId}&tab=space&post=${p.id}`, tag: `drop-${p.id}`, note: { kind: "opened" as const, circleId: p.circleId, actorId: p.authorId, postId: p.id, text: `'s smile drop just opened${circle ? ` in ${circle.name}` : ""}` } };
+      const msg = { title: `🎁 ${who}'s surprise drop just opened`, body: p.audioUrl ? "A voice note. Tap to listen." : p.photoUrl ? "A photo. Tap to see it." : p.linkUrl && !p.text ? "A link. Tap to open it." : (p.text ?? "").slice(0, 120), url: `/?c=${p.circleId}&tab=space&post=${p.id}`, tag: `drop-${p.id}`, note: { kind: "opened" as const, circleId: p.circleId, actorId: p.authorId, postId: p.id, text: `'s surprise drop just opened${circle ? ` in ${circle.name}` : ""}` } };
       if (p.audience) await pushTo(p.audience.filter((x) => x !== p.authorId), msg);
       else await pushCircle(p.circleId, p.authorId, msg);
       // And the writer hears that it landed.
-      await pushTo([p.authorId], { title: "🎁 Your smile drop just opened", body: p.audience?.length === 1 ? "They can see it now." : "Everyone can see it now.", url: msg.url, tag: `drop-${p.id}`, note: { kind: "opened", circleId: p.circleId, actorId: p.authorId, postId: p.id, text: "Your smile drop just opened." } });
+      await pushTo([p.authorId], { title: "🎁 Your surprise drop just opened", body: p.audience?.length === 1 ? "They can see it now." : "Everyone can see it now.", url: msg.url, tag: `drop-${p.id}`, note: { kind: "opened", circleId: p.circleId, actorId: p.authorId, postId: p.id, text: "Your surprise drop just opened." } });
     }
   });
 }

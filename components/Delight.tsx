@@ -52,12 +52,12 @@ export function AudienceTag({ label }: { label: string }) {
   return <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-[var(--sunk)] px-2 py-0.5 align-middle text-[12px] font-medium text-[var(--soft)]"><Lock size={11} />{label}</span>;
 }
 
-/* ------------------------------------------------------------------ smile drop */
+/* ------------------------------------------------------------------ surprise drop */
 
 const WRAP = "linear-gradient(135deg, #f6b07a 0%, #f08f87 52%, #d97aa6 100%)";
 
 /**
- * A sealed smile drop: wrapped, with the sender and a countdown. When the
+ * A sealed surprise drop: wrapped, with the sender and a countdown. When the
  * moment arrives it says "Tap to open"; opening fetches it, and the card
  * bursts into the real thing.
  */
@@ -91,7 +91,7 @@ export function SealedDrop({ p, me, onOpen }: { p: Post; me: Person; onOpen: () 
       <span className="relative flex items-center gap-3">
         <Avatar p={p.author} size={40} ring={2} />
         <span className="min-w-0 flex-1">
-          <span className="block text-[13px] font-semibold uppercase tracking-[0.1em] text-white/80">Smile drop</span>
+          <span className="block text-[13px] font-semibold uppercase tracking-[0.1em] text-white/80">Surprise drop</span>
           <span className="block truncate text-[17px] font-semibold">From {first(p.author.name)}{forMe ? ", just for you" : ""}</span>
         </span>
       </span>

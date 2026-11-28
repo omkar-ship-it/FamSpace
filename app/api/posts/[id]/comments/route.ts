@@ -10,7 +10,7 @@ import { firstName } from "@/lib/people";
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const r = await postFor((await params).id);
   if ("error" in r) return r.error;
-  if (r.sealed) return fail("This smile drop hasn't opened yet.", 403);
+  if (r.sealed) return fail("This surprise drop hasn't opened yet.", 403);
   const b = await body<{ text: string; mentions: string[] }>(req);
   const text = str(b.text, 500);
   if (!text) return fail("Write something first.");

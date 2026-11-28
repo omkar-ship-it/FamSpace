@@ -11,7 +11,7 @@ const OK = ["❤️", "😂", "😮", "🙏", "🔥"];
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const r = await postFor((await params).id);
   if ("error" in r) return r.error;
-  if (r.sealed) return fail("This smile drop hasn't opened yet.", 403);
+  if (r.sealed) return fail("This surprise drop hasn't opened yet.", 403);
   const { emoji } = await body<{ emoji: string | null }>(req);
   await db.delete(reactions).where(and(eq(reactions.postId, r.post.id), eq(reactions.userId, r.me.id)));
   if (emoji && OK.includes(emoji)) {

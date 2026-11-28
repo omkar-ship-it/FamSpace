@@ -23,6 +23,7 @@ export type Post = {
   text: string | null; photoUrl: string | null; audioUrl: string | null; audioSeconds: number | null; audioPeaks: string | null; prompt: string | null; placeName: string | null; lat: number | null; lng: number | null;
   resolvedAt: string | null; createdAt: string; author: Person;
   unlockAt: string | null; locked: boolean; audience: string[] | null;
+  link: { url: string; title: string | null; image: string | null; site: string } | null;
   reactions: { userId: string; emoji: string }[];
   comments: { id: string; text: string; createdAt: string; author: Person }[];
 };

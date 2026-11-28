@@ -427,7 +427,7 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
             </span>
           </div>
         </div>
-        {tab === "space" && <Space state={state} me={meMember} refreshKey={postKey} bell={inbox.bell()} focusPost={focusPost} onFocused={() => setFocusPost(null)} />}
+        {tab === "space" && <Space onCheckin={() => setSheet("checkin")} state={state} me={meMember} refreshKey={postKey} bell={inbox.bell()} focusPost={focusPost} onFocused={() => setFocusPost(null)} />}
         {tab === "circle" && <CircleTab bell={inbox.bell()} state={state} meId={me.id} circles={circles} myPos={share.pos} onRefresh={() => { refresh(); reload(); }} onSwitch={(id) => { setCid(id); }} onAddCircle={onAddCircle} onLeft={() => { store.set("sf_circle", null); reload(); }} />}
       </main>
 

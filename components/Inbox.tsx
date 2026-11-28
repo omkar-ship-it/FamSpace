@@ -42,7 +42,7 @@ function Face({ n }: { n: Notice }) {
 /** One line: "Ravi checked in at Home". */
 function Line({ n, me }: { n: Notice; me: string }) {
   const who = n.actor?.id === me ? "You" : n.actor?.name ?? "Someone";
-  // Some lines are whole sentences ("Your smile drop just opened"), some follow the name ("'s smile drop…").
+  // Some lines are whole sentences ("Your surprise drop just opened"), some follow the name ("'s surprise drop…").
   if (/^Your /.test(n.text)) return <span className="block text-[15px] leading-snug">{n.text}</span>;
   return (
     <span className="block text-[15px] leading-snug">

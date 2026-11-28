@@ -9,7 +9,7 @@ export function canSee(p: { audience: string[] | null; authorId: string }, userI
   return !p.audience || p.authorId === userId || p.audience.includes(userId);
 }
 
-/** Still sealed for this person: a smile drop that hasn't opened, written by someone else. */
+/** Still sealed for this person: a surprise drop that hasn't opened, written by someone else. */
 export function sealed(p: { unlockAt: Date | null; authorId: string }, userId: string, now = new Date()) {
   return Boolean(p.unlockAt && p.unlockAt > now && p.authorId !== userId);
 }

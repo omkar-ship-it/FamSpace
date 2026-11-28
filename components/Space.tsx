@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUp, Camera, ImagePlus, Lock, Users, Mic, MoreHorizontal, Plus, SmilePlus, Trash2, X } from "lucide-react";
+import { ArrowUp, Camera, ImagePlus, Lock, Link2, Users, Mic, MoreHorizontal, Paperclip, SmilePlus, Trash2, X } from "lucide-react";
 import { MentionList, Rich, useMentions } from "./Mentions";
 import { AudienceTag, Burst, DropBanner, SealedDrop, audienceLabel, opensAt } from "./Delight";
 import { LiveBars, VoiceNote, canRecord, mmss, useRecorder, MAX_SECONDS } from "./Voice";
@@ -22,7 +22,44 @@ const People = createContext<Member[]>([]);
 
 /* ------------------------------------------------------------------ composer */
 
-export function Composer({ open, onClose, circleId, prompt, onPosted, seedText = "", seedPhoto = null, meId = "" }: { meId?: string; open: boolean; onClose: () => void; circleId: string; prompt: string | null; onPosted: () => void; seedText?: string; seedPhoto?: string | null }) {
+export type ComposeStart = "drop" | "link" | "people" | null;
+
+type Unfurled = { url: string; title: string | null; image: string | null; site: string };
+
+/** The card a shared link becomes: picture, title, site. Opens in a new tab. */
+export function LinkCard({ link, compact = false }: { link: Unfurled; compact?: boolean }) {
+  return (
+    <a href={link.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="mt-3 block overflow-hidden rounded-[16px] bg-[var(--sunk)] ring-1 ring-[var(--line)] transition-transform active:scale-[0.99]">
+      {link.image && !compact && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={link.image} alt="" loading="lazy" className="aspect-[1.91/1] w-full bg-[var(--line)] object-cover" onError={(e) => (e.currentTarget.style.display = "none")} />
+      )}
+      <span className="flex items-center gap-2.5 px-3.5 py-3">
+        <span className="grid h-9 w-9 flex-none place-items-center rounded-[10px] bg-white text-[var(--brand)]"><Link2 size={18} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="line-clamp-2 block text-[15px] font-semibold leading-snug">{link.title ?? link.url.replace(/^https?:\/\/(www\.)?/, "")}</span>
+          <span className="block truncate text-[12.5px] text-[var(--soft)]">{link.site}</span>
+        </span>
+      </span>
+    </a>
+  );
+}
+
+/** Quick ways to say when a surprise opens, then an exact pick. */
+function whenChoices(now: number) {
+  const at = (h: number, m = 0, addDays = 0) => { const d = new Date(now); d.setDate(d.getDate() + addDays); d.setHours(h, m, 0, 0); return d; };
+  const sunday = (() => { const d = at(10); d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7)); return d; })();
+  return {
+    soon: [5, 15, 30, 60, 180].map((m) => ({ label: m < 60 ? `${m} min` : `${m / 60} hr`, t: new Date(now + m * 60_000) })),
+    later: [
+      ...(new Date(now).getHours() < 20 ? [{ label: "Tonight, 9 pm", t: at(21) }] : []),
+      { label: "Tomorrow, 8 am", t: at(8, 0, 1) },
+      { label: "This Sunday, 10 am", t: sunday },
+    ],
+  };
+}
+
+export function Composer({ open, onClose, circleId, prompt, onPosted, seedText = "", seedPhoto = null, meId = "", start = null }: { meId?: string; open: boolean; onClose: () => void; circleId: string; prompt: string | null; onPosted: () => void; seedText?: string; seedPhoto?: string | null; start?: ComposeStart }) {
   const [text, setText] = useState(seedText);
   const [photo, setPhoto] = useState<string | null>(seedPhoto);
   const [busy, setBusy] = useState<"photo" | "post" | null>(null);
@@ -33,19 +70,29 @@ export function Composer({ open, onClose, circleId, prompt, onPosted, seedText =
   const tag = useMentions(people, meId);
   const others = people.filter((m) => m.id !== meId);
   const [who, setWho] = useState<string[] | null>(null); // null: everyone
-  const [whoOpen, setWhoOpen] = useState(false);
+  const [panel, setPanel] = useState<"who" | "when" | "link" | null>(start === "drop" ? "when" : start === "link" ? "link" : start === "people" ? "who" : null);
   const [unlock, setUnlock] = useState<Date | null>(null);
-  const [laterOpen, setLaterOpen] = useState(false);
+  const [linkText, setLinkText] = useState("");
+  const [link, setLink] = useState<Unfurled | null>(null);
+  const [linkBusy, setLinkBusy] = useState(false);
   const clockNow = useNow(30_000);
-  useEffect(() => { if (open) window.setTimeout(() => box.current?.focus(), 320); }, [open]);
+  const choices = whenChoices(clockNow);
+  useEffect(() => { if (open && start !== "link") window.setTimeout(() => box.current?.focus(), 320); }, [open, start]);
+
+  // Preview a pasted link after a short pause.
+  useEffect(() => {
+    const raw = linkText.trim();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (!raw || !/\./.test(raw)) { setLink(null); return; }
+    let on = true;
+    setLinkBusy(true);
+    const t = window.setTimeout(() => {
+      api<Unfurled>(`/api/unfurl?url=${encodeURIComponent(raw)}`).then((u) => on && setLink(u)).catch(() => on && setLink(null)).finally(() => on && setLinkBusy(false));
+    }, 450);
+    return () => { on = false; window.clearTimeout(t); };
+  }, [linkText]);
+
   const toggle = (id: string) => setWho((w) => { const next = w?.includes(id) ? w.filter((x) => x !== id) : [...(w ?? []), id]; return next.length ? next : null; });
-  const at = (h: number, m = 0, addDays = 0) => { const d = new Date(); d.setDate(d.getDate() + addDays); d.setHours(h, m, 0, 0); return d; };
-  const presets = [
-    { label: "In 1 hour", t: new Date(clockNow + 3600e3) },
-    ...(new Date().getHours() < 20 ? [{ label: "Tonight, 9 pm", t: at(21) }] : []),
-    { label: "Tomorrow, 8 am", t: at(8, 0, 1) },
-    { label: "Sunday, 10 am", t: (() => { const d = at(10); d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7)); return d; })() },
-  ];
   const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
   const pick = async (f?: File) => {
     if (!f) return;
@@ -56,40 +103,60 @@ export function Composer({ open, onClose, circleId, prompt, onPosted, seedText =
   const post = async () => {
     setBusy("post"); setErr(null);
     try {
-      await api(`/api/circles/${circleId}/posts`, { body: { kind: prompt ? "answer" : "moment", text, photoUrl: photo, mentions: tag.ids(text), audience: who, unlockAt: unlock?.toISOString() ?? null } });
-      setText(""); setPhoto(null); setBusy(null); onClose(); onPosted();
-      say(unlock ? `Smile drop set. It opens ${opensAt(unlock.toISOString()).toLowerCase()} 🎁` : who ? `Shared with ${who.length === 1 ? first(others.find((m) => m.id === who[0])?.name) : `${who.length} people`}` : "Shared");
+      await api(`/api/circles/${circleId}/posts`, { body: { kind: prompt ? "answer" : "moment", text, photoUrl: photo, link: link?.url ?? (linkText.trim() || null), mentions: tag.ids(text), audience: who, unlockAt: unlock?.toISOString() ?? null } });
+      setText(""); setPhoto(null); setLinkText(""); setLink(null); setBusy(null); onClose(); onPosted();
+      say(unlock ? `Surprise set. It opens ${opensAt(unlock.toISOString()).toLowerCase()} 🎁` : who ? `Shared with ${who.length === 1 ? first(others.find((m) => m.id === who[0])?.name) : `${who.length} people`}` : "Shared");
     } catch (e) { setErr((e as Error).message); setBusy(null); }
   };
-  const ready = (text.trim() || photo) && busy === null;
+  const ready = (text.trim() || photo || linkText.trim()) && busy === null && !(panel === "when" && !unlock);
+  const surprise = Boolean(unlock) || panel === "when";
+  const chip = (on: boolean) => ({ background: on ? "var(--brand)" : "var(--card)", color: on ? "#fff" : "var(--ink)" });
+
   return (
-    <Sheet open={open} onClose={onClose} title={prompt ? "Answer" : unlock ? "Smile drop 🎁" : "New post"}>
+    <Sheet open={open} onClose={onClose} title={prompt ? "Answer" : surprise ? "Surprise drop 🎁" : "New post"}>
+      {surprise && !unlock && <p className="mb-3 rounded-[16px] px-4 py-3 text-[14px] leading-snug text-white" style={{ background: "linear-gradient(135deg,#f6b07a,#e08a9c)" }}>Put a note, a photo or a link in the box. It stays wrapped with a countdown, and opens by itself at the time you pick.</p>}
       {prompt && <p className="mb-3 rounded-[16px] bg-[var(--warm-soft)] px-4 py-3 text-[16px] font-semibold leading-snug text-[#6b3a0e]">{prompt}</p>}
       <div className="relative"><MentionList open={tag.open} matches={tag.matches} onPick={(m) => box.current && setText(tag.pick(box.current, m))} /></div>
-      <textarea ref={box} aria-label="Write something" rows={4} maxLength={1000} value={text} onChange={(e) => { setText(e.target.value); tag.track(e.currentTarget); }} placeholder={prompt ? "Your answer…" : "What's happening?"} className="w-full resize-none bg-transparent text-[18px] leading-snug outline-none placeholder:text-[var(--faint)] focus-visible:outline-none" />
+      <textarea ref={box} aria-label="Write something" rows={3} maxLength={1000} value={text} onChange={(e) => { setText(e.target.value); tag.track(e.currentTarget); }} placeholder={surprise ? "Write the surprise…" : prompt ? "Your answer…" : "What's happening?"} className="w-full resize-none bg-transparent text-[18px] leading-snug outline-none placeholder:text-[var(--faint)] focus-visible:outline-none" />
       {photo && (
         <div className="relative mt-2 overflow-hidden rounded-[18px]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photo} alt="" className="max-h-[320px] w-full object-cover" />
+          <img src={photo} alt="" className="max-h-[280px] w-full object-cover" />
           <button type="button" aria-label="Remove photo" onClick={() => setPhoto(null)} className="absolute right-2.5 top-2.5 grid h-8 w-8 place-items-center rounded-full bg-black/55 text-white"><X size={16} /></button>
         </div>
       )}
-      {/* Who sees it, and when */}
+      {(panel === "link" || linkText) && (
+        <div className="mt-2">
+          <label className="flex items-center gap-2 rounded-[14px] bg-white px-3 ring-1 ring-[var(--line)] focus-within:ring-2 focus-within:ring-[var(--brand)]">
+            <Link2 size={17} className="flex-none text-[var(--brand)]" />
+            <input aria-label="Link" autoFocus={start === "link"} inputMode="url" value={linkText} onChange={(e) => setLinkText(e.target.value)} placeholder="Paste a link" className="min-h-[46px] min-w-0 flex-1 bg-transparent text-[16px] outline-none" />
+            {linkBusy ? <Spinner size={16} /> : linkText && <button type="button" aria-label="Remove link" onClick={() => { setLinkText(""); setLink(null); }} className="grid h-7 w-7 place-items-center rounded-full bg-[var(--sunk)]"><X size={14} /></button>}
+          </label>
+          {link && <LinkCard link={link} />}
+        </div>
+      )}
+
+      {/* What goes in, who sees it, and when */}
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" onClick={() => { setWhoOpen(!whoOpen); setLaterOpen(false); }} aria-expanded={whoOpen} className="press flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-[14.5px] font-medium" style={{ background: who ? "var(--brand)" : "var(--card)", color: who ? "#fff" : "var(--ink)" }}>
+        <label className="press flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full bg-white px-3.5 text-[14.5px] font-medium">
+          <input type="file" accept="image/*" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
+          {busy === "photo" ? <Spinner size={15} /> : <ImagePlus size={16} className="text-[var(--brand)]" />}{photo ? "Change photo" : "Photo"}
+        </label>
+        <button type="button" onClick={() => setPanel(panel === "link" ? null : "link")} className="press flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-[14.5px] font-medium" style={chip(panel === "link")}><Link2 size={16} />Link</button>
+        <button type="button" onClick={() => setPanel(panel === "who" ? null : "who")} aria-expanded={panel === "who"} className="press flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-[14.5px] font-medium" style={chip(Boolean(who))}>
           {who ? <Lock size={14} /> : <Users size={15} />}{who ? (who.length === 1 ? `Only ${first(others.find((m) => m.id === who[0])?.name)}` : `${who.length} people`) : "Everyone"}
         </button>
         {unlock ? (
           <span className="flex min-h-[38px] items-center gap-1.5 rounded-full pl-3.5 pr-1.5 text-[14.5px] font-semibold text-white" style={{ background: "linear-gradient(135deg,#f6b07a,#e08a9c)" }}>
-            🎁 Opens {opensAt(unlock.toISOString()).toLowerCase()}
-            <button type="button" aria-label="Don't schedule" onClick={() => setUnlock(null)} className="grid h-7 w-7 place-items-center rounded-full bg-white/25"><X size={14} /></button>
+            🎁 {opensAt(unlock.toISOString())}
+            <button type="button" aria-label="Change when it opens" onClick={() => { setUnlock(null); setPanel("when"); }} className="grid h-7 w-7 place-items-center rounded-full bg-white/25"><X size={14} /></button>
           </span>
         ) : (
-          !prompt && <button type="button" onClick={() => { setLaterOpen(!laterOpen); setWhoOpen(false); }} aria-expanded={laterOpen} className="press flex min-h-[38px] items-center gap-1.5 rounded-full bg-white px-3.5 text-[14.5px] font-medium">🎁 Open later</button>
+          !prompt && <button type="button" onClick={() => setPanel(panel === "when" ? null : "when")} aria-expanded={panel === "when"} className="press flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-[14.5px] font-medium" style={chip(panel === "when")}>🎁 Surprise</button>
         )}
       </div>
       <AnimatePresence initial={false}>
-        {whoOpen && (
+        {panel === "who" && (
           <motion.div key="who" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
             <div className="mt-2 flex flex-wrap gap-2 rounded-[18px] bg-white p-3">
               <button type="button" onClick={() => setWho(null)} className="press flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[14px] font-medium" style={{ background: who ? "var(--sunk)" : "var(--brand)", color: who ? "var(--ink)" : "#fff" }}><Users size={14} />Everyone</button>
@@ -105,29 +172,28 @@ export function Composer({ open, onClose, circleId, prompt, onPosted, seedText =
             </div>
           </motion.div>
         )}
-        {laterOpen && !unlock && (
-          <motion.div key="later" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+        {panel === "when" && !unlock && (
+          <motion.div key="when" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
             <div className="mt-2 rounded-[18px] bg-white p-3">
-              <p className="px-1 pb-2 text-[13.5px] leading-snug text-[var(--soft)]">They&apos;ll see a wrapped gift with a countdown, and it opens by itself at the time you pick.</p>
-              <div className="flex flex-wrap gap-2">
-                {presets.map((x) => <button key={x.label} type="button" onClick={() => { setUnlock(x.t); setLaterOpen(false); }} className="press rounded-full bg-[var(--warm-soft)] px-3.5 py-2 text-[14px] font-medium text-[#7a4512]">{x.label}</button>)}
+              <p className="px-1 text-[12.5px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">Opens in</p>
+              <div className="mt-1.5 grid grid-cols-5 gap-1.5">
+                {choices.soon.map((x) => <button key={x.label} type="button" onClick={() => { setUnlock(x.t); setPanel(null); }} className="press num rounded-[12px] bg-[var(--warm-soft)] py-2.5 text-[14px] font-semibold text-[#7a4512]">{x.label}</button>)}
               </div>
-              <label className="mt-2.5 flex items-center gap-2 px-1 text-[14px] text-[var(--soft)]">Or pick:
-                <input type="datetime-local" aria-label="Open at" min={local(new Date(clockNow + 120_000))} className="min-h-[38px] flex-1 rounded-[12px] bg-[var(--sunk)] px-2.5 text-[14.5px] text-[var(--ink)] outline-none" onChange={(e) => { const d = new Date(e.target.value); if (!Number.isNaN(d.getTime()) && d.getTime() > Date.now() + 60_000) { setUnlock(d); setLaterOpen(false); } }} />
+              <p className="mt-3 px-1 text-[12.5px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">Or on</p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {choices.later.map((x) => <button key={x.label} type="button" onClick={() => { setUnlock(x.t); setPanel(null); }} className="press rounded-full bg-[var(--warm-soft)] px-3.5 py-2 text-[14px] font-medium text-[#7a4512]">{x.label}</button>)}
+              </div>
+              <label className="mt-3 flex items-center gap-2 px-1 text-[14px] text-[var(--soft)]">A date and time:
+                <input type="datetime-local" aria-label="Open at" min={local(new Date(clockNow + 120_000))} className="min-h-[40px] flex-1 rounded-[12px] bg-[var(--sunk)] px-2.5 text-[14.5px] text-[var(--ink)] outline-none" onChange={(e) => { const d = new Date(e.target.value); if (!Number.isNaN(d.getTime()) && d.getTime() > Date.now() + 60_000) { setUnlock(d); setPanel(null); } }} />
               </label>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
       {err && <p className="mt-2 text-[14px] text-[var(--sos)]">{err}</p>}
-      <div className="mt-4 flex items-center gap-3 border-t border-[var(--line)] pt-3">
-        <label className="press flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full bg-white px-4 text-[15px] font-medium text-[var(--brand)]">
-          <input type="file" accept="image/*" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
-          {busy === "photo" ? <Spinner size={16} /> : <ImagePlus size={18} />}{photo ? "Change photo" : "Photo"}
-        </label>
-        <span className="flex-1" />
-        <button type="button" disabled={!ready} onClick={post} className="btn btn-primary min-h-[44px] px-6 text-[15.5px]">{busy === "post" ? <Spinner size={18} light /> : unlock ? "Drop it 🎁" : "Post"}</button>
-      </div>
+      <button type="button" disabled={!ready} onClick={post} className="btn mt-4 w-full text-white" style={{ background: unlock ? "linear-gradient(135deg,#f08a5d,#e0577a)" : "var(--brand)" }}>
+        {busy === "post" ? <Spinner size={18} light /> : unlock ? `Wrap it 🎁 · opens ${opensAt(unlock.toISOString()).toLowerCase()}` : panel === "when" ? "Pick when it opens" : "Post"}
+      </button>
     </Sheet>
   );
 }
@@ -178,7 +244,7 @@ function Body({ p, me, clamp }: { p: Post; me: Person; clamp: boolean }) {
     <>
       {mineDrop && <DropBanner unlockAt={p.unlockAt!} />}
       {p.unlockAt && !mineDrop && new Date(p.unlockAt).getTime() <= clockNow && (
-        <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[var(--warm-soft)] px-2.5 py-1 text-[12.5px] font-semibold text-[#8a4a1c]">🎁 Smile drop · opened {clock(p.unlockAt)}</p>
+        <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[var(--warm-soft)] px-2.5 py-1 text-[12.5px] font-semibold text-[#8a4a1c]">🎁 Surprise drop · opened {clock(p.unlockAt)}</p>
       )}
       {p.kind === "answer" && p.prompt && <p className="mt-2.5 border-l-[3px] border-[var(--warm)] pl-3 text-[14px] leading-snug text-[var(--soft)]">{p.prompt}</p>}
       {p.kind === "checkin" && (
@@ -193,6 +259,7 @@ function Body({ p, me, clamp }: { p: Post; me: Person; clamp: boolean }) {
       {clamp && long && !more && <button type="button" onClick={(e) => { e.stopPropagation(); setMore(true); }} className="mt-1 text-[15px] font-medium text-[var(--soft)]">Show more</button>}
       {p.audioUrl && <VoiceNote src={p.audioUrl} seconds={p.audioSeconds} peaks={p.audioPeaks} mine={p.author.id === me.id} />}
       {p.photoUrl && <Photo src={p.photoUrl} />}
+      {p.link && <LinkCard link={p.link} />}
       {p.kind === "checkin" && !p.photoUrl && p.lat != null && p.lng != null && TOKEN && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={staticMap(p.lat, p.lng)} alt="Where they checked in" loading="lazy" className="mt-3 h-[130px] w-full rounded-[16px] bg-[var(--sunk)] object-cover" />
@@ -350,11 +417,13 @@ function Thread({ p, me, onClose, onReact, onReply, onDelete }: { p: Post | null
 
 /* ------------------------------------------------------------------ space */
 
-export function Space({ state, me, refreshKey, bell, focusPost, onFocused }: { state: CircleState; me: Person; refreshKey: number; bell?: React.ReactNode; focusPost?: string | null; onFocused?: () => void }) {
+export function Space({ state, me, refreshKey, bell, focusPost, onFocused, onCheckin }: { state: CircleState; me: Person; refreshKey: number; bell?: React.ReactNode; focusPost?: string | null; onFocused?: () => void; onCheckin?: () => void }) {
   const say = useToast();
-  const [compose, setComposeState] = useState<{ prompt: string | null; text: string; photo: string | null; n: number }>({ prompt: null, text: "", photo: null, n: 0 });
+  type Compose = { prompt: string | null; text: string; photo: string | null; n: number; start?: ComposeStart };
+  const [compose, setComposeState] = useState<Compose>({ prompt: null, text: "", photo: null, n: 0 });
+  const [attach, setAttach] = useState(false);
   const [composing, setComposing] = useState(false);
-  const setCompose = (c: { prompt: string | null; text: string; photo: string | null; n: number }) => { setComposeState(c); setComposing(true); };
+  const setCompose = (c: Compose) => { setComposeState(c); setComposing(true); setAttach(false); };
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -546,6 +615,38 @@ export function Space({ state, me, refreshKey, bell, focusPost, onFocused }: { s
 
     </div>
 
+      {/* The attachment card, WhatsApp-style, above the bar. */}
+      <AnimatePresence>
+        {attach && (
+          <>
+            <motion.button type="button" aria-label="Close attachments" className="absolute inset-0 z-20 bg-black/10" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setAttach(false)} />
+            <motion.div role="menu" aria-label="Attach" initial={{ opacity: 0, y: 24, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 16, scale: 0.97 }} transition={spring} className="absolute inset-x-3 bottom-[72px] z-30 grid grid-cols-3 gap-y-5 rounded-[26px] bg-white px-3 py-5 shadow-[0_20px_50px_-18px_rgba(0,0,0,.35)] ring-1 ring-[var(--line)]">
+              {[
+                { label: "Gallery", bg: "#7b5bd6", icon: <ImagePlus size={24} />, file: true },
+                { label: "Camera", bg: "#e05a7a", icon: <Camera size={24} />, file: true, capture: true },
+                { label: "Surprise", bg: "linear-gradient(135deg,#f6a26b,#e0577a)", icon: <span className="text-[24px]">🎁</span>, go: () => setCompose({ prompt: null, text: draft, photo: null, n: Date.now(), start: "drop" }) },
+                { label: "Link", bg: "#3b82d6", icon: <Link2 size={24} />, go: () => setCompose({ prompt: null, text: draft, photo: null, n: Date.now(), start: "link" }) },
+                { label: "Check in", bg: "var(--brand)", icon: <span className="text-[22px] font-bold">✓</span>, go: () => { setAttach(false); onCheckin?.(); } },
+                { label: "Only some", bg: "#0f8f8a", icon: <Lock size={22} />, go: () => setCompose({ prompt: null, text: draft, photo: null, n: Date.now(), start: "people" }) },
+              ].map((x, i) =>
+                x.file ? (
+                  <motion.label key={x.label} role="menuitem" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring, delay: i * 0.03 }} className="press flex cursor-pointer flex-col items-center gap-1.5">
+                    <input type="file" accept="image/*" {...(x.capture ? { capture: "environment" as const } : {})} className="sr-only" onChange={(e) => { setAttach(false); photoFirst(e.target.files?.[0]); e.target.value = ""; }} />
+                    <span className="grid h-[54px] w-[54px] place-items-center rounded-full text-white shadow-[0_8px_18px_-8px_rgba(0,0,0,.4)]" style={{ background: x.bg }}>{x.icon}</span>
+                    <span className="text-[13px] font-medium text-[var(--soft)]">{x.label}</span>
+                  </motion.label>
+                ) : (
+                  <motion.button key={x.label} type="button" role="menuitem" onClick={x.go} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring, delay: i * 0.03 }} className="press flex flex-col items-center gap-1.5">
+                    <span className="grid h-[54px] w-[54px] place-items-center rounded-full text-white shadow-[0_8px_18px_-8px_rgba(0,0,0,.4)]" style={{ background: x.bg }}>{x.icon}</span>
+                    <span className="text-[13px] font-medium text-[var(--soft)]">{x.label}</span>
+                  </motion.button>
+                )
+              )}
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
       {/* The bar at the bottom, where thumbs are. */}
       <form onSubmit={(e) => { e.preventDefault(); quick(); }} className="absolute inset-x-0 bottom-0 z-20 flex items-end gap-2 border-t border-[var(--line)] bg-[var(--bg)]/95 px-3 pb-2.5 pt-2.5 backdrop-blur-md">
         <MentionList open={tag.open && !voice.recording} matches={tag.matches} onPick={(m) => bar.current && setDraft(tag.pick(bar.current, m))} />
@@ -562,12 +663,14 @@ export function Space({ state, me, refreshKey, bell, focusPost, onFocused }: { s
           </>
         ) : (
           <>
-            <button type="button" aria-label="New post" onClick={onAddMoment} className="press grid h-[42px] w-[42px] flex-none place-items-center rounded-full bg-[var(--sunk)] text-[var(--brand)]"><Plus size={22} /></button>
-            <div className="flex min-h-[42px] min-w-0 flex-1 items-end rounded-[21px] bg-white ring-1 ring-[var(--line)] focus-within:ring-2 focus-within:ring-[var(--brand)]">
+            <div className="flex min-h-[44px] min-w-0 flex-1 items-end rounded-[22px] bg-white ring-1 ring-[var(--line)] focus-within:ring-2 focus-within:ring-[var(--brand)]">
               <textarea ref={bar} aria-label="Share with the family" rows={1} value={draft} maxLength={1000} onChange={(e) => { setDraft(e.target.value); tag.track(e.currentTarget); }} onBlur={() => window.setTimeout(tag.close, 150)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); quick(); } }} placeholder={`Share with ${state.circle.name}…`} className="max-h-28 min-h-[42px] min-w-0 flex-1 resize-none bg-transparent py-2.5 pl-4 text-[16px] leading-snug outline-none focus-visible:outline-none" />
+              <button type="button" aria-label="Attach" aria-expanded={attach} onClick={() => setAttach(!attach)} className="press grid h-[44px] w-[38px] flex-none place-items-center text-[var(--soft)]">
+                <motion.span animate={{ rotate: attach ? -45 : 0 }} transition={spring}><Paperclip size={21} /></motion.span>
+              </button>
               {!draft.trim() && (
-                <label className="press grid h-[42px] w-[42px] flex-none cursor-pointer place-items-center text-[var(--brand)]" aria-label="Share a photo">
-                  <input type="file" accept="image/*" className="sr-only" onChange={(e) => { photoFirst(e.target.files?.[0]); e.target.value = ""; }} />
+                <label className="press grid h-[44px] w-[40px] flex-none cursor-pointer place-items-center pr-1 text-[var(--soft)]" aria-label="Take a photo">
+                  <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => { photoFirst(e.target.files?.[0]); e.target.value = ""; }} />
                   {uploading ? <Spinner size={18} /> : <Camera size={21} />}
                 </label>
               )}
@@ -582,7 +685,7 @@ export function Space({ state, me, refreshKey, bell, focusPost, onFocused }: { s
       </form>
 
       <Thread p={opened} me={me} onClose={() => setOpen(null)} onReact={(e) => opened && react(opened, e)} onReply={(t, ids) => (opened ? reply(opened, t, ids) : Promise.resolve())} onDelete={() => opened && remove(opened)} />
-      <Composer key={compose.n} meId={me.id} open={composing} onClose={() => setComposing(false)} circleId={state.circle.id} prompt={compose.prompt} seedText={compose.text} seedPhoto={compose.photo} onPosted={() => { refresh(); scroller.current?.scrollTo({ top: 0, behavior: "smooth" }); }} />
+      <Composer key={compose.n} meId={me.id} open={composing} onClose={() => setComposing(false)} circleId={state.circle.id} prompt={compose.prompt} seedText={compose.text} seedPhoto={compose.photo} start={compose.start ?? null} onPosted={() => { refresh(); scroller.current?.scrollTo({ top: 0, behavior: "smooth" }); }} />
     </div>
     </People.Provider>
   );

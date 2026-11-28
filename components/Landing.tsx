@@ -90,7 +90,7 @@ function DropMini() {
   return (
     <div className="relative h-[150px] overflow-hidden rounded-[18px] p-4 text-white" style={{ background: "linear-gradient(135deg,#f6b07a,#f08f87 52%,#d97aa6)" }}>
       <span className="absolute inset-y-0 left-[62%] w-4 bg-white/25" /><span className="absolute inset-x-0 top-[44%] h-4 bg-white/25" />
-      <div className="relative flex items-center gap-2 text-[12.5px]"><Face name="Papa" hue={200} size={26} /><span><span className="block text-[10px] font-semibold uppercase tracking-[0.1em] text-white/80">Smile drop</span><b>From Papa, just for you</b></span></div>
+      <div className="relative flex items-center gap-2 text-[12.5px]"><Face name="Papa" hue={200} size={26} /><span><span className="block text-[10px] font-semibold uppercase tracking-[0.1em] text-white/80">Surprise drop</span><b>From Papa, just for you</b></span></div>
       <div className="relative mt-4 flex items-end justify-between">
         <motion.span className="text-[44px] leading-none" animate={{ rotate: [0, -6, 6, -3, 0] }} transition={{ duration: 0.9, repeat: Infinity, repeatDelay: 2 }}>🎁</motion.span>
         <span className="text-right"><span className="num block text-[24px] font-bold leading-none">{countdown(target - now)}</span><span className="text-[11.5px] text-white/85">Opens on your birthday</span></span>
@@ -125,7 +125,7 @@ function SafeMini() {
 const CARDS = [
   { title: "Know they're safe", line: "See everyone on one map, and get told when they reach home, school or work. No more “Reached?” texts.", visual: <MapMini />, tint: "#e6f0eb" },
   { title: "Share the little moments", line: "A private feed for your family: photos, voice notes and quick updates, with replies and reactions.", visual: <MomentMini />, tint: "#fdf1e6" },
-  { title: "Smile drops", line: "Leave a note, photo or voice for later. It stays wrapped with a countdown, and opens right on time.", visual: <DropMini />, tint: "#fbe9ea" },
+  { title: "Surprise drops", line: "Leave a note, photo or voice for later. It stays wrapped with a countdown, and opens right on time.", visual: <DropMini />, tint: "#fbe9ea" },
   { title: "Thinking of you", line: "Hold someone's face and their phone buzzes with a heartbeat. Love, without having to find the words.", visual: <BuzzMini />, tint: "#fff3df" },
   { title: "Help in one press", line: "Hold SOS and your family sees where you are, right away. Or one tap to say “I'm okay”.", visual: <SafeMini />, tint: "#fde9e8" },
 ];

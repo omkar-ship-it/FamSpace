@@ -72,18 +72,34 @@ export function MentionList({ open, matches, onPick }: { open: boolean; matches:
   );
 }
 
-/** Text with @names in the circle drawn as tags. */
+/** Web addresses in text become tappable. */
+function Linked({ text }: { text: string }) {
+  const parts = text.split(/(https?:\/\/[^\s]+|www\.[^\s]+\.[^\s]+)/gi);
+  return (
+    <>
+      {parts.map((s, i) =>
+        i % 2 ? (
+          <a key={i} href={s.startsWith("http") ? s : `https://${s}`} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="break-all font-medium text-[#2563c9] underline decoration-[#2563c9]/30 underline-offset-2">{s.replace(/^https?:\/\//, "").replace(/\/$/, "")}</a>
+        ) : (
+          <Fragment key={i}>{s}</Fragment>
+        )
+      )}
+    </>
+  );
+}
+
+/** Text with @names in the circle drawn as tags, and links you can tap. */
 export function Rich({ text, members }: { text: string; members: { name: string }[] }) {
   const names = members.map((m) => first(m.name)).filter(Boolean).sort((a, b) => b.length - a.length);
-  if (!names.length || !text.includes("@")) return <>{text}</>;
+  if (!names.length || !text.includes("@")) return <Linked text={text} />;
   const re = new RegExp(`@(${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\p{L}\\p{N}])`, "giu");
   const parts: React.ReactNode[] = [];
   let last = 0;
   for (const m of text.matchAll(re)) {
-    parts.push(<Fragment key={`t${last}`}>{text.slice(last, m.index)}</Fragment>);
+    parts.push(<Linked key={`t${last}`} text={text.slice(last, m.index)} />);
     parts.push(<span key={`m${m.index}`} className="rounded-[6px] bg-[var(--brand-soft)] px-1 font-semibold text-[var(--brand-ink)]">{m[0]}</span>);
     last = (m.index ?? 0) + m[0].length;
   }
-  parts.push(<Fragment key="end">{text.slice(last)}</Fragment>);
+  parts.push(<Linked key="end" text={text.slice(last)} />);
   return <>{parts}</>;
 }

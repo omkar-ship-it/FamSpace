@@ -7,6 +7,7 @@ import { todaysPrompt } from "@/lib/prompts";
 import { pushCircle, pushTo } from "@/lib/push";
 import { validMentions } from "@/lib/mentions";
 import { opensLabel } from "@/lib/drops";
+import { unfurl } from "@/lib/unfurl";
 import { firstName } from "@/lib/people";
 
 export const dynamic = "force-dynamic";
@@ -28,17 +29,19 @@ export async function POST(req: Request, { params }: P) {
   const { id } = await params;
   const r = await inCircle(id);
   if ("error" in r) return r.error;
-  const b = await body<{ audience: string[] | null; unlockAt: string | null; mentions: string[]; kind: string; text: string; photoUrl: string; audioUrl: string; audioSeconds: number; audioPeaks: string; lat: number; lng: number; placeName: string }>(req);
+  const b = await body<{ link: string; audience: string[] | null; unlockAt: string | null; mentions: string[]; kind: string; text: string; photoUrl: string; audioUrl: string; audioSeconds: number; audioPeaks: string; lat: number; lng: number; placeName: string }>(req);
   const kind = b.kind === "answer" ? "answer" : b.kind === "checkin" ? "checkin" : "moment";
   const text = str(b.text, 1000), photoUrl = str(b.photoUrl, 600), audioUrl = str(b.audioUrl, 600);
-  if (kind !== "checkin" && !text && !photoUrl && !audioUrl) return fail("Add a photo, a voice note or a few words.");
+  const link = b.link ? await unfurl(String(b.link).slice(0, 600)) : null;
+  if (b.link && !link) return fail("That link doesn't look right.");
+  if (kind !== "checkin" && !text && !photoUrl && !audioUrl && !link) return fail("Add a photo, a link, a voice note or a few words.");
   const audioSeconds = audioUrl ? Math.max(1, Math.min(300, Math.round(num(b.audioSeconds) ?? 1))) : null;
   const audioPeaks = audioUrl ? str(b.audioPeaks, 400).replace(/[^0-9,]/g, "") || null : null;
 
   // Who can see it: chosen people in this circle, or (null) everyone.
   const chosen = b.audience === null || b.audience === undefined ? null : await validMentions(id, b.audience, r.me.id);
   if (chosen && !chosen.length) return fail("Pick at least one person, or share with everyone.");
-  // A smile drop: opens between a minute and a year from now.
+  // A surprise drop: opens between a minute and a year from now.
   let unlockAt: Date | null = null;
   if (b.unlockAt) {
     const t = new Date(String(b.unlockAt));
@@ -65,6 +68,10 @@ export async function POST(req: Request, { params }: P) {
       placeName: str(b.placeName, 80) || null,
       audience: chosen,
       unlockAt,
+      linkUrl: link?.url ?? null,
+      linkTitle: link?.title ?? null,
+      linkImage: link?.image ?? null,
+      linkSite: link?.site ?? null,
     })
     .returning();
   const who = firstName(r.me.name);
@@ -77,6 +84,8 @@ export async function POST(req: Request, { params }: P) {
           ? `${who} sent a voice note${audioSeconds ? ` (${Math.floor(audioSeconds / 60)}:${String(audioSeconds % 60).padStart(2, "0")})` : ""}`
         : photoUrl
           ? `${who} shared a moment${text ? `: ${text.slice(0, 80)}` : ""}`
+        : link && !text
+          ? `${who} shared a link: ${link.title ?? link.site}`
           : `${who}: ${text.slice(0, 100)}`;
   const url = `/?c=${id}&tab=space&post=${p.id}`;
   const kindOf = kind === "checkin" ? "checkin" : audioUrl ? "voice" : photoUrl ? "photo" : "post";
@@ -88,10 +97,10 @@ export async function POST(req: Request, { params }: P) {
   const tell = (m: Parameters<typeof pushTo>[1], skip: string[] = []) =>
     chosen ? pushTo(chosen.filter((x) => !skip.includes(x)), m) : pushCircle(id, r.me.id, m, skip);
 
-  // A smile drop: say something is coming and when, never what.
+  // A surprise drop: say something is coming and when, never what.
   if (unlockAt) {
     const when = opensLabel(unlockAt);
-    await tell({ title: `🎁 ${who} left ${chosen?.length === 1 ? "you" : "the family"} a smile drop`, body: `It opens ${when}.`, url, tag: `drop-${p.id}`, note: { kind: "drop", circleId: id, actorId: r.me.id, postId: p.id, text: `left ${chosen?.length === 1 ? "you" : "everyone"} a smile drop. It opens ${when}.` } });
+    await tell({ title: `🎁 ${who} left ${chosen?.length === 1 ? "you" : "the family"} a surprise drop`, body: `It opens ${when}.`, url, tag: `drop-${p.id}`, note: { kind: "drop", circleId: id, actorId: r.me.id, postId: p.id, text: `left ${chosen?.length === 1 ? "you" : "everyone"} a surprise drop. It opens ${when}.` } });
     return json({ id: p.id });
   }
 

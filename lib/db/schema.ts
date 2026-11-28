@@ -124,7 +124,12 @@ export const posts = pgTable(
     audioUrl: text("audio_url"),
     audioSeconds: integer("audio_seconds"),
     audioPeaks: text("audio_peaks"),
-    /** A smile drop: sealed until this moment for everyone but the writer. */
+    /** A shared link, with the preview fetched when it was posted. */
+    linkUrl: text("link_url"),
+    linkTitle: text("link_title"),
+    linkImage: text("link_image"),
+    linkSite: text("link_site"),
+    /** A surprise drop: sealed until this moment for everyone but the writer. */
     unlockAt: timestamp("unlock_at", { withTimezone: true }),
     /** Whether "it just opened" has gone out. */
     openedNotified: boolean("opened_notified").notNull().default(false),
