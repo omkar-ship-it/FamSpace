@@ -24,7 +24,7 @@ export async function POST(req: Request) {
     await db.insert(memberships).values({ circleId: inv.circleId, userId: me.id });
     await db.insert(posts).values({ circleId: inv.circleId, authorId: me.id, kind: "joined", text: "joined the circle" });
     const [c] = await db.select().from(circles).where(eq(circles.id, inv.circleId)).limit(1);
-    await pushCircle(inv.circleId, me.id, { title: c.name, body: `${firstName(me.name)} joined the circle. Say hello.`, url: `/?c=${c.id}&tab=space` });
+    await pushCircle(inv.circleId, me.id, { title: c.name, body: `${firstName(me.name)} joined the circle. Say hello.`, url: `/?c=${c.id}&tab=space`, note: { kind: "joined", circleId: c.id, actorId: me.id, text: `joined ${c.name}` } });
   }
   return json({ id: inv.circleId });
 }

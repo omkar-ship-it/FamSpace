@@ -26,6 +26,11 @@ export type Post = {
   comments: { id: string; text: string; createdAt: string; author: Person }[];
 };
 
+export type Notice = {
+  id: string; kind: string; text: string; url: string | null; circleId: string | null; postId: string | null; read: boolean; createdAt: string;
+  actor: Person | null; circle: { name: string; emoji: string } | null;
+};
+
 export class ApiError extends Error {}
 
 export async function api<T = { ok: true }>(url: string, init?: { method?: string; body?: unknown }): Promise<T> {

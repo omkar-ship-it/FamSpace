@@ -112,7 +112,8 @@ function Invite({ state, onRefresh }: { state: CircleState; onRefresh: () => voi
   );
 }
 
-export function CircleTab({ state, meId, circles, myPos, onRefresh, onSwitch, onAddCircle, onLeft }: {
+export function CircleTab({ state, meId, circles, myPos, onRefresh, onSwitch, onAddCircle, onLeft, bell }: {
+  bell?: React.ReactNode;
   state: CircleState; meId: string; circles: CircleSummary[]; myPos: Pos | null;
   onRefresh: () => void; onSwitch: (id: string) => void; onAddCircle: () => void; onLeft: () => void;
 }) {
@@ -148,6 +149,7 @@ export function CircleTab({ state, meId, circles, myPos, onRefresh, onSwitch, on
               <p className="text-[14.5px] text-[var(--soft)]">{state.members.length} {state.members.length === 1 ? "person" : "people"}{admin ? " · tap to rename" : ""}</p>
             </button>
           )}
+          {!rename && bell}
         </header>
 
         <Invite state={state} onRefresh={onRefresh} />

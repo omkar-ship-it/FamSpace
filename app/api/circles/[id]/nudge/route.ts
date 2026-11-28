@@ -13,6 +13,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const to = str((await body<{ userId: string }>(req)).userId, 40);
   const [m] = await db.select().from(memberships).where(and(eq(memberships.circleId, id), eq(memberships.userId, to))).limit(1);
   if (!m || to === r.me.id) return fail("They're not in this circle.");
-  await pushTo([to], { title: `${firstName(r.me.name)} is checking on you`, body: "Tap to let them know you're okay.", url: `/?c=${id}&checkin=1`, tag: `nudge-${id}` });
+  await pushTo([to], { title: `${firstName(r.me.name)} is checking on you`, body: "Tap to let them know you're okay.", url: `/?c=${id}&checkin=1`, tag: `nudge-${id}`, note: { kind: "nudge", circleId: id, actorId: r.me.id, text: "is checking on you. Tap to check in." } });
   return json({ ok: true });
 }

@@ -14,7 +14,7 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
   if (!r.post.resolvedAt) {
     await db.update(posts).set({ resolvedAt: new Date() }).where(eq(posts.id, r.post.id));
     const mine = r.post.authorId === r.me.id;
-    await pushCircle(r.post.circleId, r.me.id, { title: r.circleName, body: mine ? `${firstName(r.me.name)} is safe now.` : `${firstName(r.me.name)} marked the alert as handled.`, url: `/?c=${r.post.circleId}`, tag: `sos-${r.post.circleId}` });
+    await pushCircle(r.post.circleId, r.me.id, { title: r.circleName, body: mine ? `${firstName(r.me.name)} is safe now.` : `${firstName(r.me.name)} marked the alert as handled.`, note: { kind: "safe", circleId: r.post.circleId, actorId: r.me.id, postId: r.post.id, text: mine ? "is safe now" : "marked the SOS as handled" }, url: `/?c=${r.post.circleId}`, tag: `sos-${r.post.circleId}` });
   }
   return json({ ok: true });
 }

@@ -4,7 +4,8 @@ import { memberships, posts } from "@/lib/db/schema";
 import { body, fail, inCircle, json, num, str } from "@/lib/http";
 import { feed } from "@/lib/feed";
 import { todaysPrompt } from "@/lib/prompts";
-import { pushCircle } from "@/lib/push";
+import { pushCircle, pushTo } from "@/lib/push";
+import { validMentions } from "@/lib/mentions";
 import { firstName } from "@/lib/people";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +27,7 @@ export async function POST(req: Request, { params }: P) {
   const { id } = await params;
   const r = await inCircle(id);
   if ("error" in r) return r.error;
-  const b = await body<{ kind: string; text: string; photoUrl: string; audioUrl: string; audioSeconds: number; audioPeaks: string; lat: number; lng: number; placeName: string }>(req);
+  const b = await body<{ mentions: string[]; kind: string; text: string; photoUrl: string; audioUrl: string; audioSeconds: number; audioPeaks: string; lat: number; lng: number; placeName: string }>(req);
   const kind = b.kind === "answer" ? "answer" : b.kind === "checkin" ? "checkin" : "moment";
   const text = str(b.text, 1000), photoUrl = str(b.photoUrl, 600), audioUrl = str(b.audioUrl, 600);
   if (kind !== "checkin" && !text && !photoUrl && !audioUrl) return fail("Add a photo, a voice note or a few words.");
@@ -60,6 +61,16 @@ export async function POST(req: Request, { params }: P) {
         : photoUrl
           ? `${who} shared a moment${text ? `: ${text.slice(0, 80)}` : ""}`
           : `${who}: ${text.slice(0, 100)}`;
-  await pushCircle(id, r.me.id, { title: r.circleName ?? "SafeFam", body: msg, url: `/?c=${id}&tab=space`, tag: `post-${id}` });
+  const url = `/?c=${id}&tab=space&post=${p.id}`;
+  const kindOf = kind === "checkin" ? "checkin" : audioUrl ? "voice" : photoUrl ? "photo" : "post";
+  const line =
+    kind === "checkin" ? `checked in${p.placeName ? ` at ${p.placeName}` : ""}${text ? `: “${text.slice(0, 80)}”` : ""}`
+    : audioUrl ? "sent a voice note"
+    : photoUrl ? `shared a photo${text ? `: “${text.slice(0, 80)}”` : ""}`
+    : `posted: “${text.slice(0, 100)}”`;
+  // People who were tagged hear "mentioned you"; everyone else hears the usual.
+  const mentioned = await validMentions(id, b.mentions, r.me.id);
+  await pushCircle(id, r.me.id, { title: r.circleName ?? "SafeFam", body: msg, url, tag: `post-${id}`, note: { kind: kindOf, circleId: id, actorId: r.me.id, postId: p.id, text: line } }, mentioned);
+  if (mentioned.length) await pushTo(mentioned, { title: `${who} mentioned you`, body: text ? text.slice(0, 140) : msg, url, tag: `mention-${p.id}`, note: { kind: "mention", circleId: id, actorId: r.me.id, postId: p.id, text: `mentioned you${text ? `: “${text.slice(0, 100)}”` : ""}` } });
   return json({ id: p.id });
 }

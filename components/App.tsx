@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { Bell, ChevronDown, HandHeart, LogOut, Map as MapIcon, MapPinOff, Phone, Sparkles, Users, Camera, Share, Check, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, ago, first, prefetch, upload, usePoll, useAreaName, type CircleState, type CircleSummary, type Me, type Member } from "./client";
+import { api, ago, first, prefetch, type Notice, upload, usePoll, useAreaName, type CircleState, type CircleSummary, type Me, type Member } from "./client";
 import { Welcome, Profile, CircleSetup } from "./Auth";
 import { MapTab } from "./MapTab";
 import { Space } from "./Space";
@@ -11,6 +11,7 @@ import { CircleTab } from "./CircleTab";
 import { enablePush, isInstalled, isIos, pushState, useSharing, type Pos } from "./sharing";
 import { Avatar, Sheet, Spinner, Toasts, spring, useToast } from "./ui";
 import { Frame, useInstall } from "./Frame";
+import { useInbox } from "./Inbox";
 
 type MeData = { me: Me | null; circles?: CircleSummary[]; testMode: boolean };
 type Tab = "map" | "space" | "circle";
@@ -300,6 +301,7 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
   const [tab, setTab] = useState<Tab>(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "space" ? "space" : "map"));
   const [sheet, setSheet] = useState<"me" | "checkin" | "switch" | null>(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("checkin") ? "checkin" : null));
   const [focus, setFocus] = useState<string | null>(null);
+  const [focusPost, setFocusPost] = useState<string | null>(() => (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("post") : null));
   const [postKey, setPostKey] = useState(0);
   useEffect(() => { if (window.location.search) window.history.replaceState(null, "", "/"); }, []);
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -308,6 +310,18 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
 
   const current = circles.find((c) => c.id === cid) ?? circles[0];
   const { data: state, refresh } = usePoll<CircleState>(`/api/circles/${current.id}`, 8000);
+  /** Where a notification leads: the right circle, then the post, the check-in, or the person on the map. */
+  const goTo = (n: Notice) => {
+    const u = new URL(n.url ?? "/", window.location.origin);
+    const c = u.searchParams.get("c") ?? n.circleId;
+    if (c && circles.some((x) => x.id === c)) setCid(c);
+    if (u.searchParams.get("checkin")) { setTab("map"); setSheet("checkin"); return; }
+    if (n.postId && n.kind !== "sos" && n.kind !== "safe") { setTab("space"); setFocusPost(n.postId); return; }
+    if (u.searchParams.get("tab") === "space") { setTab("space"); return; }
+    setTab("map");
+    if (n.actor) setFocus(n.actor.id);
+  };
+  const inbox = useInbox(me.id, goTo);
   // Load the Space feed in the background while the map is up, so the tab opens already filled.
   useEffect(() => { prefetch(`/api/circles/${current.id}/posts`); }, [current.id]);
   const [firing, setFiring] = useState(false);
@@ -355,11 +369,14 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
               <span className="text-[20px]">{state.circle.emoji}</span><span className="max-w-[46vw] truncate">{state.circle.name}</span><ChevronDown size={17} className="text-[var(--soft)]" />
               {unreadElsewhere > 0 && <span className="h-2 w-2 rounded-full bg-[var(--warm)]" />}
             </button>
-            <button type="button" aria-label="You" onClick={() => setSheet("me")} className="press pointer-events-auto rounded-full shadow-[0_8px_24px_-10px_rgba(0,0,0,.35)]" style={{ visibility: state.sos && !mySos ? "hidden" : "visible" }}><Avatar p={me} size={46} ring={3} /></button>
+            <span className="pointer-events-auto flex items-center gap-2" style={{ visibility: state.sos && !mySos ? "hidden" : "visible" }}>
+              {inbox.bell(true)}
+              <button type="button" aria-label="You" onClick={() => setSheet("me")} className="press rounded-full shadow-[0_8px_24px_-10px_rgba(0,0,0,.35)]"><Avatar p={me} size={46} ring={3} /></button>
+            </span>
           </div>
         </div>
-        {tab === "space" && <Space state={state} me={meMember} refreshKey={postKey} />}
-        {tab === "circle" && <CircleTab state={state} meId={me.id} circles={circles} myPos={share.pos} onRefresh={() => { refresh(); reload(); }} onSwitch={(id) => { setCid(id); }} onAddCircle={onAddCircle} onLeft={() => { store.set("sf_circle", null); reload(); }} />}
+        {tab === "space" && <Space state={state} me={meMember} refreshKey={postKey} bell={inbox.bell()} focusPost={focusPost} onFocused={() => setFocusPost(null)} />}
+        {tab === "circle" && <CircleTab bell={inbox.bell()} state={state} meId={me.id} circles={circles} myPos={share.pos} onRefresh={() => { refresh(); reload(); }} onSwitch={(id) => { setCid(id); }} onAddCircle={onAddCircle} onLeft={() => { store.set("sf_circle", null); reload(); }} />}
       </main>
 
       <nav className="relative z-30 flex flex-none justify-center border-t border-[var(--line)] bg-[var(--bg)]/95 px-2 pb-[max(env(safe-area-inset-bottom),8px)] pt-1.5 backdrop-blur">
@@ -390,6 +407,7 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
         </ul>
         <button type="button" onClick={() => { setSheet(null); onAddCircle(); }} className="btn btn-soft mt-3 w-full"><Plus size={18} />Start or join a circle</button>
       </Sheet>
+      {inbox.ui}
       <MeSheet open={sheet === "me"} onClose={() => setSheet(null)} me={me} reload={reload} sharingStatus={share.status} />
       <CheckinSheet open={sheet === "checkin"} onClose={() => setSheet(null)} circleId={current.id} now={share.now} state={state} onDone={() => { setPostKey((k) => k + 1); reload(); }} />
       <AnimatePresence>{mySos && <MySos key="mysos" state={state} onResolve={resolve} />}</AnimatePresence>

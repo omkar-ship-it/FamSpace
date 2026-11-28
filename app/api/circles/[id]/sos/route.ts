@@ -20,6 +20,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const [made] = await db.insert(posts).values({ circleId: id, authorId: r.me.id, kind: "sos", text: "needs help", ...values }).returning();
     postId = made.id;
   }
-  await pushCircle(id, r.me.id, { title: `🚨 ${firstName(r.me.name)} needs help`, body: values.placeName ? `Near ${values.placeName}. Tap to see where.` : "Tap to see where they are.", url: `/?c=${id}`, tag: `sos-${id}`, urgent: true });
+  await pushCircle(id, r.me.id, { title: `🚨 ${firstName(r.me.name)} needs help`, body: values.placeName ? `Near ${values.placeName}. Tap to see where.` : "Tap to see where they are.", url: `/?c=${id}`, tag: `sos-${id}`, urgent: true, note: { kind: "sos", circleId: id, actorId: r.me.id, postId, text: values.placeName ? `needs help, near ${values.placeName}` : "needs help" } });
   return json({ id: postId });
 }

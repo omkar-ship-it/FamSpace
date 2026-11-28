@@ -2,9 +2,10 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUp, Camera, ImagePlus, Mic, MoreHorizontal, Plus, SmilePlus, Trash2, X } from "lucide-react";
+import { MentionList, Rich, useMentions } from "./Mentions";
 import { LiveBars, VoiceNote, canRecord, mmss, useRecorder, MAX_SECONDS } from "./Voice";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ago, api, clock, dayLabel, first, upload, usePoll, type CircleState, type Person, type Post } from "./client";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { ago, api, clock, dayLabel, first, upload, usePoll, type CircleState, type Member, type Person, type Post } from "./client";
 import { Avatar, Sheet, Spinner, spring, useToast } from "./ui";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
@@ -15,16 +16,20 @@ const staticMap = (lat: number, lng: number) =>
   `https://api.mapbox.com/styles/v1/mapbox/light-v11/static/pin-l+1d5a45(${lng},${lat})/${lng},${lat},14.5,0/640x260@2x?access_token=${TOKEN}`;
 
 type Feed = { posts: Post[]; prompt: string };
+/** The circle, for @-tags: who can be tagged, and whose names light up in text. */
+const People = createContext<Member[]>([]);
 
 /* ------------------------------------------------------------------ composer */
 
-export function Composer({ open, onClose, circleId, prompt, onPosted, seedText = "", seedPhoto = null }: { open: boolean; onClose: () => void; circleId: string; prompt: string | null; onPosted: () => void; seedText?: string; seedPhoto?: string | null }) {
+export function Composer({ open, onClose, circleId, prompt, onPosted, seedText = "", seedPhoto = null, meId = "" }: { meId?: string; open: boolean; onClose: () => void; circleId: string; prompt: string | null; onPosted: () => void; seedText?: string; seedPhoto?: string | null }) {
   const [text, setText] = useState(seedText);
   const [photo, setPhoto] = useState<string | null>(seedPhoto);
   const [busy, setBusy] = useState<"photo" | "post" | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const say = useToast();
   const box = useRef<HTMLTextAreaElement>(null);
+  const people = useContext(People);
+  const tag = useMentions(people, meId);
   useEffect(() => { if (open) window.setTimeout(() => box.current?.focus(), 320); }, [open]);
   const pick = async (f?: File) => {
     if (!f) return;
@@ -35,7 +40,7 @@ export function Composer({ open, onClose, circleId, prompt, onPosted, seedText =
   const post = async () => {
     setBusy("post"); setErr(null);
     try {
-      await api(`/api/circles/${circleId}/posts`, { body: { kind: prompt ? "answer" : "moment", text, photoUrl: photo } });
+      await api(`/api/circles/${circleId}/posts`, { body: { kind: prompt ? "answer" : "moment", text, photoUrl: photo, mentions: tag.ids(text) } });
       setText(""); setPhoto(null); setBusy(null); onClose(); onPosted(); say(prompt ? "Answered" : "Shared");
     } catch (e) { setErr((e as Error).message); setBusy(null); }
   };
@@ -43,7 +48,8 @@ export function Composer({ open, onClose, circleId, prompt, onPosted, seedText =
   return (
     <Sheet open={open} onClose={onClose} title={prompt ? "Answer" : "New post"}>
       {prompt && <p className="mb-3 rounded-[16px] bg-[var(--warm-soft)] px-4 py-3 text-[16px] font-semibold leading-snug text-[#6b3a0e]">{prompt}</p>}
-      <textarea ref={box} aria-label="Write something" rows={4} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} placeholder={prompt ? "Your answer…" : "What's happening?"} className="w-full resize-none bg-transparent text-[18px] leading-snug outline-none placeholder:text-[var(--faint)] focus-visible:outline-none" />
+      <div className="relative"><MentionList open={tag.open} matches={tag.matches} onPick={(m) => box.current && setText(tag.pick(box.current, m))} /></div>
+      <textarea ref={box} aria-label="Write something" rows={4} maxLength={1000} value={text} onChange={(e) => { setText(e.target.value); tag.track(e.currentTarget); }} placeholder={prompt ? "Your answer…" : "What's happening?"} className="w-full resize-none bg-transparent text-[18px] leading-snug outline-none placeholder:text-[var(--faint)] focus-visible:outline-none" />
       {photo && (
         <div className="relative mt-2 overflow-hidden rounded-[18px]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -100,6 +106,7 @@ function Photo({ src }: { src: string }) {
 }
 
 function Body({ p, me, clamp }: { p: Post; me: Person; clamp: boolean }) {
+  const people = useContext(People);
   const [more, setMore] = useState(false);
   const long = (p.text?.length ?? 0) > 320;
   const who = p.author.id === me.id ? "You" : first(p.author.name);
@@ -113,7 +120,7 @@ function Body({ p, me, clamp }: { p: Post; me: Person; clamp: boolean }) {
         </p>
       )}
       {p.text && (
-        <p className={`mt-2.5 whitespace-pre-wrap text-[16.5px] leading-[1.45] ${clamp && long && !more ? "line-clamp-6" : ""}`}>{p.text}</p>
+        <p className={`mt-2.5 whitespace-pre-wrap text-[16.5px] leading-[1.45] ${clamp && long && !more ? "line-clamp-6" : ""}`}><Rich text={p.text} members={people} /></p>
       )}
       {clamp && long && !more && <button type="button" onClick={(e) => { e.stopPropagation(); setMore(true); }} className="mt-1 text-[15px] font-medium text-[var(--soft)]">Show more</button>}
       {p.audioUrl && <VoiceNote src={p.audioUrl} seconds={p.audioSeconds} peaks={p.audioPeaks} mine={p.author.id === me.id} />}
@@ -199,10 +206,13 @@ function Activity({ items, me }: { items: Post[]; me: Person }) {
 
 /* ------------------------------------------------------------------ thread */
 
-function Thread({ p, me, onClose, onReact, onReply, onDelete }: { p: Post | null; me: Person; onClose: () => void; onReact: (e: string) => void; onReply: (t: string) => Promise<void>; onDelete: () => void }) {
+function Thread({ p, me, onClose, onReact, onReply, onDelete }: { p: Post | null; me: Person; onClose: () => void; onReact: (e: string) => void; onReply: (t: string, mentions: string[]) => Promise<void>; onDelete: () => void }) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const people = useContext(People);
+  const tag = useMentions(people, me.id);
   const count = p?.comments.length ?? 0;
   useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [count]);
   const mine = p?.reactions.find((r) => r.userId === me.id)?.emoji ?? null;
@@ -210,7 +220,9 @@ function Thread({ p, me, onClose, onReact, onReply, onDelete }: { p: Post | null
     const t = text.trim();
     if (!t || sending) return;
     setSending(true); setText("");
-    await onReply(t);
+    const ids = tag.ids(t);
+    tag.reset();
+    await onReply(t, ids);
     setSending(false);
   };
   return (
@@ -218,6 +230,7 @@ function Thread({ p, me, onClose, onReact, onReply, onDelete }: { p: Post | null
       {p && (
         <div>
           <div className="pb-2 pt-2">
+            <div className="-mt-1 mb-2 flex justify-end"><button type="button" onClick={onClose} aria-label="Close conversation" className="press grid h-9 w-9 place-items-center rounded-full bg-[var(--sunk)]"><X size={18} /></button></div>
             <Header p={p} me={me} onDelete={() => { onClose(); onDelete(); }} />
             <Body p={p} me={me} clamp={false} />
             <div className="mt-4 flex flex-wrap gap-1.5">
@@ -239,7 +252,7 @@ function Thread({ p, me, onClose, onReact, onReply, onDelete }: { p: Post | null
                     <Avatar p={c.author} size={32} />
                     <div className="min-w-0 flex-1">
                       <p className="text-[13.5px]"><span className="font-semibold">{own ? "You" : c.author.name}</span> <span className="text-[var(--faint)]">· {ago(c.createdAt).replace(" ago", "")}</span></p>
-                      <p className="mt-0.5 whitespace-pre-wrap text-[16px] leading-snug">{c.text}</p>
+                      <p className="mt-0.5 whitespace-pre-wrap text-[16px] leading-snug"><Rich text={c.text} members={people} /></p>
                     </div>
                   </motion.li>
                 );
@@ -249,7 +262,8 @@ function Thread({ p, me, onClose, onReact, onReply, onDelete }: { p: Post | null
           </div>
           <form className="sticky -bottom-6 -mx-5 flex items-end gap-2 border-t border-[var(--line)] bg-[var(--bg)] px-5 pb-6 pt-3" onSubmit={(e) => { e.preventDefault(); send(); }}>
             <Avatar p={me} size={36} />
-            <textarea aria-label="Reply" rows={1} value={text} maxLength={500} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder={`Reply to ${p.author.id === me.id ? "everyone" : first(p.author.name)}…`} className="max-h-28 min-h-[42px] min-w-0 flex-1 resize-none rounded-[21px] bg-white px-4 py-2.5 text-[16px] leading-snug outline-none ring-1 ring-[var(--line)] transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]" />
+            <MentionList open={tag.open} matches={tag.matches} onPick={(m) => box.current && setText(tag.pick(box.current, m))} />
+            <textarea ref={box} aria-label="Reply" rows={1} value={text} maxLength={500} onChange={(e) => { setText(e.target.value); tag.track(e.currentTarget); }} onBlur={() => window.setTimeout(tag.close, 150)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder={`Reply to ${p.author.id === me.id ? "everyone" : first(p.author.name)}…`} className="max-h-28 min-h-[42px] min-w-0 flex-1 resize-none rounded-[21px] bg-white px-4 py-2.5 text-[16px] leading-snug outline-none ring-1 ring-[var(--line)] transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]" />
             <button type="submit" aria-label="Send reply" disabled={!text.trim() || sending} className="press grid h-[42px] w-[42px] flex-none place-items-center rounded-full bg-[var(--brand)] text-white disabled:opacity-30"><ArrowUp size={20} /></button>
           </form>
         </div>
@@ -260,7 +274,7 @@ function Thread({ p, me, onClose, onReact, onReply, onDelete }: { p: Post | null
 
 /* ------------------------------------------------------------------ space */
 
-export function Space({ state, me, refreshKey }: { state: CircleState; me: Person; refreshKey: number }) {
+export function Space({ state, me, refreshKey, bell, focusPost, onFocused }: { state: CircleState; me: Person; refreshKey: number; bell?: React.ReactNode; focusPost?: string | null; onFocused?: () => void }) {
   const say = useToast();
   const [compose, setComposeState] = useState<{ prompt: string | null; text: string; photo: string | null; n: number }>({ prompt: null, text: "", photo: null, n: 0 });
   const [composing, setComposing] = useState(false);
@@ -280,6 +294,26 @@ export function Space({ state, me, refreshKey }: { state: CircleState; me: Perso
 
   const posts = useMemo(() => [...(data?.posts ?? []), ...older.filter((o) => !data?.posts.some((p) => p.id === o.id))], [data, older]);
   const opened = posts.find((p) => p.id === open) ?? null;
+  // Arriving from a notification: open that post's conversation, once. If it's
+  // newer than the feed we're holding, fetch once more before giving up.
+  const handled = useRef<string | null>(null);
+  const fetched = useRef<string | null>(null);
+  const [checked, setChecked] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusPost || !data || handled.current === focusPost) return;
+    if (posts.some((p) => p.id === focusPost)) {
+      handled.current = focusPost;
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setOpen(focusPost);
+      onFocused?.();
+    } else if (fetched.current !== focusPost) {
+      fetched.current = focusPost;
+      refresh().then(() => setChecked(focusPost));
+    } else if (checked === focusPost) {
+      handled.current = focusPost;
+      onFocused?.();
+    }
+  }, [focusPost, data, posts, onFocused, refresh, checked]);
 
   /** Apply a change to one post everywhere it lives, so the screen answers the tap instantly. */
   const edit = useCallback((id: string, f: (p: Post) => Post | null) => {
@@ -296,10 +330,10 @@ export function Space({ state, me, refreshKey }: { state: CircleState; me: Perso
     refresh();
   }, [edit, me.id, refresh, say]);
 
-  const reply = useCallback(async (p: Post, text: string) => {
+  const reply = useCallback(async (p: Post, text: string, mentions: string[]) => {
     const temp = { id: `tmp-${Date.now()}`, text, createdAt: new Date().toISOString(), author: me };
     edit(p.id, (x) => ({ ...x, comments: [...x.comments, temp] }));
-    await api(`/api/posts/${p.id}/comments`, { body: { text } }).catch(() => say("Couldn't send that"));
+    await api(`/api/posts/${p.id}/comments`, { body: { text, mentions } }).catch(() => say("Couldn't send that"));
     await refresh();
   }, [edit, me, refresh, say]);
 
@@ -314,14 +348,17 @@ export function Space({ state, me, refreshKey }: { state: CircleState; me: Perso
     if (!t || sending) return;
     setSending(true);
     try {
-      await api(`/api/circles/${state.circle.id}/posts`, { body: { kind: "moment", text: t } });
+      await api(`/api/circles/${state.circle.id}/posts`, { body: { kind: "moment", text: t, mentions: tag.ids(t) } });
       setDraft("");
+      tag.reset();
       await refresh();
       scroller.current?.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) { say((e as Error).message); }
     setSending(false);
   };
   const voice = useRecorder(say);
+  const bar = useRef<HTMLTextAreaElement>(null);
+  const tag = useMentions(state.members, me.id);
   const [micOk] = useState(canRecord);
   const sendVoice = async () => {
     const rec = await voice.stop();
@@ -373,6 +410,7 @@ export function Space({ state, me, refreshKey }: { state: CircleState; me: Perso
   const real = posts.filter((p) => !ACTIVITY.has(p.kind)).length;
 
   return (
+    <People.Provider value={state.members}>
     <div className="relative h-full">
     <div ref={scroller} className="scroll h-full">
       <header className="sticky top-0 z-20 border-b border-[var(--line)]/70 bg-[var(--bg)]/90 backdrop-blur-md">
@@ -381,7 +419,7 @@ export function Space({ state, me, refreshKey }: { state: CircleState; me: Perso
             <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.03em]">Space</h1>
             <p className="truncate text-[13.5px] text-[var(--soft)]">{state.circle.emoji} {state.circle.name} · {state.members.length > 1 ? `just the ${state.members.length} of you` : "just you, for now"}</p>
           </div>
-          <div className="flex -space-x-2">{state.members.slice(0, 4).map((m) => <Avatar key={m.id} p={m} size={30} ring={2} />)}</div>
+          {bell}
         </div>
       </header>
 
@@ -433,6 +471,7 @@ export function Space({ state, me, refreshKey }: { state: CircleState; me: Perso
 
       {/* The bar at the bottom, where thumbs are. */}
       <form onSubmit={(e) => { e.preventDefault(); quick(); }} className="absolute inset-x-0 bottom-0 z-20 flex items-end gap-2 border-t border-[var(--line)] bg-[var(--bg)]/95 px-3 pb-2.5 pt-2.5 backdrop-blur-md">
+        <MentionList open={tag.open && !voice.recording} matches={tag.matches} onPick={(m) => bar.current && setDraft(tag.pick(bar.current, m))} />
         {voice.recording ? (
           <>
             <motion.button type="button" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} aria-label="Discard voice note" onClick={() => voice.cancel()} className="press grid h-[42px] w-[42px] flex-none place-items-center rounded-full bg-white text-[var(--soft)] ring-1 ring-[var(--line)]"><Trash2 size={19} /></motion.button>
@@ -448,7 +487,7 @@ export function Space({ state, me, refreshKey }: { state: CircleState; me: Perso
           <>
             <button type="button" aria-label="New post" onClick={onAddMoment} className="press grid h-[42px] w-[42px] flex-none place-items-center rounded-full bg-[var(--sunk)] text-[var(--brand)]"><Plus size={22} /></button>
             <div className="flex min-h-[42px] min-w-0 flex-1 items-end rounded-[21px] bg-white ring-1 ring-[var(--line)] focus-within:ring-2 focus-within:ring-[var(--brand)]">
-              <textarea aria-label="Share with the family" rows={1} value={draft} maxLength={1000} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); quick(); } }} placeholder={`Share with ${state.circle.name}…`} className="max-h-28 min-h-[42px] min-w-0 flex-1 resize-none bg-transparent py-2.5 pl-4 text-[16px] leading-snug outline-none focus-visible:outline-none" />
+              <textarea ref={bar} aria-label="Share with the family" rows={1} value={draft} maxLength={1000} onChange={(e) => { setDraft(e.target.value); tag.track(e.currentTarget); }} onBlur={() => window.setTimeout(tag.close, 150)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); quick(); } }} placeholder={`Share with ${state.circle.name}…`} className="max-h-28 min-h-[42px] min-w-0 flex-1 resize-none bg-transparent py-2.5 pl-4 text-[16px] leading-snug outline-none focus-visible:outline-none" />
               {!draft.trim() && (
                 <label className="press grid h-[42px] w-[42px] flex-none cursor-pointer place-items-center text-[var(--brand)]" aria-label="Share a photo">
                   <input type="file" accept="image/*" className="sr-only" onChange={(e) => { photoFirst(e.target.files?.[0]); e.target.value = ""; }} />
@@ -465,8 +504,9 @@ export function Space({ state, me, refreshKey }: { state: CircleState; me: Perso
         )}
       </form>
 
-      <Thread p={opened} me={me} onClose={() => setOpen(null)} onReact={(e) => opened && react(opened, e)} onReply={(t) => (opened ? reply(opened, t) : Promise.resolve())} onDelete={() => opened && remove(opened)} />
-      <Composer key={compose.n} open={composing} onClose={() => setComposing(false)} circleId={state.circle.id} prompt={compose.prompt} seedText={compose.text} seedPhoto={compose.photo} onPosted={() => { refresh(); scroller.current?.scrollTo({ top: 0, behavior: "smooth" }); }} />
+      <Thread p={opened} me={me} onClose={() => setOpen(null)} onReact={(e) => opened && react(opened, e)} onReply={(t, ids) => (opened ? reply(opened, t, ids) : Promise.resolve())} onDelete={() => opened && remove(opened)} />
+      <Composer key={compose.n} meId={me.id} open={composing} onClose={() => setComposing(false)} circleId={state.circle.id} prompt={compose.prompt} seedText={compose.text} seedPhoto={compose.photo} onPosted={() => { refresh(); scroller.current?.scrollTo({ top: 0, behavior: "smooth" }); }} />
     </div>
+    </People.Provider>
   );
 }

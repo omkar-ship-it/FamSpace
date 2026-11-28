@@ -46,11 +46,11 @@ export async function POST(req: Request) {
     if (!was && d <= p.radius) {
       await db.insert(presence).values({ placeId: p.id, userId: me.id }).onConflictDoNothing();
       await db.insert(posts).values({ circleId: p.circleId, authorId: me.id, kind: "arrived", placeId: p.id, placeName: p.name, lat, lng });
-      await pushCircle(p.circleId, me.id, { title: circleName, body: `${who} arrived at ${p.name}`, url: `/?c=${p.circleId}`, tag: `place-${me.id}` });
+      await pushCircle(p.circleId, me.id, { title: circleName, body: `${who} arrived at ${p.name}`, url: `/?c=${p.circleId}`, tag: `place-${me.id}`, note: { kind: "arrived", circleId: p.circleId, actorId: me.id, text: `arrived at ${p.name}` } });
     } else if (was && d > p.radius + HYSTERESIS) {
       await db.delete(presence).where(and(eq(presence.placeId, p.id), eq(presence.userId, me.id)));
       await db.insert(posts).values({ circleId: p.circleId, authorId: me.id, kind: "left", placeId: p.id, placeName: p.name, lat, lng });
-      await pushCircle(p.circleId, me.id, { title: circleName, body: `${who} left ${p.name}`, url: `/?c=${p.circleId}`, tag: `place-${me.id}` });
+      await pushCircle(p.circleId, me.id, { title: circleName, body: `${who} left ${p.name}`, url: `/?c=${p.circleId}`, tag: `place-${me.id}`, note: { kind: "left", circleId: p.circleId, actorId: me.id, text: `left ${p.name}` } });
     }
   }
   return json({ ok: true });
