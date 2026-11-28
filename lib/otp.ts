@@ -26,19 +26,42 @@ export const smsConfigured = () => Boolean(process.env.MSG91_AUTH_KEY && process
 /** Test mode puts the code on screen. Never on once SMS is configured. */
 export const testMode = () => !smsConfigured() && process.env.OTP_TEST_MODE === "on";
 
-/** Sends our own code through MSG91's OTP API, against a DLT-approved template. */
+/**
+ * Sends the code through MSG91.
+ *
+ * Templates made under SMS → Templates go out through the Flow API, with
+ * the code passed as the template's variable. The variable's name is
+ * whatever was typed when the template was made, so the common names are
+ * all filled in; MSG91 uses the one the template has and ignores the rest.
+ * MSG91_SMS_VAR names it exactly, once known. Templates made in the OTP
+ * section use the OTP API instead (MSG91_SMS_API=otp).
+ */
 export async function sendSms(phone: string, code: string): Promise<boolean> {
   if (!smsConfigured()) return false;
-  const url = new URL("https://control.msg91.com/api/v5/otp");
-  url.searchParams.set("template_id", process.env.MSG91_SMS_TEMPLATE_ID!);
-  url.searchParams.set("mobile", phone.replace("+", ""));
-  url.searchParams.set("otp", code);
-  url.searchParams.set("otp_expiry", String(OTP_MINUTES));
+  const mobile = phone.replace("+", "");
+  const headers = { authkey: process.env.MSG91_AUTH_KEY!, "content-type": "application/json", accept: "application/json" };
   try {
-    const res = await fetch(url, { method: "POST", headers: { authkey: process.env.MSG91_AUTH_KEY!, "content-type": "application/json" }, body: "{}" });
+    let res: Response;
+    if (process.env.MSG91_SMS_API === "otp") {
+      const url = new URL("https://control.msg91.com/api/v5/otp");
+      url.searchParams.set("template_id", process.env.MSG91_SMS_TEMPLATE_ID!);
+      url.searchParams.set("mobile", mobile);
+      url.searchParams.set("otp", code);
+      url.searchParams.set("otp_expiry", String(OTP_MINUTES));
+      res = await fetch(url, { method: "POST", headers, body: "{}" });
+    } else {
+      const names = process.env.MSG91_SMS_VAR ? [process.env.MSG91_SMS_VAR] : ["OTP", "otp", "var", "var1", "VAR1", "code", "number", "OTP_CODE"];
+      const recipient: Record<string, string> = { mobiles: mobile };
+      for (const n of names) recipient[n] = code;
+      res = await fetch("https://control.msg91.com/api/v5/flow", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ template_id: process.env.MSG91_SMS_TEMPLATE_ID, short_url: "0", recipients: [recipient] }),
+      });
+    }
     const data = (await res.json().catch(() => ({}))) as { type?: string; message?: string };
-    if (data.type !== "success") console.error("msg91:", data.message ?? res.status);
-    return data.type === "success";
+    console.log(`msg91 ${process.env.MSG91_SMS_API === "otp" ? "otp" : "flow"}: ${res.status} ${data.type ?? ""} ${data.message ?? ""}`.trim());
+    return res.ok && data.type === "success";
   } catch (e) {
     console.error("msg91:", (e as Error).message);
     return false;
