@@ -12,6 +12,7 @@ import { enablePush, isInstalled, isIos, pushState, useSharing, type Pos } from 
 import { Avatar, Sheet, Spinner, Toasts, spring, useToast } from "./ui";
 import { Frame, useInstall } from "./Frame";
 import { useInbox } from "./Inbox";
+import { Updater } from "./Updater";
 
 type MeData = { me: Me | null; circles?: CircleSummary[]; testMode: boolean };
 type Tab = "map" | "space" | "circle";
@@ -22,7 +23,7 @@ const store = {
 };
 
 export default function App({ joinCode }: { joinCode?: string }) {
-  return <Frame><Toasts><Root joinCode={joinCode} /></Toasts></Frame>;
+  return <Frame><Toasts><Updater /><Root joinCode={joinCode} /></Toasts></Frame>;
 }
 
 function Root({ joinCode }: { joinCode?: string }) {
