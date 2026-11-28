@@ -1,0 +1,107 @@
+"use client";
+
+import { AnimatePresence, motion } from "framer-motion";
+import { X } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+
+export const spring = { type: "spring", stiffness: 420, damping: 36 } as const;
+
+export function Avatar({ p, size = 44, ring = 0, className = "" }: { p: { name: string | null; photoUrl: string | null; hue: number }; size?: number; ring?: number; className?: string }) {
+  const [broken, setBroken] = useState(false);
+  const initials = (p.name ?? "?").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+  return (
+    <span
+      className={`relative inline-grid flex-none place-items-center overflow-hidden rounded-full font-semibold text-white ${className}`}
+      style={{ width: size, height: size, background: `hsl(${p.hue} 42% 46%)`, fontSize: size * 0.38, boxShadow: ring ? `0 0 0 ${ring}px #fff` : undefined }}
+      aria-hidden="true"
+    >
+      {p.photoUrl && !broken ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={p.photoUrl} alt="" className="h-full w-full object-cover" onError={() => setBroken(true)} />
+      ) : (
+        initials
+      )}
+    </span>
+  );
+}
+
+/** A bottom sheet on phones, a centred card on wider screens. */
+export function Sheet({ open, onClose, title, children, wide = false }: { open: boolean; onClose: () => void; title?: string; children: React.ReactNode; wide?: boolean }) {
+  useEffect(() => {
+    if (!open) return;
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [open, onClose]);
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div className="fixed inset-0 z-50 flex items-end justify-center md:items-center" initial={{ opacity: 1 }} exit={{ opacity: 1 }}>
+          <motion.button type="button" aria-label="Close" className="absolute inset-0 bg-[#16201b]/40 backdrop-blur-[2px]" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
+          <motion.div
+            role="dialog"
+            aria-label={title}
+            className={`relative max-h-[92dvh] w-full overflow-hidden rounded-t-[28px] bg-[var(--bg)] pb-[env(safe-area-inset-bottom)] shadow-2xl md:rounded-[28px] ${wide ? "md:max-w-[560px]" : "md:max-w-[440px]"}`}
+            initial={{ y: "100%" }}
+            animate={{ y: 0 }}
+            exit={{ y: "100%" }}
+            transition={spring}
+            drag="y"
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 0.6 }}
+            onDragEnd={(_, i) => (i.offset.y > 110 || i.velocity.y > 600) && onClose()}
+          >
+            <div className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-[var(--line)] md:hidden" />
+            {title && (
+              <div className="flex items-center justify-between px-5 pb-1 pt-3">
+                <h2 className="text-[19px] font-semibold tracking-[-0.01em]">{title}</h2>
+                <button type="button" onClick={onClose} aria-label="Close" className="press grid h-9 w-9 place-items-center rounded-full bg-[var(--sunk)]"><X size={18} /></button>
+              </div>
+            )}
+            <div className="scroll max-h-[calc(92dvh-60px)] px-5 pb-6 pt-2">{children}</div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+const ToastCtx = createContext<(msg: string) => void>(() => {});
+export const useToast = () => useContext(ToastCtx);
+export function Toasts({ children }: { children: React.ReactNode }) {
+  const [msg, setMsg] = useState<{ id: number; text: string } | null>(null);
+  const say = useCallback((text: string) => setMsg({ id: Date.now(), text }), []);
+  useEffect(() => {
+    if (!msg) return;
+    const t = window.setTimeout(() => setMsg(null), 2600);
+    return () => window.clearTimeout(t);
+  }, [msg]);
+  return (
+    <ToastCtx.Provider value={say}>
+      {children}
+      <div className="pointer-events-none fixed inset-x-0 top-[max(env(safe-area-inset-top),14px)] z-[70] flex justify-center px-4">
+        <AnimatePresence>
+          {msg && (
+            <motion.div key={msg.id} role="status" className="rounded-full bg-[var(--ink)] px-5 py-3 text-[15px] font-medium text-white shadow-lg" initial={{ opacity: 0, y: -16, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -10 }} transition={spring}>
+              {msg.text}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </ToastCtx.Provider>
+  );
+}
+
+export function Spinner({ size = 20, light = false }: { size?: number; light?: boolean }) {
+  return <span className="inline-block animate-spin rounded-full border-2" style={{ width: size, height: size, borderColor: light ? "rgba(255,255,255,.35)" : "var(--line)", borderTopColor: light ? "#fff" : "var(--brand)" }} />;
+}
+
+export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className="relative h-[30px] w-[50px] flex-none rounded-full transition-colors" style={{ background: on ? "var(--brand)" : "var(--line)" }}>
+      <motion.span className="absolute top-[3px] h-6 w-6 rounded-full bg-white shadow" animate={{ left: on ? 23 : 3 }} transition={spring} />
+    </button>
+  );
+}
+
+export const PLACE_ICON: Record<string, string> = { home: "🏠", school: "🎒", work: "💼", gym: "🏋️", other: "📍" };

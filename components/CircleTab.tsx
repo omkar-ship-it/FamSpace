@@ -1,0 +1,236 @@
+"use client";
+
+import MapGL, { Layer, Source, type MapRef } from "react-map-gl/mapbox";
+import { AnimatePresence, motion } from "framer-motion";
+import { Check, ChevronRight, Copy, LocateFixed, LogOut, Plus, QrCode, RefreshCw, Share2, X } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
+import { useMemo, useRef, useState } from "react";
+import { api, useNow, type CircleState, type CircleSummary, type PlaceKind } from "./client";
+import type { Pos } from "./sharing";
+import { Avatar, PLACE_ICON, Sheet, Spinner, Toggle, useToast } from "./ui";
+
+const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
+const KINDS: { k: PlaceKind; label: string }[] = [{ k: "home", label: "Home" }, { k: "school", label: "School" }, { k: "work", label: "Work" }, { k: "gym", label: "Gym" }, { k: "other", label: "Other" }];
+
+function ring(lat: number, lng: number, r: number) {
+  const pts: [number, number][] = [];
+  for (let i = 0; i <= 48; i++) { const a = (i / 48) * 2 * Math.PI; pts.push([lng + (r / (111_320 * Math.cos((lat * Math.PI) / 180))) * Math.cos(a), lat + (r / 110_540) * Math.sin(a)]); }
+  return pts;
+}
+
+function PlaceSheet({ open, onClose, circleId, myPos, onSaved }: { open: boolean; onClose: () => void; circleId: string; myPos: Pos | null; onSaved: () => void }) {
+  const map = useRef<MapRef>(null);
+  const [center, setCenter] = useState<{ lat: number; lng: number }>(() => myPos ?? { lat: 12.9716, lng: 77.5946 });
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState<PlaceKind>("home");
+  const [radius, setRadius] = useState(150);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const say = useToast();
+  const geo = useMemo(() => ({ type: "Feature" as const, properties: {}, geometry: { type: "Polygon" as const, coordinates: [ring(center.lat, center.lng, radius)] } }), [center, radius]);
+  const save = async () => {
+    setBusy(true); setErr(null);
+    try {
+      await api(`/api/circles/${circleId}/places`, { body: { name: name || KINDS.find((x) => x.k === kind)!.label, kind, lat: center.lat, lng: center.lng, radius } });
+      say("Place saved"); setName(""); setBusy(false); onSaved(); onClose();
+    } catch (e) { setErr((e as Error).message); setBusy(false); }
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title="Add a place" wide>
+      <div className="relative h-[260px] overflow-hidden rounded-[22px] bg-[var(--sunk)]">
+        {TOKEN && (
+          <MapGL ref={map} mapboxAccessToken={TOKEN} initialViewState={{ longitude: center.lng, latitude: center.lat, zoom: 15.5 }} mapStyle="mapbox://styles/mapbox/light-v11" style={{ width: "100%", height: "100%" }} attributionControl={false} dragRotate={false} onMove={(e) => setCenter({ lat: e.viewState.latitude, lng: e.viewState.longitude })}>
+            <Source id="pick" type="geojson" data={geo}>
+              <Layer id="pick-fill" type="fill" paint={{ "fill-color": "#1d5a45", "fill-opacity": 0.12 }} />
+              <Layer id="pick-line" type="line" paint={{ "line-color": "#1d5a45", "line-width": 2 }} />
+            </Source>
+          </MapGL>
+        )}
+        <span className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-full text-[30px] drop-shadow">{PLACE_ICON[kind]}</span>
+        <span className="pointer-events-none absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--brand)] ring-2 ring-white" />
+        {myPos && <button type="button" onClick={() => map.current?.flyTo({ center: [myPos.lng, myPos.lat], zoom: 16 })} className="press absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-[14px] font-semibold shadow"><LocateFixed size={16} />Where I am</button>}
+      </div>
+      <p className="mt-2 text-center text-[13px] text-[var(--faint)]">Move the map to put the pin on the spot</p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        {KINDS.map(({ k, label }) => (
+          <button key={k} type="button" onClick={() => setKind(k)} className="press flex items-center gap-1.5 rounded-full px-4 py-2 text-[15px] font-medium" style={{ background: kind === k ? "var(--brand)" : "var(--card)", color: kind === k ? "#fff" : "var(--ink)" }}>{PLACE_ICON[k]} {label}</button>
+        ))}
+      </div>
+      <input aria-label="Place name" className="field mt-3" placeholder={`Name (e.g. ${kind === "school" ? "Riya's school" : kind === "work" ? "Office" : kind === "home" ? "Home" : "Grandma's"})`} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+      <label className="mt-4 block">
+        <span className="flex justify-between text-[14.5px]"><span className="font-medium">How big</span><span className="num text-[var(--soft)]">{radius} m</span></span>
+        <input type="range" min={75} max={600} step={25} value={radius} onChange={(e) => setRadius(Number(e.target.value))} className="mt-2 w-full accent-[var(--brand)]" />
+      </label>
+      {err && <p className="mt-2 text-[14px] text-[var(--sos)]">{err}</p>}
+      <button type="button" disabled={busy} onClick={save} className="btn btn-primary mt-4 w-full">{busy ? <Spinner light /> : "Save place"}</button>
+      <p className="mt-3 text-center text-[13px] leading-snug text-[var(--faint)]">Everyone in the circle sees arrivals and departures here.</p>
+    </Sheet>
+  );
+}
+
+function Invite({ state, onRefresh }: { state: CircleState; onRefresh: () => void }) {
+  const say = useToast();
+  const [qr, setQr] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const link = typeof window !== "undefined" ? `${window.location.origin}/join/${state.invite.code}` : "";
+  const text = `Join ${state.circle.name} on SafeFam, so we can see everyone got home and share our day. Code: ${state.invite.code}`;
+  const share = async () => {
+    if (navigator.share) { await navigator.share({ title: "SafeFam", text, url: link }).catch(() => {}); return; }
+    await navigator.clipboard.writeText(`${text}\n${link}`).catch(() => {});
+    say("Invite copied");
+  };
+  const fresh = async () => {
+    setBusy(true);
+    await api(`/api/circles/${state.circle.id}/invite`, { body: {} }).catch(() => {});
+    onRefresh(); setBusy(false); say("New code. The old one no longer works.");
+  };
+  const now = useNow(60_000);
+  const days = Math.max(1, Math.round((new Date(state.invite.expiresAt).getTime() - now) / 864e5));
+  return (
+    <section className="rounded-[26px] bg-white p-5">
+      <p className="text-[14px] font-medium text-[var(--soft)]">Invite code</p>
+      <div className="mt-1 flex items-center justify-between gap-3">
+        <button type="button" onClick={() => { navigator.clipboard?.writeText(state.invite.code); say("Code copied"); }} className="num text-left text-[34px] font-semibold tracking-[0.18em]" aria-label={`Copy code ${state.invite.code}`}>{state.invite.code}</button>
+        <div className="flex gap-1.5">
+          <button type="button" aria-label="Show QR code" onClick={() => setQr(!qr)} className="press grid h-11 w-11 place-items-center rounded-full bg-[var(--sunk)]"><QrCode size={19} /></button>
+          <button type="button" aria-label="Copy code" onClick={() => { navigator.clipboard?.writeText(state.invite.code); say("Code copied"); }} className="press grid h-11 w-11 place-items-center rounded-full bg-[var(--sunk)]"><Copy size={18} /></button>
+        </div>
+      </div>
+      <AnimatePresence>
+        {qr && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+            <div className="mt-4 grid place-items-center rounded-[20px] bg-[var(--bg)] p-5"><QRCodeSVG value={link} size={180} fgColor="#0f3b2c" bgColor="transparent" /><p className="mt-3 text-[13.5px] text-[var(--soft)]">Scan with their phone camera</p></div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <button type="button" onClick={share} className="btn btn-primary mt-4 w-full"><Share2 size={18} />Invite family</button>
+      <div className="mt-3 flex items-center justify-between text-[13px] text-[var(--faint)]">
+        <span>Works for {days} more {days === 1 ? "day" : "days"}</span>
+        <button type="button" disabled={busy} onClick={fresh} className="flex items-center gap-1 font-medium text-[var(--soft)]"><RefreshCw size={13} />New code</button>
+      </div>
+    </section>
+  );
+}
+
+export function CircleTab({ state, meId, circles, myPos, onRefresh, onSwitch, onAddCircle, onLeft }: {
+  state: CircleState; meId: string; circles: CircleSummary[]; myPos: Pos | null;
+  onRefresh: () => void; onSwitch: (id: string) => void; onAddCircle: () => void; onLeft: () => void;
+}) {
+  const say = useToast();
+  const [placeOpen, setPlaceOpen] = useState(false);
+  const [rename, setRename] = useState(false);
+  const [name, setName] = useState(state.circle.name);
+  const [leaving, setLeaving] = useState(false);
+  const me = state.members.find((m) => m.id === meId)!;
+  const admin = state.role === "admin";
+
+  const setSharing = async (v: boolean) => {
+    await api(`/api/circles/${state.circle.id}/me`, { method: "PATCH", body: { sharing: v } });
+    onRefresh(); say(v ? `Sharing with ${state.circle.name}` : `${state.circle.name} can't see you now`);
+  };
+  const removePlace = async (id: string) => { await api(`/api/places/${id}`, { method: "DELETE" }).catch(() => {}); onRefresh(); };
+  const saveName = async () => { await api(`/api/circles/${state.circle.id}`, { method: "PATCH", body: { name } }).catch(() => {}); setRename(false); onRefresh(); };
+  const leave = async () => { await api(`/api/circles/${state.circle.id}/me`, { method: "DELETE" }); say(`You left ${state.circle.name}`); onLeft(); };
+
+  return (
+    <div className="scroll h-full">
+      <div className="mx-auto max-w-[620px] space-y-6 px-4 pb-32 pt-[max(env(safe-area-inset-top),16px)]">
+        <header className="flex items-center gap-4 px-1 pt-2">
+          <span className="grid h-16 w-16 flex-none place-items-center rounded-[22px] bg-white text-[34px]">{state.circle.emoji}</span>
+          {rename ? (
+            <form className="flex min-w-0 flex-1 items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) saveName(); }}>
+              <input aria-label="Circle name" autoFocus className="field min-h-[48px] text-[19px] font-semibold" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+              <button type="submit" aria-label="Save" className="press grid h-12 w-12 flex-none place-items-center rounded-full bg-[var(--brand)] text-white"><Check size={20} /></button>
+            </form>
+          ) : (
+            <button type="button" disabled={!admin} onClick={() => setRename(true)} className="min-w-0 flex-1 text-left disabled:opacity-100">
+              <h1 className="truncate text-[28px] font-semibold tracking-[-0.03em]">{state.circle.name}</h1>
+              <p className="text-[14.5px] text-[var(--soft)]">{state.members.length} {state.members.length === 1 ? "person" : "people"}{admin ? " · tap to rename" : ""}</p>
+            </button>
+          )}
+        </header>
+
+        <Invite state={state} onRefresh={onRefresh} />
+
+        <section>
+          <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">People</h2>
+          <ul className="overflow-hidden rounded-[24px] bg-white">
+            {state.members.map((m, i) => (
+              <li key={m.id} className={`flex items-center gap-3.5 px-4 py-3 ${i ? "border-t border-[var(--line)]" : ""}`}>
+                <Avatar p={m} size={44} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[16.5px] font-semibold">{m.id === meId ? `${m.name} (you)` : m.name}</span>
+                  <span className="block text-[13.5px] text-[var(--soft)]">{m.role === "admin" ? "Admin · " : ""}{m.paused ? "Paused" : m.sharing ? (m.location ? "Sharing location" : "Not on the map yet") : "Not sharing"}</span>
+                </span>
+                <span className="h-2.5 w-2.5 flex-none rounded-full" style={{ background: m.sharing && m.location ? "var(--brand)" : "var(--line)" }} />
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section>
+          <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">Places</h2>
+          <ul className="overflow-hidden rounded-[24px] bg-white">
+            {state.places.map((p, i) => (
+              <li key={p.id} className={`flex items-center gap-3.5 px-4 py-3 ${i ? "border-t border-[var(--line)]" : ""}`}>
+                <span className="grid h-11 w-11 flex-none place-items-center rounded-[14px] bg-[var(--brand-soft)] text-[21px]">{PLACE_ICON[p.kind]}</span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-[16.5px] font-semibold">{p.name}</span><span className="num text-[13.5px] text-[var(--soft)]">{p.radius} m around</span></span>
+                <button type="button" aria-label={`Remove ${p.name}`} onClick={() => removePlace(p.id)} className="press grid h-9 w-9 place-items-center rounded-full text-[var(--faint)] hover:bg-[var(--sunk)]"><X size={17} /></button>
+              </li>
+            ))}
+            <li className={state.places.length ? "border-t border-[var(--line)]" : ""}>
+              <button type="button" onClick={() => setPlaceOpen(true)} className="press flex w-full items-center gap-3.5 px-4 py-3.5 text-left text-[var(--brand)]">
+                <span className="grid h-11 w-11 place-items-center rounded-[14px] bg-[var(--brand-soft)]"><Plus size={21} /></span>
+                <span className="min-w-0 flex-1"><span className="block text-[16.5px] font-semibold">Add a place</span><span className="text-[13.5px] text-[var(--soft)]">Home, school, office. Get told when someone arrives.</span></span>
+              </button>
+            </li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">You in this circle</h2>
+          <div className="overflow-hidden rounded-[24px] bg-white">
+            <div className="flex items-center gap-3.5 px-4 py-4">
+              <span className="min-w-0 flex-1"><span className="block text-[16.5px] font-semibold">Share my location</span><span className="text-[13.5px] leading-snug text-[var(--soft)]">{state.circle.name} sees where you are while SafeFam is open</span></span>
+              <Toggle on={state.sharing} onChange={setSharing} label="Share my location with this circle" />
+            </div>
+            <div className="border-t border-[var(--line)]">
+              {leaving ? (
+                <div className="flex items-center gap-2 px-4 py-3">
+                  <span className="flex-1 text-[15px]">Leave {state.circle.name}?</span>
+                  <button type="button" onClick={() => setLeaving(false)} className="btn btn-ghost min-h-[42px] px-4 text-[15px]">Stay</button>
+                  <button type="button" onClick={leave} className="btn min-h-[42px] bg-[var(--sos)] px-4 text-[15px] text-white">Leave</button>
+                </div>
+              ) : (
+                <button type="button" onClick={() => setLeaving(true)} className="press flex w-full items-center gap-3 px-4 py-4 text-left text-[16px] font-medium text-[var(--sos)]"><LogOut size={19} />Leave circle</button>
+              )}
+            </div>
+          </div>
+          {!me.sharing && me.paused && <p className="mt-2 px-2 text-[13.5px] text-[var(--soft)]">Your location is paused everywhere. Resume it from your profile.</p>}
+        </section>
+
+        <section>
+          <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">Your circles</h2>
+          <ul className="overflow-hidden rounded-[24px] bg-white">
+            {circles.map((c, i) => (
+              <li key={c.id} className={i ? "border-t border-[var(--line)]" : ""}>
+                <button type="button" onClick={() => onSwitch(c.id)} className="press flex w-full items-center gap-3.5 px-4 py-3 text-left">
+                  <span className="grid h-11 w-11 place-items-center rounded-[14px] bg-[var(--sunk)] text-[22px]">{c.emoji}</span>
+                  <span className="min-w-0 flex-1"><span className="block truncate text-[16.5px] font-semibold">{c.name}</span><span className="text-[13.5px] text-[var(--soft)]">{c.members} {c.members === 1 ? "person" : "people"}</span></span>
+                  {c.id === state.circle.id ? <Check size={20} className="text-[var(--brand)]" /> : <ChevronRight size={19} className="text-[var(--faint)]" />}
+                </button>
+              </li>
+            ))}
+            <li className="border-t border-[var(--line)]">
+              <button type="button" onClick={onAddCircle} className="press flex w-full items-center gap-3.5 px-4 py-3.5 text-left text-[var(--brand)]">
+                <span className="grid h-11 w-11 place-items-center rounded-[14px] bg-[var(--brand-soft)]"><Plus size={21} /></span>
+                <span className="text-[16.5px] font-semibold">Start or join another circle</span>
+              </button>
+            </li>
+          </ul>
+        </section>
+      </div>
+      <PlaceSheet key={placeOpen ? "o" : "c"} open={placeOpen} onClose={() => setPlaceOpen(false)} circleId={state.circle.id} myPos={myPos} onSaved={onRefresh} />
+    </div>
+  );
+}

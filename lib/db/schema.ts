@@ -1,0 +1,177 @@
+import { sql } from "drizzle-orm";
+import { boolean, doublePrecision, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+
+/** One person, known by their phone number. */
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  phone: text("phone").notNull().unique(),
+  name: text("name"),
+  photoUrl: text("photo_url"),
+  /** Hue for the ring around their face, so a family on a map reads at a glance. */
+  hue: integer("hue").notNull().default(160),
+  /** Location sharing paused everywhere until this moment. */
+  pausedUntil: timestamp("paused_until", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const otpCodes = pgTable(
+  "otp_codes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    phone: text("phone").notNull(),
+    codeHash: text("code_hash").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("otp_phone_idx").on(t.phone, t.createdAt)]
+);
+
+export const sessions = pgTable("sessions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** A family, or any small group that looks after each other. */
+export const circles = pgTable("circles", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  emoji: text("emoji").notNull().default("🏡"),
+  createdBy: uuid("created_by").notNull().references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const memberships = pgTable(
+  "memberships",
+  {
+    circleId: uuid("circle_id").notNull().references(() => circles.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ["admin", "member"] }).notNull().default("member"),
+    /** Whether this circle can see where you are. */
+    sharing: boolean("sharing").notNull().default(true),
+    /** What they call you here: "Amma", "Dad". Optional. */
+    nickname: text("nickname"),
+    lastSeenSpaceAt: timestamp("last_seen_space_at", { withTimezone: true }).notNull().defaultNow(),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.circleId, t.userId] }), index("membership_user_idx").on(t.userId)]
+);
+
+export const invites = pgTable("invites", {
+  code: text("code").primaryKey(),
+  circleId: uuid("circle_id").notNull().references(() => circles.id, { onDelete: "cascade" }),
+  createdBy: uuid("created_by").notNull().references(() => users.id),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Where each person last was. Only the latest point is kept: no history, by design. */
+export const locations = pgTable("locations", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  lat: doublePrecision("lat").notNull(),
+  lng: doublePrecision("lng").notNull(),
+  accuracy: doublePrecision("accuracy"),
+  speed: doublePrecision("speed"),
+  battery: integer("battery"),
+  charging: boolean("charging"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const places = pgTable(
+  "places",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    circleId: uuid("circle_id").notNull().references(() => circles.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    kind: text("kind", { enum: ["home", "school", "work", "gym", "other"] }).notNull().default("other"),
+    lat: doublePrecision("lat").notNull(),
+    lng: doublePrecision("lng").notNull(),
+    radius: integer("radius").notNull().default(150),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("places_circle_idx").on(t.circleId)]
+);
+
+/** Who is inside which place right now, so arriving and leaving can be noticed once. */
+export const presence = pgTable(
+  "presence",
+  {
+    placeId: uuid("place_id").notNull().references(() => places.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    since: timestamp("since", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.placeId, t.userId] })]
+);
+
+/**
+ * Everything in a circle's Space. Moments people share, and the quiet things
+ * that happen on their own: arrivals, check-ins, an SOS.
+ */
+export const posts = pgTable(
+  "posts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    circleId: uuid("circle_id").notNull().references(() => circles.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["moment", "answer", "checkin", "arrived", "left", "sos", "joined"] }).notNull(),
+    text: text("text"),
+    photoUrl: text("photo_url"),
+    /** For an answer: the day's question it answers. */
+    prompt: text("prompt"),
+    placeId: uuid("place_id").references(() => places.id, { onDelete: "set null" }),
+    placeName: text("place_name"),
+    lat: doublePrecision("lat"),
+    lng: doublePrecision("lng"),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("posts_circle_idx").on(t.circleId, t.createdAt)]
+);
+
+export const reactions = pgTable(
+  "reactions",
+  {
+    postId: uuid("post_id").notNull().references(() => posts.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    emoji: text("emoji").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.postId, t.userId] })]
+);
+
+export const comments = pgTable(
+  "comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    postId: uuid("post_id").notNull().references(() => posts.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("comments_post_idx").on(t.postId, t.createdAt)]
+);
+
+export const pushSubs = pgTable(
+  "push_subs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("push_endpoint_idx").on(t.endpoint)]
+);
+
+/** Uploaded photos when no blob store is configured (local development). */
+export const files = pgTable("files", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  type: text("type").notNull(),
+  data: text("data").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+});

@@ -1,0 +1,21 @@
+import { and, eq } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { reactions } from "@/lib/db/schema";
+import { body, json } from "@/lib/http";
+import { postFor } from "@/lib/postAccess";
+import { pushTo } from "@/lib/push";
+import { firstName } from "@/lib/people";
+
+const OK = ["❤️", "😂", "😮", "🙏", "🔥"];
+
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const r = await postFor((await params).id);
+  if ("error" in r) return r.error;
+  const { emoji } = await body<{ emoji: string | null }>(req);
+  await db.delete(reactions).where(and(eq(reactions.postId, r.post.id), eq(reactions.userId, r.me.id)));
+  if (emoji && OK.includes(emoji)) {
+    await db.insert(reactions).values({ postId: r.post.id, userId: r.me.id, emoji });
+    if (r.post.authorId !== r.me.id) await pushTo([r.post.authorId], { title: r.circleName, body: `${firstName(r.me.name)} reacted ${emoji}`, url: `/?c=${r.post.circleId}&tab=space`, tag: `rx-${r.post.id}` });
+  }
+  return json({ ok: true });
+}
