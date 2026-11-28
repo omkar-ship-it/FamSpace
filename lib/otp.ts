@@ -50,7 +50,7 @@ export async function sendSms(phone: string, code: string): Promise<boolean> {
       url.searchParams.set("otp_expiry", String(OTP_MINUTES));
       res = await fetch(url, { method: "POST", headers, body: "{}" });
     } else {
-      const names = process.env.MSG91_SMS_VAR ? [process.env.MSG91_SMS_VAR] : ["OTP", "otp", "var", "var1", "VAR1", "code", "number", "OTP_CODE"];
+      const names = process.env.MSG91_SMS_VAR ? [process.env.MSG91_SMS_VAR] : ["numeric", "OTP", "otp", "var", "var1", "VAR1", "code", "number", "OTP_CODE"];
       const recipient: Record<string, string> = { mobiles: mobile };
       for (const n of names) recipient[n] = code;
       res = await fetch("https://control.msg91.com/api/v5/flow", {
