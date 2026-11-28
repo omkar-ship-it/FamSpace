@@ -6,6 +6,7 @@ import { feed } from "@/lib/feed";
 import { todaysPrompt } from "@/lib/prompts";
 import { pushCircle, pushTo } from "@/lib/push";
 import { validMentions } from "@/lib/mentions";
+import { opensLabel } from "@/lib/drops";
 import { firstName } from "@/lib/people";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +18,7 @@ export async function GET(req: Request, { params }: P) {
   if ("error" in r) return r.error;
   const before = new URL(req.url).searchParams.get("before");
   const [list] = await Promise.all([
-    feed(id, before ? new Date(before) : undefined),
+    feed(id, r.me.id, before ? new Date(before) : undefined),
     before ? null : db.update(memberships).set({ lastSeenSpaceAt: new Date() }).where(and(eq(memberships.circleId, id), eq(memberships.userId, r.me.id))),
   ]);
   return json({ posts: list, prompt: todaysPrompt() });
@@ -27,12 +28,26 @@ export async function POST(req: Request, { params }: P) {
   const { id } = await params;
   const r = await inCircle(id);
   if ("error" in r) return r.error;
-  const b = await body<{ mentions: string[]; kind: string; text: string; photoUrl: string; audioUrl: string; audioSeconds: number; audioPeaks: string; lat: number; lng: number; placeName: string }>(req);
+  const b = await body<{ audience: string[] | null; unlockAt: string | null; mentions: string[]; kind: string; text: string; photoUrl: string; audioUrl: string; audioSeconds: number; audioPeaks: string; lat: number; lng: number; placeName: string }>(req);
   const kind = b.kind === "answer" ? "answer" : b.kind === "checkin" ? "checkin" : "moment";
   const text = str(b.text, 1000), photoUrl = str(b.photoUrl, 600), audioUrl = str(b.audioUrl, 600);
   if (kind !== "checkin" && !text && !photoUrl && !audioUrl) return fail("Add a photo, a voice note or a few words.");
   const audioSeconds = audioUrl ? Math.max(1, Math.min(300, Math.round(num(b.audioSeconds) ?? 1))) : null;
   const audioPeaks = audioUrl ? str(b.audioPeaks, 400).replace(/[^0-9,]/g, "") || null : null;
+
+  // Who can see it: chosen people in this circle, or (null) everyone.
+  const chosen = b.audience === null || b.audience === undefined ? null : await validMentions(id, b.audience, r.me.id);
+  if (chosen && !chosen.length) return fail("Pick at least one person, or share with everyone.");
+  // A smile drop: opens between a minute and a year from now.
+  let unlockAt: Date | null = null;
+  if (b.unlockAt) {
+    const t = new Date(String(b.unlockAt));
+    if (Number.isNaN(t.getTime()) || t.getTime() < Date.now() + 50_000) return fail("Pick a time at least a minute from now.");
+    if (t.getTime() > Date.now() + 366 * 864e5) return fail("Pick a time within a year.");
+    if (kind === "checkin") return fail("Check-ins can't be scheduled.");
+    unlockAt = t;
+  }
+
   const [p] = await db
     .insert(posts)
     .values({
@@ -48,6 +63,8 @@ export async function POST(req: Request, { params }: P) {
       lat: num(b.lat),
       lng: num(b.lng),
       placeName: str(b.placeName, 80) || null,
+      audience: chosen,
+      unlockAt,
     })
     .returning();
   const who = firstName(r.me.name);
@@ -68,9 +85,19 @@ export async function POST(req: Request, { params }: P) {
     : audioUrl ? "sent a voice note"
     : photoUrl ? `shared a photo${text ? `: “${text.slice(0, 80)}”` : ""}`
     : `posted: “${text.slice(0, 100)}”`;
+  const tell = (m: Parameters<typeof pushTo>[1], skip: string[] = []) =>
+    chosen ? pushTo(chosen.filter((x) => !skip.includes(x)), m) : pushCircle(id, r.me.id, m, skip);
+
+  // A smile drop: say something is coming and when, never what.
+  if (unlockAt) {
+    const when = opensLabel(unlockAt);
+    await tell({ title: `🎁 ${who} left ${chosen?.length === 1 ? "you" : "the family"} a smile drop`, body: `It opens ${when}.`, url, tag: `drop-${p.id}`, note: { kind: "drop", circleId: id, actorId: r.me.id, postId: p.id, text: `left ${chosen?.length === 1 ? "you" : "everyone"} a smile drop. It opens ${when}.` } });
+    return json({ id: p.id });
+  }
+
   // People who were tagged hear "mentioned you"; everyone else hears the usual.
-  const mentioned = await validMentions(id, b.mentions, r.me.id);
-  await pushCircle(id, r.me.id, { title: r.circleName ?? "SafeFam", body: msg, url, tag: `post-${id}`, note: { kind: kindOf, circleId: id, actorId: r.me.id, postId: p.id, text: line } }, mentioned);
+  const mentioned = (await validMentions(id, b.mentions, r.me.id)).filter((m) => !chosen || chosen.includes(m));
+  await tell({ title: r.circleName ?? "SafeFam", body: msg, url, tag: `post-${id}`, note: { kind: kindOf, circleId: id, actorId: r.me.id, postId: p.id, text: line } }, mentioned);
   if (mentioned.length) await pushTo(mentioned, { title: `${who} mentioned you`, body: text ? text.slice(0, 140) : msg, url, tag: `mention-${p.id}`, note: { kind: "mention", circleId: id, actorId: r.me.id, postId: p.id, text: `mentioned you${text ? `: “${text.slice(0, 100)}”` : ""}` } });
   return json({ id: p.id });
 }

@@ -1,11 +1,12 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUp, Camera, ImagePlus, Mic, MoreHorizontal, Plus, SmilePlus, Trash2, X } from "lucide-react";
+import { ArrowUp, Camera, ImagePlus, Lock, Users, Mic, MoreHorizontal, Plus, SmilePlus, Trash2, X } from "lucide-react";
 import { MentionList, Rich, useMentions } from "./Mentions";
+import { AudienceTag, Burst, DropBanner, SealedDrop, audienceLabel, opensAt } from "./Delight";
 import { LiveBars, VoiceNote, canRecord, mmss, useRecorder, MAX_SECONDS } from "./Voice";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { ago, api, clock, dayLabel, first, upload, usePoll, type CircleState, type Member, type Person, type Post } from "./client";
+import { ago, api, clock, dayLabel, first, upload, useNow, usePoll, type CircleState, type Member, type Person, type Post } from "./client";
 import { Avatar, Sheet, Spinner, spring, useToast } from "./ui";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
@@ -30,7 +31,22 @@ export function Composer({ open, onClose, circleId, prompt, onPosted, seedText =
   const box = useRef<HTMLTextAreaElement>(null);
   const people = useContext(People);
   const tag = useMentions(people, meId);
+  const others = people.filter((m) => m.id !== meId);
+  const [who, setWho] = useState<string[] | null>(null); // null: everyone
+  const [whoOpen, setWhoOpen] = useState(false);
+  const [unlock, setUnlock] = useState<Date | null>(null);
+  const [laterOpen, setLaterOpen] = useState(false);
+  const clockNow = useNow(30_000);
   useEffect(() => { if (open) window.setTimeout(() => box.current?.focus(), 320); }, [open]);
+  const toggle = (id: string) => setWho((w) => { const next = w?.includes(id) ? w.filter((x) => x !== id) : [...(w ?? []), id]; return next.length ? next : null; });
+  const at = (h: number, m = 0, addDays = 0) => { const d = new Date(); d.setDate(d.getDate() + addDays); d.setHours(h, m, 0, 0); return d; };
+  const presets = [
+    { label: "In 1 hour", t: new Date(clockNow + 3600e3) },
+    ...(new Date().getHours() < 20 ? [{ label: "Tonight, 9 pm", t: at(21) }] : []),
+    { label: "Tomorrow, 8 am", t: at(8, 0, 1) },
+    { label: "Sunday, 10 am", t: (() => { const d = at(10); d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7)); return d; })() },
+  ];
+  const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
   const pick = async (f?: File) => {
     if (!f) return;
     setBusy("photo"); setErr(null);
@@ -40,13 +56,14 @@ export function Composer({ open, onClose, circleId, prompt, onPosted, seedText =
   const post = async () => {
     setBusy("post"); setErr(null);
     try {
-      await api(`/api/circles/${circleId}/posts`, { body: { kind: prompt ? "answer" : "moment", text, photoUrl: photo, mentions: tag.ids(text) } });
-      setText(""); setPhoto(null); setBusy(null); onClose(); onPosted(); say(prompt ? "Answered" : "Shared");
+      await api(`/api/circles/${circleId}/posts`, { body: { kind: prompt ? "answer" : "moment", text, photoUrl: photo, mentions: tag.ids(text), audience: who, unlockAt: unlock?.toISOString() ?? null } });
+      setText(""); setPhoto(null); setBusy(null); onClose(); onPosted();
+      say(unlock ? `Smile drop set. It opens ${opensAt(unlock.toISOString()).toLowerCase()} 🎁` : who ? `Shared with ${who.length === 1 ? first(others.find((m) => m.id === who[0])?.name) : `${who.length} people`}` : "Shared");
     } catch (e) { setErr((e as Error).message); setBusy(null); }
   };
   const ready = (text.trim() || photo) && busy === null;
   return (
-    <Sheet open={open} onClose={onClose} title={prompt ? "Answer" : "New post"}>
+    <Sheet open={open} onClose={onClose} title={prompt ? "Answer" : unlock ? "Smile drop 🎁" : "New post"}>
       {prompt && <p className="mb-3 rounded-[16px] bg-[var(--warm-soft)] px-4 py-3 text-[16px] font-semibold leading-snug text-[#6b3a0e]">{prompt}</p>}
       <div className="relative"><MentionList open={tag.open} matches={tag.matches} onPick={(m) => box.current && setText(tag.pick(box.current, m))} /></div>
       <textarea ref={box} aria-label="Write something" rows={4} maxLength={1000} value={text} onChange={(e) => { setText(e.target.value); tag.track(e.currentTarget); }} placeholder={prompt ? "Your answer…" : "What's happening?"} className="w-full resize-none bg-transparent text-[18px] leading-snug outline-none placeholder:text-[var(--faint)] focus-visible:outline-none" />
@@ -57,6 +74,51 @@ export function Composer({ open, onClose, circleId, prompt, onPosted, seedText =
           <button type="button" aria-label="Remove photo" onClick={() => setPhoto(null)} className="absolute right-2.5 top-2.5 grid h-8 w-8 place-items-center rounded-full bg-black/55 text-white"><X size={16} /></button>
         </div>
       )}
+      {/* Who sees it, and when */}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" onClick={() => { setWhoOpen(!whoOpen); setLaterOpen(false); }} aria-expanded={whoOpen} className="press flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-[14.5px] font-medium" style={{ background: who ? "var(--brand)" : "var(--card)", color: who ? "#fff" : "var(--ink)" }}>
+          {who ? <Lock size={14} /> : <Users size={15} />}{who ? (who.length === 1 ? `Only ${first(others.find((m) => m.id === who[0])?.name)}` : `${who.length} people`) : "Everyone"}
+        </button>
+        {unlock ? (
+          <span className="flex min-h-[38px] items-center gap-1.5 rounded-full pl-3.5 pr-1.5 text-[14.5px] font-semibold text-white" style={{ background: "linear-gradient(135deg,#f6b07a,#e08a9c)" }}>
+            🎁 Opens {opensAt(unlock.toISOString()).toLowerCase()}
+            <button type="button" aria-label="Don't schedule" onClick={() => setUnlock(null)} className="grid h-7 w-7 place-items-center rounded-full bg-white/25"><X size={14} /></button>
+          </span>
+        ) : (
+          !prompt && <button type="button" onClick={() => { setLaterOpen(!laterOpen); setWhoOpen(false); }} aria-expanded={laterOpen} className="press flex min-h-[38px] items-center gap-1.5 rounded-full bg-white px-3.5 text-[14.5px] font-medium">🎁 Open later</button>
+        )}
+      </div>
+      <AnimatePresence initial={false}>
+        {whoOpen && (
+          <motion.div key="who" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+            <div className="mt-2 flex flex-wrap gap-2 rounded-[18px] bg-white p-3">
+              <button type="button" onClick={() => setWho(null)} className="press flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[14px] font-medium" style={{ background: who ? "var(--sunk)" : "var(--brand)", color: who ? "var(--ink)" : "#fff" }}><Users size={14} />Everyone</button>
+              {others.map((m) => {
+                const on = who?.includes(m.id);
+                return (
+                  <button key={m.id} type="button" onClick={() => toggle(m.id)} aria-pressed={Boolean(on)} className="press flex items-center gap-1.5 rounded-full py-1 pl-1 pr-3 text-[14px] font-medium" style={{ background: on ? "var(--brand)" : "var(--sunk)", color: on ? "#fff" : "var(--ink)" }}>
+                    <Avatar p={m} size={26} />{first(m.name)}
+                  </button>
+                );
+              })}
+              <p className="w-full px-1 pt-1 text-[12.5px] text-[var(--faint)]">{who ? "Only they will see it, its replies, and get notified." : "Everyone in the circle sees it."}</p>
+            </div>
+          </motion.div>
+        )}
+        {laterOpen && !unlock && (
+          <motion.div key="later" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+            <div className="mt-2 rounded-[18px] bg-white p-3">
+              <p className="px-1 pb-2 text-[13.5px] leading-snug text-[var(--soft)]">They&apos;ll see a wrapped gift with a countdown, and it opens by itself at the time you pick.</p>
+              <div className="flex flex-wrap gap-2">
+                {presets.map((x) => <button key={x.label} type="button" onClick={() => { setUnlock(x.t); setLaterOpen(false); }} className="press rounded-full bg-[var(--warm-soft)] px-3.5 py-2 text-[14px] font-medium text-[#7a4512]">{x.label}</button>)}
+              </div>
+              <label className="mt-2.5 flex items-center gap-2 px-1 text-[14px] text-[var(--soft)]">Or pick:
+                <input type="datetime-local" aria-label="Open at" min={local(new Date(clockNow + 120_000))} className="min-h-[38px] flex-1 rounded-[12px] bg-[var(--sunk)] px-2.5 text-[14.5px] text-[var(--ink)] outline-none" onChange={(e) => { const d = new Date(e.target.value); if (!Number.isNaN(d.getTime()) && d.getTime() > Date.now() + 60_000) { setUnlock(d); setLaterOpen(false); } }} />
+              </label>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
       {err && <p className="mt-2 text-[14px] text-[var(--sos)]">{err}</p>}
       <div className="mt-4 flex items-center gap-3 border-t border-[var(--line)] pt-3">
         <label className="press flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full bg-white px-4 text-[15px] font-medium text-[var(--brand)]">
@@ -64,7 +126,7 @@ export function Composer({ open, onClose, circleId, prompt, onPosted, seedText =
           {busy === "photo" ? <Spinner size={16} /> : <ImagePlus size={18} />}{photo ? "Change photo" : "Photo"}
         </label>
         <span className="flex-1" />
-        <button type="button" disabled={!ready} onClick={post} className="btn btn-primary min-h-[44px] px-6 text-[15.5px]">{busy === "post" ? <Spinner size={18} light /> : "Post"}</button>
+        <button type="button" disabled={!ready} onClick={post} className="btn btn-primary min-h-[44px] px-6 text-[15.5px]">{busy === "post" ? <Spinner size={18} light /> : unlock ? "Drop it 🎁" : "Post"}</button>
       </div>
     </Sheet>
   );
@@ -107,11 +169,17 @@ function Photo({ src }: { src: string }) {
 
 function Body({ p, me, clamp }: { p: Post; me: Person; clamp: boolean }) {
   const people = useContext(People);
+  const clockNow = useNow(5_000);
+  const mineDrop = p.unlockAt && p.author.id === me.id && new Date(p.unlockAt).getTime() > clockNow;
   const [more, setMore] = useState(false);
   const long = (p.text?.length ?? 0) > 320;
   const who = p.author.id === me.id ? "You" : first(p.author.name);
   return (
     <>
+      {mineDrop && <DropBanner unlockAt={p.unlockAt!} />}
+      {p.unlockAt && !mineDrop && new Date(p.unlockAt).getTime() <= clockNow && (
+        <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[var(--warm-soft)] px-2.5 py-1 text-[12.5px] font-semibold text-[#8a4a1c]">🎁 Smile drop · opened {clock(p.unlockAt)}</p>
+      )}
       {p.kind === "answer" && p.prompt && <p className="mt-2.5 border-l-[3px] border-[var(--warm)] pl-3 text-[14px] leading-snug text-[var(--soft)]">{p.prompt}</p>}
       {p.kind === "checkin" && (
         <p className="mt-2.5 inline-flex items-center gap-2 rounded-full bg-[var(--brand-soft)] py-1.5 pl-1.5 pr-3.5 text-[14.5px] font-semibold text-[var(--brand-ink)]">
@@ -134,6 +202,7 @@ function Body({ p, me, clamp }: { p: Post; me: Person; clamp: boolean }) {
 }
 
 function Header({ p, me, onDelete }: { p: Post; me: Person; onDelete?: () => void }) {
+  const aud = audienceLabel(p, me.id, useContext(People));
   const [menu, setMenu] = useState(false);
   const [sure, setSure] = useState(false);
   const mine = p.author.id === me.id;
@@ -143,6 +212,7 @@ function Header({ p, me, onDelete }: { p: Post; me: Person; onDelete?: () => voi
       <p className="min-w-0 flex-1 truncate text-[15.5px]">
         <span className="font-semibold">{mine ? "You" : p.author.name}</span>
         <span className="text-[var(--faint)]"> · {ago(p.createdAt).replace(" ago", "")}</span>
+        {aud && <AudienceTag label={aud} />}
       </p>
       {mine && onDelete && (
         <span className="relative">
@@ -161,11 +231,17 @@ function Header({ p, me, onDelete }: { p: Post; me: Person; onDelete?: () => voi
 }
 
 /** One card in the feed. Tapping anywhere opens the conversation. */
-function PostCard({ p, me, onOpen, onReact, onDelete }: { p: Post; me: Person; onOpen: () => void; onReact: (e: string) => void; onDelete: () => void }) {
+function PostCard({ p, me, onOpen, onReact, onDelete, onUnwrap, burst }: { p: Post; me: Person; onOpen: () => void; onReact: (e: string) => void; onDelete: () => void; onUnwrap: () => Promise<void>; burst: boolean }) {
+  if (p.locked) return <SealedDrop p={p} me={me} onOpen={onUnwrap} />;
+  return <OpenCard p={p} me={me} onOpen={onOpen} onReact={onReact} onDelete={onDelete} burst={burst} />;
+}
+
+function OpenCard({ p, me, onOpen, onReact, onDelete, burst }: { p: Post; me: Person; onOpen: () => void; onReact: (e: string) => void; onDelete: () => void; burst: boolean }) {
   const last = p.comments.at(-1);
   const repliers = [...new Map(p.comments.map((c) => [c.author.id, c.author])).values()].slice(-3);
   return (
-    <motion.article layout="position" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98 }} transition={spring} onClick={onOpen} className="cursor-pointer rounded-[24px] bg-white px-4 pb-2 pt-4 transition-shadow hover:shadow-[0_6px_24px_-12px_rgba(0,0,0,.18)]">
+    <motion.article layout="position" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98 }} transition={spring} onClick={onOpen} className="relative cursor-pointer rounded-[24px] bg-white px-4 pb-2 pt-4 transition-shadow hover:shadow-[0_6px_24px_-12px_rgba(0,0,0,.18)]">
+      <Burst show={burst} />
       <Header p={p} me={me} onDelete={onDelete} />
       <Body p={p} me={me} clamp />
       <footer className="mt-3 flex min-h-[40px] items-center gap-3">
@@ -283,6 +359,7 @@ export function Space({ state, me, refreshKey, bell, focusPost, onFocused }: { s
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
+  const [burstId, setBurstId] = useState<string | null>(null);
   const onAddMoment = () => setCompose({ prompt: null, text: draft, photo: null, n: Date.now() });
   const { data, refresh, setData } = usePoll<Feed>(`/api/circles/${state.circle.id}/posts`, 12_000);
   const [older, setOlder] = useState<Post[]>([]);
@@ -454,7 +531,7 @@ export function Space({ state, me, refreshKey, bell, focusPost, onFocused }: { s
               <AnimatePresence initial={false}>
                 {d.blocks.map((b) =>
                   b.t === "post" ? (
-                    <PostCard key={b.p.id} p={b.p} me={me} onOpen={() => setOpen(b.p.id)} onReact={(e) => react(b.p, e)} onDelete={() => remove(b.p)} />
+                    <PostCard key={b.p.id} p={b.p} me={me} onOpen={() => setOpen(b.p.id)} onReact={(e) => react(b.p, e)} onDelete={() => remove(b.p)} burst={burstId === b.p.id} onUnwrap={async () => { await refresh(); setBurstId(b.p.id); window.setTimeout(() => setBurstId(null), 1600); }} />
                   ) : (
                     <Activity key={b.items[0].id} items={b.items} me={me} />
                   )

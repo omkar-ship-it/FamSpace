@@ -22,6 +22,9 @@ const MARK: Record<string, { icon: string; bg: string }> = {
   arrived: { icon: "📍", bg: "var(--brand)" },
   left: { icon: "↗", bg: "#8a8f8c" },
   joined: { icon: "👋", bg: "var(--warm)" },
+  drop: { icon: "🎁", bg: "#e0864a" },
+  opened: { icon: "🎁", bg: "#e0864a" },
+  buzz: { icon: "💛", bg: "#e8a43a" },
   nudge: { icon: "🤍", bg: "var(--warm)" },
   test: { icon: "🔔", bg: "#8a8f8c" },
 };
@@ -39,9 +42,11 @@ function Face({ n }: { n: Notice }) {
 /** One line: "Ravi checked in at Home". */
 function Line({ n, me }: { n: Notice; me: string }) {
   const who = n.actor?.id === me ? "You" : n.actor?.name ?? "Someone";
+  // Some lines are whole sentences ("Your smile drop just opened"), some follow the name ("'s smile drop…").
+  if (/^Your /.test(n.text)) return <span className="block text-[15px] leading-snug">{n.text}</span>;
   return (
     <span className="block text-[15px] leading-snug">
-      <b className="font-semibold">{who}</b> <span className={n.kind === "sos" ? "font-semibold text-[var(--sos)]" : ""}>{n.text}</span>
+      <b className="font-semibold">{who}</b>{n.text.startsWith("'") ? "" : " "}<span className={n.kind === "sos" ? "font-semibold text-[var(--sos)]" : ""}>{n.text}</span>
     </span>
   );
 }
@@ -50,8 +55,8 @@ function Line({ n, me }: { n: Notice; me: string }) {
  * Notifications inside the app: the bell, the list, and a banner when
  * something new lands while you're looking at SafeFam.
  */
-export function useInbox(meId: string, onGo: (n: Notice) => void) {
-  const { data, refresh, setData } = usePoll<Inbox>("/api/notifications", 15_000);
+export function useInbox(meId: string, onGo: (n: Notice) => void, onBuzz?: (n: Notice) => void) {
+  const { data, refresh, setData } = usePoll<Inbox>("/api/notifications", 8_000);
   const [open, setOpen] = useState(false);
   const [banner, setBanner] = useState<Notice | null>(null);
   const newest = useRef<string | null | undefined>(undefined);
@@ -63,10 +68,11 @@ export function useInbox(meId: string, onGo: (n: Notice) => void) {
     if (newest.current === undefined) { newest.current = top?.id ?? null; return; }
     if (top && top.id !== newest.current) {
       newest.current = top.id;
+      if (!top.read && top.kind === "buzz") onBuzz?.(top);
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (!top.read && top.kind !== "sos" && !open) setBanner(top);
+      else if (!top.read && top.kind !== "sos" && !open) setBanner(top);
     }
-  }, [data, open]);
+  }, [data, open, onBuzz]);
   useEffect(() => {
     if (!banner) return;
     const t = window.setTimeout(() => setBanner(null), 5000);

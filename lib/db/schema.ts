@@ -124,6 +124,12 @@ export const posts = pgTable(
     audioUrl: text("audio_url"),
     audioSeconds: integer("audio_seconds"),
     audioPeaks: text("audio_peaks"),
+    /** A smile drop: sealed until this moment for everyone but the writer. */
+    unlockAt: timestamp("unlock_at", { withTimezone: true }),
+    /** Whether "it just opened" has gone out. */
+    openedNotified: boolean("opened_notified").notNull().default(false),
+    /** Who can see it. Null means the whole circle; the writer always can. */
+    audience: uuid("audience").array(),
     /** For an answer: the day's question it answers. */
     prompt: text("prompt"),
     placeId: uuid("place_id").references(() => places.id, { onDelete: "set null" }),

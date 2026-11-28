@@ -7,7 +7,7 @@ import { memberships, notifications, pushSubs } from "./db/schema";
 const ready = Boolean(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
 if (ready) webpush.setVapidDetails("mailto:hello@safefam.app", process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!, process.env.VAPID_PRIVATE_KEY!);
 
-export type Kind = "sos" | "safe" | "checkin" | "post" | "voice" | "photo" | "reply" | "reaction" | "mention" | "joined" | "nudge" | "arrived" | "left" | "test";
+export type Kind = "sos" | "safe" | "checkin" | "post" | "voice" | "photo" | "reply" | "reaction" | "mention" | "joined" | "nudge" | "arrived" | "left" | "test" | "drop" | "opened" | "buzz";
 
 /**
  * One thing worth telling someone. `title`/`body` are the phone notification;
@@ -19,6 +19,8 @@ export type Push = {
   url?: string;
   tag?: string;
   urgent?: boolean;
+  /** A custom vibration, e.g. a heartbeat. */
+  vibrate?: number[];
   /** Also keep it in the in-app inbox. */
   note?: { kind: Kind; circleId: string | null; actorId: string; postId?: string | null; text: string };
 };
@@ -48,7 +50,7 @@ async function deliver(userIds: string[], msg: Push) {
   }
   if (!ready) return;
   const subs = await db.select().from(pushSubs).where(inArray(pushSubs.userId, userIds));
-  const payload = { title: msg.title, body: msg.body, url: msg.url, tag: msg.tag, urgent: msg.urgent };
+  const payload = { title: msg.title, body: msg.body, url: msg.url, tag: msg.tag, urgent: msg.urgent, vibrate: msg.vibrate };
   await Promise.allSettled(
     subs.map(async (s) => {
       try {

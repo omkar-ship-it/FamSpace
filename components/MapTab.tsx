@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ago, away, clock, first, metres, useAreaName, useNow, type CircleState, type Member } from "./client";
 import type { Pos, ShareStatus } from "./sharing";
 import { Avatar, PLACE_ICON, Sheet, spring } from "./ui";
+import { FloatHeart, HoldHeart, useHold } from "./Delight";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
 const STALE = 30 * 60_000;
@@ -42,12 +43,15 @@ export function useWhere(m: Member, now: number) {
   return { line: area ? `Near ${area}` : "On the map", tone: "ink" as const, when };
 }
 
-function MemberRow({ m, meId, myPos, onPick, now, sos }: { m: Member; meId: string; myPos: Pos | null; onPick: (m: Member) => void; now: number; sos: boolean }) {
+function MemberRow({ m, meId, myPos, onPick, now, sos, onBuzz }: { m: Member; meId: string; myPos: Pos | null; onPick: (m: Member) => void; now: number; sos: boolean; onBuzz: (m: Member) => void }) {
   const w = useWhere(m, now);
   const dist = myPos && m.location && m.id !== meId ? away(metres(myPos, m.location)) : null;
+  const [sent, setSent] = useState(false);
+  const hold = useHold(() => { if (m.id === meId) return; navigator.vibrate?.([90, 110, 160]); setSent(true); onBuzz(m); window.setTimeout(() => setSent(false), 1200); });
   return (
-    <button type="button" onClick={() => onPick(m)} className="press flex w-full items-center gap-3.5 rounded-[18px] px-2 py-2.5 text-left hover:bg-[var(--sunk)]">
+    <button type="button" onClick={() => onPick(m)} {...(m.id === meId ? {} : hold.handlers)} className="press flex w-full select-none items-center gap-3.5 rounded-[18px] px-2 py-2.5 text-left hover:bg-[var(--sunk)]" style={{ background: hold.holding ? "var(--warm-soft)" : undefined }}>
       <span className="relative">
+        <FloatHeart show={sent} />
         <Avatar p={m} size={50} />
         {sos && <span className="sos-pulse absolute inset-0 rounded-full" />}
       </span>
@@ -66,10 +70,13 @@ function MemberRow({ m, meId, myPos, onPick, now, sos }: { m: Member; meId: stri
   );
 }
 
-function Pin({ m, me, sos, onClick, now }: { m: Member; me: boolean; sos: boolean; onClick: () => void; now: number }) {
+function Pin({ m, me, sos, onClick, now, onBuzz }: { m: Member; me: boolean; sos: boolean; onClick: () => void; now: number; onBuzz: () => void }) {
   const stale = m.location && now - new Date(m.location.updatedAt).getTime() > STALE;
+  const [sent, setSent] = useState(false);
+  const hold = useHold(() => { navigator.vibrate?.([90, 110, 160]); setSent(true); onBuzz(); window.setTimeout(() => setSent(false), 1200); });
   return (
-    <button type="button" onClick={(e) => { e.stopPropagation(); onClick(); }} aria-label={m.name} className="relative flex flex-col items-center" style={{ opacity: stale ? 0.62 : 1 }}>
+    <button type="button" onClick={(e) => { e.stopPropagation(); onClick(); }} {...(me ? {} : hold.handlers)} aria-label={m.name} className="relative flex select-none flex-col items-center" style={{ opacity: stale ? 0.62 : 1, transform: hold.holding ? "scale(1.15)" : undefined, transition: "transform .3s" }}>
+      <FloatHeart show={sent} />
       <span className={`relative rounded-full p-[3px] shadow-[0_6px_16px_-4px_rgba(0,0,0,.35)] ${sos ? "sos-pulse" : me ? "pulse" : ""}`} style={{ background: sos ? "var(--sos)" : "#fff" }}>
         <Avatar p={m} size={44} />
       </span>
@@ -78,10 +85,11 @@ function Pin({ m, me, sos, onClick, now }: { m: Member; me: boolean; sos: boolea
   );
 }
 
-export function MemberSheet({ m, meId, open, onClose, myPos, onNudge, onCheckin, now }: { m: Member | null; meId: string; open: boolean; onClose: () => void; myPos: Pos | null; onNudge: (m: Member) => void; onCheckin: () => void; now: number }) {
+export function MemberSheet({ m, meId, open, onClose, myPos, onNudge, onCheckin, now, onBuzz }: { m: Member | null; meId: string; open: boolean; onClose: () => void; myPos: Pos | null; onNudge: (m: Member) => void; onCheckin: () => void; now: number; onBuzz: (m: Member) => void }) {
   return (
     <Sheet open={open} onClose={onClose}>
       {m && <MemberBody m={m} meId={meId} myPos={myPos} onNudge={onNudge} onCheckin={onCheckin} now={now} />}
+      {m && m.id !== meId && <HoldHeart name={first(m.name)} onSend={() => onBuzz(m)} />}
     </Sheet>
   );
 }
@@ -158,9 +166,9 @@ function SosButton({ onFire }: { onFire: () => void }) {
   );
 }
 
-export function MapTab({ state, meId, myPos, share, onShare, onCheckin, onSos, onNudge, focus, onFocused, onSwitch, notice }: {
+export function MapTab({ state, meId, myPos, share, onShare, onCheckin, onSos, onNudge, focus, onFocused, onSwitch, notice, onBuzz }: {
   state: CircleState; meId: string; myPos: Pos | null; share: ShareStatus; onShare: () => void;
-  onCheckin: () => void; onSos: () => void; onNudge: (m: Member) => void; focus: string | null; onFocused: () => void; onSwitch: () => void; notice?: React.ReactNode;
+  onCheckin: () => void; onSos: () => void; onNudge: (m: Member) => void; focus: string | null; onFocused: () => void; onSwitch: () => void; notice?: React.ReactNode; onBuzz: (m: Member) => void;
 }) {
   const map = useRef<MapRef>(null);
   const now = useNow(20_000);
@@ -245,7 +253,7 @@ export function MapTab({ state, meId, myPos, share, onShare, onCheckin, onSos, o
           ))}
           {located.map((m) => (
             <Marker key={m.id} longitude={m.location!.lng} latitude={m.location!.lat} anchor="bottom" offset={[fan[m.id] ?? 0, 0]} style={{ zIndex: m.id === sosBy ? 3 : m.id === meId ? 2 : 1 }}>
-              <Pin m={m} me={m.id === meId} sos={m.id === sosBy} onClick={() => pick(m)} now={now} />
+              <Pin m={m} me={m.id === meId} sos={m.id === sosBy} onClick={() => pick(m)} now={now} onBuzz={() => onBuzz(m)} />
             </Marker>
           ))}
         </MapGL>
@@ -288,7 +296,8 @@ export function MapTab({ state, meId, myPos, share, onShare, onCheckin, onSos, o
               </span>
             </button>
           )}
-          {ordered.map((m) => <MemberRow key={m.id} m={m} meId={meId} myPos={myPos} onPick={pick} now={now} sos={m.id === sosBy} />)}
+          {ordered.map((m) => <MemberRow key={m.id} m={m} meId={meId} myPos={myPos} onPick={pick} now={now} sos={m.id === sosBy} onBuzz={onBuzz} />)}
+          {members.length > 1 && <p className="px-3 pt-1 text-center text-[12.5px] text-[var(--faint)]">Press and hold someone to send “thinking of you” 💛</p>}
           {members.length === 1 && (
             <p className="mx-2 mt-2 rounded-[18px] bg-[var(--warm-soft)] p-4 text-[14.5px] leading-snug">It&apos;s just you so far. Open the <b>Circle</b> tab to invite your family with a code.</p>
           )}
@@ -298,7 +307,7 @@ export function MapTab({ state, meId, myPos, share, onShare, onCheckin, onSos, o
         </div>
       </motion.section>
 
-      <MemberSheet m={live} meId={meId} open={open} onClose={() => setOpen(false)} myPos={myPos} onNudge={onNudge} onCheckin={() => { setOpen(false); onCheckin(); }} now={now} />
+      <MemberSheet m={live} meId={meId} open={open} onClose={() => setOpen(false)} myPos={myPos} onNudge={onNudge} onCheckin={() => { setOpen(false); onCheckin(); }} now={now} onBuzz={onBuzz} />
     </div>
   );
 }

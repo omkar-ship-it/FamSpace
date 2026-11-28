@@ -13,7 +13,7 @@ self.addEventListener("push", (e) => {
     icon: "/icon-192.png",
     badge: "/icon-maskable-192.png",
     data: { url: d.url || "/" },
-    vibrate: d.urgent ? [400, 150, 400, 150, 800] : [80],
+    vibrate: d.vibrate || (d.urgent ? [400, 150, 400, 150, 800] : [80]),
   });
   // A dot on the Home Screen icon until SafeFam is opened.
   const badge = self.navigator.setAppBadge ? self.navigator.setAppBadge().catch(() => {}) : Promise.resolve();

@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { Bell, ChevronDown, HandHeart, LogOut, Map as MapIcon, MapPinOff, Phone, Sparkles, Users, Camera, Share, Check, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, ago, first, prefetch, type Notice, upload, usePoll, useAreaName, type CircleState, type CircleSummary, type Me, type Member } from "./client";
+import { api, ago, first, prefetch, type Notice, type Person, upload, usePoll, useAreaName, type CircleState, type CircleSummary, type Me, type Member } from "./client";
 import { Welcome, Profile, CircleSetup } from "./Auth";
 import { MapTab } from "./MapTab";
 import { Space } from "./Space";
@@ -13,6 +13,7 @@ import { Avatar, Sheet, Spinner, Toasts, spring, useToast } from "./ui";
 import { Frame, useInstall } from "./Frame";
 import { useInbox } from "./Inbox";
 import { Updater } from "./Updater";
+import { BuzzOverlay } from "./Delight";
 
 type MeData = { me: Me | null; circles?: CircleSummary[]; testMode: boolean };
 type Tab = "map" | "space" | "circle";
@@ -304,7 +305,7 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
   const [focus, setFocus] = useState<string | null>(null);
   const [focusPost, setFocusPost] = useState<string | null>(() => (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("post") : null));
   const [postKey, setPostKey] = useState(0);
-  useEffect(() => { if (window.location.search) window.history.replaceState(null, "", "/"); }, []);
+
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { if (!circles.some((c) => c.id === cid)) setCid(circles[0].id); }, [circles, cid]);
   useEffect(() => { store.set("sf_circle", cid); }, [cid]);
@@ -322,7 +323,23 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
     setTab("map");
     if (n.actor) setFocus(n.actor.id);
   };
-  const inbox = useInbox(me.id, goTo);
+  const [buzzFrom, setBuzzFrom] = useState<{ person: Person; circleId: string | null } | null>(null);
+  const onBuzzIn = (n: Notice) => { if (n.actor) setBuzzFrom({ person: n.actor, circleId: n.circleId }); };
+  const inbox = useInbox(me.id, goTo, onBuzzIn);
+  const buzz = async (to: { id: string; name: string | null }, circleId = current.id) => {
+    const r = await api<{ again?: boolean }>(`/api/circles/${circleId}/buzz`, { body: { userId: to.id } }).catch((e) => { say(e.message); return null; });
+    if (r && !r.again) say(`${first(to.name)} will feel it 💛`);
+  };
+  // Opened from a notification: show who's thinking of you, then tidy the address bar.
+  const members = state?.members;
+  useEffect(() => {
+    if (!members) return;
+    const from = new URLSearchParams(window.location.search).get("buzz");
+    const m = from ? members.find((x) => x.id === from) : null;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (m) setBuzzFrom({ person: m, circleId: null });
+    if (window.location.search) window.history.replaceState(null, "", "/");
+  }, [members]);
   // Load the Space feed in the background while the map is up, so the tab opens already filled.
   useEffect(() => { prefetch(`/api/circles/${current.id}/posts`); }, [current.id]);
   const [firing, setFiring] = useState(false);
@@ -364,7 +381,7 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
       <main className="relative min-h-0 flex-1">
         <AnimatePresence>{state.sos && state.sos.by !== me.id && <SosBanner key="sos" state={state} meId={me.id} onSee={(id) => { setTab("map"); setFocus(id); }} onResolve={resolve} />}</AnimatePresence>
         <div className="h-full" hidden={tab !== "map"}>
-          <MapTab state={state} meId={me.id} myPos={share.pos} share={share.status} onShare={share.start} onCheckin={() => setSheet("checkin")} onSos={sos} onNudge={nudge} focus={focus} onFocused={() => setFocus(null)} onSwitch={() => setSheet("switch")} notice={<><AlertsNotice /><InstallNotice /></>} />
+          <MapTab state={state} meId={me.id} myPos={share.pos} share={share.status} onShare={share.start} onCheckin={() => setSheet("checkin")} onSos={sos} onNudge={nudge} focus={focus} onFocused={() => setFocus(null)} onSwitch={() => setSheet("switch")} onBuzz={(m) => buzz(m)} notice={<><AlertsNotice /><InstallNotice /></>} />
           <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between px-4 pt-[max(env(safe-area-inset-top),14px)]">
             <button type="button" onClick={() => setSheet("switch")} className="press pointer-events-auto flex min-h-[46px] items-center gap-2 rounded-full bg-white/95 pl-3 pr-3.5 text-[16px] font-semibold shadow-[0_8px_24px_-10px_rgba(0,0,0,.35)] backdrop-blur" style={{ visibility: state.sos && !mySos ? "hidden" : "visible" }}>
               <span className="text-[20px]">{state.circle.emoji}</span><span className="max-w-[46vw] truncate">{state.circle.name}</span><ChevronDown size={17} className="text-[var(--soft)]" />
@@ -409,6 +426,7 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
         <button type="button" onClick={() => { setSheet(null); onAddCircle(); }} className="btn btn-soft mt-3 w-full"><Plus size={18} />Start or join a circle</button>
       </Sheet>
       {inbox.ui}
+      <BuzzOverlay from={buzzFrom?.person ?? null} onClose={() => setBuzzFrom(null)} onBack={() => buzzFrom && buzz(buzzFrom.person, buzzFrom.circleId ?? current.id)} />
       <MeSheet open={sheet === "me"} onClose={() => setSheet(null)} me={me} reload={reload} sharingStatus={share.status} />
       <CheckinSheet open={sheet === "checkin"} onClose={() => setSheet(null)} circleId={current.id} now={share.now} state={state} onDone={() => { setPostKey((k) => k + 1); reload(); }} />
       <AnimatePresence>{mySos && <MySos key="mysos" state={state} onResolve={resolve} />}</AnimatePresence>

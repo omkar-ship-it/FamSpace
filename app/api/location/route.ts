@@ -5,6 +5,7 @@ import { body, fail, json, num, signedIn } from "@/lib/http";
 import { distance } from "@/lib/geo";
 import { pushCircle } from "@/lib/push";
 import { firstName } from "@/lib/people";
+import { releaseDue } from "@/lib/drops";
 
 /** Metres past the edge before someone counts as having left, so a wobbly fix at the gate doesn't flap. */
 const HYSTERESIS = 60;
@@ -27,6 +28,7 @@ export async function POST(req: Request) {
     updatedAt: new Date(),
   };
   await db.insert(locations).values({ userId: me.id, ...v }).onConflictDoUpdate({ target: locations.userId, set: v });
+  releaseDue();
 
   const paused = me.pausedUntil && me.pausedUntil > new Date();
   if (paused || (v.accuracy !== null && v.accuracy > TRUST)) return json({ ok: true });

@@ -18,7 +18,7 @@ export async function GET() {
       sharing: memberships.sharing,
       lastSeen: memberships.lastSeenSpaceAt,
       members: sql<number>`(select count(*)::int from memberships m where m.circle_id = ${circles.id})`,
-      unread: sql<number>`(select count(*)::int from posts p where p.circle_id = ${circles.id} and p.created_at > ${memberships.lastSeenSpaceAt} and p.author_id <> ${me.id})`,
+      unread: sql<number>`(select count(*)::int from posts p where p.circle_id = ${circles.id} and p.created_at > ${memberships.lastSeenSpaceAt} and p.author_id <> ${me.id} and (p.audience is null or ${me.id}::uuid = any(p.audience)))`,
     })
     .from(memberships)
     .innerJoin(circles, eq(circles.id, memberships.circleId))

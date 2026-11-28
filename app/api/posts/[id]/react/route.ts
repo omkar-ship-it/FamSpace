@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { reactions } from "@/lib/db/schema";
-import { body, json } from "@/lib/http";
+import { body, fail, json } from "@/lib/http";
 import { postFor } from "@/lib/postAccess";
 import { pushTo } from "@/lib/push";
 import { firstName } from "@/lib/people";
@@ -11,6 +11,7 @@ const OK = ["❤️", "😂", "😮", "🙏", "🔥"];
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const r = await postFor((await params).id);
   if ("error" in r) return r.error;
+  if (r.sealed) return fail("This smile drop hasn't opened yet.", 403);
   const { emoji } = await body<{ emoji: string | null }>(req);
   await db.delete(reactions).where(and(eq(reactions.postId, r.post.id), eq(reactions.userId, r.me.id)));
   if (emoji && OK.includes(emoji)) {
