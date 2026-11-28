@@ -20,7 +20,7 @@ export type CircleState = {
 export type Person = { id: string; name: string | null; photoUrl: string | null; hue: number };
 export type Post = {
   id: string; kind: "moment" | "answer" | "checkin" | "arrived" | "left" | "sos" | "joined";
-  text: string | null; photoUrl: string | null; prompt: string | null; placeName: string | null; lat: number | null; lng: number | null;
+  text: string | null; photoUrl: string | null; audioUrl: string | null; audioSeconds: number | null; audioPeaks: string | null; prompt: string | null; placeName: string | null; lat: number | null; lng: number | null;
   resolvedAt: string | null; createdAt: string; author: Person;
   reactions: { userId: string; emoji: string }[];
   comments: { id: string; text: string; createdAt: string; author: Person }[];
@@ -102,9 +102,10 @@ export async function shrink(file: File, max = 1440): Promise<Blob> {
   return new Promise((ok) => c.toBlob((b) => ok(b ?? file), "image/jpeg", 0.86));
 }
 
-export async function upload(file: File, max?: number): Promise<string> {
+export async function upload(file: File | Blob, max?: number): Promise<string> {
   const f = new FormData();
-  f.append("file", await shrink(file, max), "photo.jpg");
+  if (file.type.startsWith("audio/")) f.append("file", file, "voice");
+  else f.append("file", await shrink(file as File, max), "photo.jpg");
   const res = await fetch("/api/upload", { method: "POST", body: f });
   const d = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(d.error ?? "Upload failed.");

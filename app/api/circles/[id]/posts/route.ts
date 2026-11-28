@@ -26,10 +26,12 @@ export async function POST(req: Request, { params }: P) {
   const { id } = await params;
   const r = await inCircle(id);
   if ("error" in r) return r.error;
-  const b = await body<{ kind: string; text: string; photoUrl: string; lat: number; lng: number; placeName: string }>(req);
+  const b = await body<{ kind: string; text: string; photoUrl: string; audioUrl: string; audioSeconds: number; audioPeaks: string; lat: number; lng: number; placeName: string }>(req);
   const kind = b.kind === "answer" ? "answer" : b.kind === "checkin" ? "checkin" : "moment";
-  const text = str(b.text, 1000), photoUrl = str(b.photoUrl, 600);
-  if (kind !== "checkin" && !text && !photoUrl) return fail("Add a photo or a few words.");
+  const text = str(b.text, 1000), photoUrl = str(b.photoUrl, 600), audioUrl = str(b.audioUrl, 600);
+  if (kind !== "checkin" && !text && !photoUrl && !audioUrl) return fail("Add a photo, a voice note or a few words.");
+  const audioSeconds = audioUrl ? Math.max(1, Math.min(300, Math.round(num(b.audioSeconds) ?? 1))) : null;
+  const audioPeaks = audioUrl ? str(b.audioPeaks, 400).replace(/[^0-9,]/g, "") || null : null;
   const [p] = await db
     .insert(posts)
     .values({
@@ -38,6 +40,9 @@ export async function POST(req: Request, { params }: P) {
       kind,
       text: text || null,
       photoUrl: photoUrl || null,
+      audioUrl: audioUrl || null,
+      audioSeconds,
+      audioPeaks,
       prompt: kind === "answer" ? todaysPrompt() : null,
       lat: num(b.lat),
       lng: num(b.lng),
@@ -50,6 +55,8 @@ export async function POST(req: Request, { params }: P) {
       ? `${who} checked in${p.placeName ? ` at ${p.placeName}` : ""}. All good.`
       : kind === "answer"
         ? `${who} answered today's question`
+        : audioUrl
+          ? `${who} sent a voice note${audioSeconds ? ` (${Math.floor(audioSeconds / 60)}:${String(audioSeconds % 60).padStart(2, "0")})` : ""}`
         : photoUrl
           ? `${who} shared a moment${text ? `: ${text.slice(0, 80)}` : ""}`
           : `${who}: ${text.slice(0, 100)}`;

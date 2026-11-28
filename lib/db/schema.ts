@@ -120,6 +120,10 @@ export const posts = pgTable(
     kind: text("kind", { enum: ["moment", "answer", "checkin", "arrived", "left", "sos", "joined"] }).notNull(),
     text: text("text"),
     photoUrl: text("photo_url"),
+    /** A voice note: the file, its length, and a small waveform to draw. */
+    audioUrl: text("audio_url"),
+    audioSeconds: integer("audio_seconds"),
+    audioPeaks: text("audio_peaks"),
     /** For an answer: the day's question it answers. */
     prompt: text("prompt"),
     placeId: uuid("place_id").references(() => places.id, { onDelete: "set null" }),

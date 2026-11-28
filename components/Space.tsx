@@ -1,7 +1,8 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUp, Camera, ImagePlus, MoreHorizontal, Plus, SmilePlus, X } from "lucide-react";
+import { ArrowUp, Camera, ImagePlus, Mic, MoreHorizontal, Plus, SmilePlus, Trash2, X } from "lucide-react";
+import { LiveBars, VoiceNote, canRecord, mmss, useRecorder, MAX_SECONDS } from "./Voice";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ago, api, clock, dayLabel, first, upload, usePoll, type CircleState, type Person, type Post } from "./client";
 import { Avatar, Sheet, Spinner, spring, useToast } from "./ui";
@@ -115,6 +116,7 @@ function Body({ p, me, clamp }: { p: Post; me: Person; clamp: boolean }) {
         <p className={`mt-2.5 whitespace-pre-wrap text-[16.5px] leading-[1.45] ${clamp && long && !more ? "line-clamp-6" : ""}`}>{p.text}</p>
       )}
       {clamp && long && !more && <button type="button" onClick={(e) => { e.stopPropagation(); setMore(true); }} className="mt-1 text-[15px] font-medium text-[var(--soft)]">Show more</button>}
+      {p.audioUrl && <VoiceNote src={p.audioUrl} seconds={p.audioSeconds} peaks={p.audioPeaks} mine={p.author.id === me.id} />}
       {p.photoUrl && <Photo src={p.photoUrl} />}
       {p.kind === "checkin" && !p.photoUrl && p.lat != null && p.lng != null && TOKEN && (
         // eslint-disable-next-line @next/next/no-img-element
@@ -319,6 +321,22 @@ export function Space({ state, me, refreshKey }: { state: CircleState; me: Perso
     } catch (e) { say((e as Error).message); }
     setSending(false);
   };
+  const voice = useRecorder(say);
+  const [micOk] = useState(canRecord);
+  const sendVoice = async () => {
+    const rec = await voice.stop();
+    if (!rec) { say("Too short. Hold on a little longer."); return; }
+    setSending(true);
+    try {
+      const url = await upload(rec.blob);
+      await api(`/api/circles/${state.circle.id}/posts`, { body: { kind: "moment", audioUrl: url, audioSeconds: rec.seconds, audioPeaks: rec.peaks } });
+      navigator.vibrate?.(20);
+      say("Voice note sent");
+      await refresh();
+      scroller.current?.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (e) { say((e as Error).message); }
+    setSending(false);
+  };
   const photoFirst = async (f?: File) => {
     if (!f) return;
     setUploading(true);
@@ -415,21 +433,36 @@ export function Space({ state, me, refreshKey }: { state: CircleState; me: Perso
 
       {/* The bar at the bottom, where thumbs are. */}
       <form onSubmit={(e) => { e.preventDefault(); quick(); }} className="absolute inset-x-0 bottom-0 z-20 flex items-end gap-2 border-t border-[var(--line)] bg-[var(--bg)]/95 px-3 pb-2.5 pt-2.5 backdrop-blur-md">
-        <button type="button" aria-label="New post" onClick={onAddMoment} className="press grid h-[42px] w-[42px] flex-none place-items-center rounded-full bg-[var(--brand)] text-white"><Plus size={22} /></button>
-        <div className="flex min-h-[42px] min-w-0 flex-1 items-end rounded-[21px] bg-white ring-1 ring-[var(--line)] focus-within:ring-2 focus-within:ring-[var(--brand)]">
-          <textarea aria-label="Share with the family" rows={1} value={draft} maxLength={1000} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); quick(); } }} placeholder={`Share with ${state.circle.name}…`} className="max-h-28 min-h-[42px] min-w-0 flex-1 resize-none bg-transparent py-2.5 pl-4 text-[16px] leading-snug outline-none focus-visible:outline-none" />
-          {!draft.trim() && (
-            <label className="press grid h-[42px] w-[42px] flex-none cursor-pointer place-items-center text-[var(--brand)]" aria-label="Share a photo">
-              <input type="file" accept="image/*" className="sr-only" onChange={(e) => { photoFirst(e.target.files?.[0]); e.target.value = ""; }} />
-              {uploading ? <Spinner size={18} /> : <Camera size={21} />}
-            </label>
-          )}
-        </div>
-        <AnimatePresence initial={false}>
-          {draft.trim() && (
-            <motion.button key="send" type="submit" aria-label="Post" disabled={sending} initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.5, opacity: 0 }} transition={spring} className="grid h-[42px] w-[42px] flex-none place-items-center rounded-full bg-[var(--brand)] text-white">{sending ? <Spinner size={18} light /> : <ArrowUp size={20} />}</motion.button>
-          )}
-        </AnimatePresence>
+        {voice.recording ? (
+          <>
+            <motion.button type="button" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} aria-label="Discard voice note" onClick={() => voice.cancel()} className="press grid h-[42px] w-[42px] flex-none place-items-center rounded-full bg-white text-[var(--soft)] ring-1 ring-[var(--line)]"><Trash2 size={19} /></motion.button>
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex min-h-[42px] min-w-0 flex-1 items-center gap-2.5 rounded-[21px] bg-white px-4 ring-1 ring-[var(--line)]" role="status" aria-label="Recording">
+              <span className="sos-pulse h-2.5 w-2.5 flex-none rounded-full bg-[var(--sos)]" />
+              <span className="num w-10 flex-none text-[15px] font-semibold">{mmss(voice.seconds)}</span>
+              <LiveBars levels={voice.live} />
+              {voice.seconds >= MAX_SECONDS - 10 && <span className="num flex-none text-[12px] text-[var(--sos)]">{MAX_SECONDS - voice.seconds}s</span>}
+            </motion.div>
+            <motion.button type="button" initial={{ scale: 0.6 }} animate={{ scale: 1 }} transition={spring} aria-label="Send voice note" onClick={sendVoice} className="grid h-[42px] w-[42px] flex-none place-items-center rounded-full bg-[var(--brand)] text-white"><ArrowUp size={20} /></motion.button>
+          </>
+        ) : (
+          <>
+            <button type="button" aria-label="New post" onClick={onAddMoment} className="press grid h-[42px] w-[42px] flex-none place-items-center rounded-full bg-[var(--sunk)] text-[var(--brand)]"><Plus size={22} /></button>
+            <div className="flex min-h-[42px] min-w-0 flex-1 items-end rounded-[21px] bg-white ring-1 ring-[var(--line)] focus-within:ring-2 focus-within:ring-[var(--brand)]">
+              <textarea aria-label="Share with the family" rows={1} value={draft} maxLength={1000} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); quick(); } }} placeholder={`Share with ${state.circle.name}…`} className="max-h-28 min-h-[42px] min-w-0 flex-1 resize-none bg-transparent py-2.5 pl-4 text-[16px] leading-snug outline-none focus-visible:outline-none" />
+              {!draft.trim() && (
+                <label className="press grid h-[42px] w-[42px] flex-none cursor-pointer place-items-center text-[var(--brand)]" aria-label="Share a photo">
+                  <input type="file" accept="image/*" className="sr-only" onChange={(e) => { photoFirst(e.target.files?.[0]); e.target.value = ""; }} />
+                  {uploading ? <Spinner size={18} /> : <Camera size={21} />}
+                </label>
+              )}
+            </div>
+            {draft.trim() || !micOk ? (
+              <motion.button key="send" type="submit" aria-label="Post" disabled={sending || !draft.trim()} initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={spring} className="grid h-[42px] w-[42px] flex-none place-items-center rounded-full bg-[var(--brand)] text-white disabled:opacity-40">{sending ? <Spinner size={18} light /> : <ArrowUp size={20} />}</motion.button>
+            ) : (
+              <motion.button key="mic" type="button" aria-label="Record a voice note" disabled={sending || voice.preparing} onClick={voice.start} initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} whileTap={{ scale: 0.9 }} transition={spring} className="grid h-[42px] w-[42px] flex-none place-items-center rounded-full bg-[var(--brand)] text-white">{sending || voice.preparing ? <Spinner size={18} light /> : <Mic size={20} />}</motion.button>
+            )}
+          </>
+        )}
       </form>
 
       <Thread p={opened} me={me} onClose={() => setOpen(null)} onReact={(e) => opened && react(opened, e)} onReply={(t) => (opened ? reply(opened, t) : Promise.resolve())} onDelete={() => opened && remove(opened)} />
