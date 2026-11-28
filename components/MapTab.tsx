@@ -302,7 +302,7 @@ export function MapTab({ state, meId, myPos, share, onShare, onCheckin, onSos, o
             <p className="mx-2 mt-2 rounded-[18px] bg-[var(--warm-soft)] p-4 text-[14.5px] leading-snug">It&apos;s just you so far. Open the <b>Circle</b> tab to invite your family with a code.</p>
           )}
           {!state.places.length && members.length > 1 && (
-            <p className="mx-2 mt-2 flex items-start gap-2.5 rounded-[18px] bg-white p-4 text-[14px] leading-snug text-[var(--soft)]"><MapPin size={18} className="mt-0.5 flex-none text-[var(--brand)]" />Add places like Home and School in the Circle tab, and SafeFam will tell everyone when someone arrives.</p>
+            <p className="mx-2 mt-2 flex items-start gap-2.5 rounded-[18px] bg-white p-4 text-[14px] leading-snug text-[var(--soft)]"><MapPin size={18} className="mt-0.5 flex-none text-[var(--brand)]" />Add places like Home and School in the Circle tab, and FamCircle will tell everyone when someone arrives.</p>
           )}
         </div>
       </motion.section>

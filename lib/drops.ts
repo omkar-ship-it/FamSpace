@@ -23,7 +23,7 @@ export function opensLabel(at: Date, now = new Date()) {
  *
  * There's no clock running on the server, so this rides along with requests
  * the app makes all the time (the map refresh, location updates). Anyone in
- * the family having SafeFam open is enough for the alert to go out on time.
+ * the family having FamCircle open is enough for the alert to go out on time.
  * Marking `opened_notified` first means two requests can't both send it.
  */
 export function releaseDue() {

@@ -10,6 +10,6 @@ export async function POST() {
   if (me instanceof Response) return me;
   const subs = await db.select().from(pushSubs).where(and(eq(pushSubs.userId, me.id))).limit(1);
   if (!subs.length) return fail("Alerts aren't on for this device yet.");
-  await pushTo([me.id], { title: "SafeFam", body: "Alerts are working. You'll hear about SOS, check-ins and new posts here.", url: "/", tag: "test", note: { kind: "test", circleId: null, actorId: me.id, text: "sent a test alert. Alerts are working." } });
+  await pushTo([me.id], { title: "FamCircle", body: "Alerts are working. You'll hear about SOS, check-ins and new posts here.", url: "/", tag: "test", note: { kind: "test", circleId: null, actorId: me.id, text: "sent a test alert. Alerts are working." } });
   return json({ ok: true });
 }

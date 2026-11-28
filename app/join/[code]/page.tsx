@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import App from "@/components/App";
 
-export const metadata: Metadata = { title: "You're invited to SafeFam", description: "Join your family's circle: see everyone got home, and share the little moments of the day." };
+export const metadata: Metadata = { title: "You're invited to FamCircle", description: "Join your family's circle: see everyone got home, and share the little moments of the day." };
 
 export default async function Join({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;

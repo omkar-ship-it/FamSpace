@@ -73,9 +73,9 @@ function Invite({ state, onRefresh }: { state: CircleState; onRefresh: () => voi
   const [qr, setQr] = useState(false);
   const [busy, setBusy] = useState(false);
   const link = typeof window !== "undefined" ? `${window.location.origin}/join/${state.invite.code}` : "";
-  const text = `Join ${state.circle.name} on SafeFam, so we can see everyone got home and share our day. Code: ${state.invite.code}`;
+  const text = `Join ${state.circle.name} on FamCircle, so we can see everyone got home and share our day. Code: ${state.invite.code}`;
   const share = async () => {
-    if (navigator.share) { await navigator.share({ title: "SafeFam", text, url: link }).catch(() => {}); return; }
+    if (navigator.share) { await navigator.share({ title: "FamCircle", text, url: link }).catch(() => {}); return; }
     await navigator.clipboard.writeText(`${text}\n${link}`).catch(() => {});
     say("Invite copied");
   };
@@ -193,7 +193,7 @@ export function CircleTab({ state, meId, circles, myPos, onRefresh, onSwitch, on
           <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">You in this circle</h2>
           <div className="overflow-hidden rounded-[24px] bg-white">
             <div className="flex items-center gap-3.5 px-4 py-4">
-              <span className="min-w-0 flex-1"><span className="block text-[16.5px] font-semibold">Share my location</span><span className="text-[13.5px] leading-snug text-[var(--soft)]">{state.circle.name} sees where you are while SafeFam is open</span></span>
+              <span className="min-w-0 flex-1"><span className="block text-[16.5px] font-semibold">Share my location</span><span className="text-[13.5px] leading-snug text-[var(--soft)]">{state.circle.name} sees where you are while FamCircle is open</span></span>
               <Toggle on={state.sharing} onChange={setSharing} label="Share my location with this circle" />
             </div>
             <div className="border-t border-[var(--line)]">

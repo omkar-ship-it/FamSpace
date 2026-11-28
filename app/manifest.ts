@@ -3,8 +3,8 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "SafeFam",
-    short_name: "SafeFam",
+    name: "FamCircle",
+    short_name: "FamCircle",
     description: "Your family, close. See that everyone got home, and share the little moments of the day.",
     start_url: "/",
     scope: "/",

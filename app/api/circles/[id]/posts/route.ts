@@ -97,7 +97,7 @@ export async function POST(req: Request, { params }: P) {
 
   // People who were tagged hear "mentioned you"; everyone else hears the usual.
   const mentioned = (await validMentions(id, b.mentions, r.me.id)).filter((m) => !chosen || chosen.includes(m));
-  await tell({ title: r.circleName ?? "SafeFam", body: msg, url, tag: `post-${id}`, note: { kind: kindOf, circleId: id, actorId: r.me.id, postId: p.id, text: line } }, mentioned);
+  await tell({ title: r.circleName ?? "FamCircle", body: msg, url, tag: `post-${id}`, note: { kind: kindOf, circleId: id, actorId: r.me.id, postId: p.id, text: line } }, mentioned);
   if (mentioned.length) await pushTo(mentioned, { title: `${who} mentioned you`, body: text ? text.slice(0, 140) : msg, url, tag: `mention-${p.id}`, note: { kind: "mention", circleId: id, actorId: r.me.id, postId: p.id, text: `mentioned you${text ? `: “${text.slice(0, 100)}”` : ""}` } });
   return json({ id: p.id });
 }

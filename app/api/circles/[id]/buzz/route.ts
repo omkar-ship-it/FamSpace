@@ -24,6 +24,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     .limit(1);
   if (recent) return json({ ok: true, again: true });
   const who = firstName(r.me.name);
-  await pushTo([to], { title: `💛 ${who} is thinking of you`, body: "Hold their face in SafeFam to send one back.", url: `/?c=${id}&buzz=${r.me.id}`, tag: `buzz-${r.me.id}`, vibrate: HEARTBEAT, note: { kind: "buzz", circleId: id, actorId: r.me.id, text: "is thinking of you 💛" } });
+  await pushTo([to], { title: `💛 ${who} is thinking of you`, body: "Hold their face in FamCircle to send one back.", url: `/?c=${id}&buzz=${r.me.id}`, tag: `buzz-${r.me.id}`, vibrate: HEARTBEAT, note: { kind: "buzz", circleId: id, actorId: r.me.id, text: "is thinking of you 💛" } });
   return json({ ok: true });
 }

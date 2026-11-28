@@ -152,9 +152,9 @@ function MeSheet({ open, onClose, me, reload, sharingStatus }: { open: boolean; 
       <div className="rounded-[22px] bg-white p-4">
         <p className="flex items-center gap-2 text-[16px] font-semibold">
           <span className="h-2.5 w-2.5 rounded-full" style={{ background: paused ? "var(--warm)" : sharingStatus === "live" ? "var(--brand)" : "var(--line)" }} />
-          {paused ? `Paused until ${new Date(me.pausedUntil!).toLocaleString("en-IN", { weekday: "short", hour: "numeric", minute: "2-digit" })}` : sharingStatus === "live" ? "Sharing while SafeFam is open" : "Not sharing right now"}
+          {paused ? `Paused until ${new Date(me.pausedUntil!).toLocaleString("en-IN", { weekday: "short", hour: "numeric", minute: "2-digit" })}` : sharingStatus === "live" ? "Sharing while FamCircle is open" : "Not sharing right now"}
         </p>
-        <p className="mt-1 text-[14px] leading-snug text-[var(--soft)]">A website can only share where you are while it&apos;s open. Keep SafeFam open on trips that matter.</p>
+        <p className="mt-1 text-[14px] leading-snug text-[var(--soft)]">A website can only share where you are while it&apos;s open. Keep FamCircle open on trips that matter.</p>
         {paused ? (
           <button type="button" onClick={() => patch({ pauseMinutes: null }, "Sharing again")} className="btn btn-primary mt-4 w-full">Resume sharing</button>
         ) : (
@@ -175,8 +175,8 @@ function MeSheet({ open, onClose, me, reload, sharingStatus }: { open: boolean; 
           </>
         ) : isIos() && !isInstalled() ? (
           <>
-            <p className="text-[16px] font-semibold">Add SafeFam to your Home Screen</p>
-            <p className="mt-1 text-[14px] leading-snug text-[var(--soft)]">On iPhone, alerts work once SafeFam is on your Home Screen. Tap <Share size={14} className="inline" /> Share in Safari, then &ldquo;Add to Home Screen&rdquo;.</p>
+            <p className="text-[16px] font-semibold">Add FamCircle to your Home Screen</p>
+            <p className="mt-1 text-[14px] leading-snug text-[var(--soft)]">On iPhone, alerts work once FamCircle is on your Home Screen. Tap <Share size={14} className="inline" /> Share in Safari, then &ldquo;Add to Home Screen&rdquo;.</p>
           </>
         ) : push === "denied" ? (
           <p className="text-[14.5px] leading-snug text-[var(--soft)]">Notifications are blocked for this site. Allow them in your browser settings to hear about SOS alerts and arrivals.</p>
@@ -184,7 +184,7 @@ function MeSheet({ open, onClose, me, reload, sharingStatus }: { open: boolean; 
           <p className="text-[14.5px] leading-snug text-[var(--soft)]">This browser can&apos;t show alerts.</p>
         ) : (
           <>
-            <p className="text-[14.5px] leading-snug text-[var(--soft)]">Hear about SOS alerts, arrivals and new moments, even when SafeFam is closed.</p>
+            <p className="text-[14.5px] leading-snug text-[var(--soft)]">Hear about SOS alerts, arrivals and new moments, even when FamCircle is closed.</p>
             <button type="button" disabled={busy} onClick={turnOnPush} className="btn btn-primary mt-3 w-full"><Bell size={18} />{busy ? "Turning on…" : "Turn on alerts"}</button>
           </>
         )}
@@ -224,7 +224,7 @@ function MySos({ state, onResolve }: { state: CircleState; onResolve: () => void
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[60] flex flex-col items-center justify-center bg-[var(--sos)] px-8 text-center text-white">
       <span className="sos-pulse grid h-28 w-28 place-items-center rounded-full bg-white/15 text-[44px] font-bold">SOS</span>
       <h1 className="mt-8 text-[30px] font-bold leading-tight tracking-[-0.02em]">{state.circle.name} has been told</h1>
-      <p className="mt-3 max-w-[340px] text-[17px] leading-snug text-white/90">Everyone in your circle got an alert with where you are. Keep SafeFam open so they can follow you live.</p>
+      <p className="mt-3 max-w-[340px] text-[17px] leading-snug text-white/90">Everyone in your circle got an alert with where you are. Keep FamCircle open so they can follow you live.</p>
       <a href="tel:112" className="press mt-10 flex min-h-[56px] w-full max-w-[340px] items-center justify-center gap-2 rounded-full bg-white text-[18px] font-bold text-[var(--sos)]"><Phone size={20} />Call 112</a>
       <button type="button" disabled={busy} onClick={async () => { setBusy(true); await onResolve(); setBusy(false); }} className="press mt-3 min-h-[56px] w-full max-w-[340px] rounded-full bg-white/15 text-[17px] font-semibold">{busy ? "…" : "I'm safe now"}</button>
     </motion.div>
@@ -233,7 +233,7 @@ function MySos({ state, onResolve }: { state: CircleState; onResolve: () => void
 
 /**
  * "Turn on alerts". An SOS nobody hears is worth nothing, so this stays
- * until alerts are on or it's dismissed. On iPhone it waits until SafeFam
+ * until alerts are on or it's dismissed. On iPhone it waits until FamCircle
  * is on the Home Screen, because Safari only allows alerts there.
  */
 function AlertsNotice() {
@@ -255,7 +255,7 @@ function AlertsNotice() {
       <span className="grid h-10 w-10 flex-none place-items-center rounded-full bg-white/12"><Bell size={19} /></span>
       <span className="min-w-0 flex-1">
         <span className="block text-[15.5px] font-semibold">Turn on alerts</span>
-        <span className="block text-[13.5px] leading-snug text-white/70">SOS, check-ins and new posts, even when SafeFam is closed</span>
+        <span className="block text-[13.5px] leading-snug text-white/70">SOS, check-ins and new posts, even when FamCircle is closed</span>
       </span>
       <span className="flex flex-none flex-col items-end gap-1">
         <button type="button" disabled={busy} onClick={on} className="press rounded-full bg-white px-4 py-2 text-[14px] font-semibold text-[var(--ink)]">{busy ? "…" : "Turn on"}</button>
@@ -265,7 +265,7 @@ function AlertsNotice() {
   );
 }
 
-/** "Add SafeFam to your Home Screen": once, on phones, until it's installed or dismissed. */
+/** "Add FamCircle to your Home Screen": once, on phones, until it's installed or dismissed. */
 function InstallNotice() {
   const inst = useInstall();
   const [gone, setGone] = useState(() => store.get("sf_install_seen") === "1");
@@ -279,7 +279,7 @@ function InstallNotice() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/icon.svg" alt="" className="h-10 w-10 flex-none rounded-[12px]" />
         <span className="min-w-0 flex-1">
-          <span className="block text-[15.5px] font-semibold">Put SafeFam on your Home Screen</span>
+          <span className="block text-[15.5px] font-semibold">Put FamCircle on your Home Screen</span>
           <span className="block text-[13.5px] leading-snug text-[var(--soft)]">Opens like an app, and alerts can reach you</span>
         </span>
         <button type="button" aria-label="Not now" onClick={close} className="press grid h-8 w-8 flex-none place-items-center rounded-full text-[var(--faint)]">✕</button>
@@ -287,7 +287,7 @@ function InstallNotice() {
       {howIos ? (
         <p className="mt-3 rounded-[14px] bg-[var(--sunk)] px-3.5 py-2.5 text-[14px] leading-snug">In Safari, tap <Share size={14} className="mb-0.5 inline" /> <b>Share</b>, then <b>Add to Home Screen</b>.</p>
       ) : (
-        <button type="button" onClick={async () => { if (inst.can === "ios") setHowIos(true); else if (await inst.install()) { say("SafeFam is on your Home Screen"); close(); } }} className="btn btn-primary mt-3 min-h-[44px] w-full text-[15px]">Add to Home Screen</button>
+        <button type="button" onClick={async () => { if (inst.can === "ios") setHowIos(true); else if (await inst.install()) { say("FamCircle is on your Home Screen"); close(); } }} className="btn btn-primary mt-3 min-h-[44px] w-full text-[15px]">Add to Home Screen</button>
       )}
     </div>
   );
@@ -347,7 +347,7 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
   const paused = Boolean(me.pausedUntil && new Date(me.pausedUntil) > new Date());
   const share = useSharing(circles.some((c) => c.sharing) && !paused, mySos);
   useEffect(() => { const t = window.setInterval(reload, 30_000); return () => window.clearInterval(t); }, [reload]);
-  // The worker is what makes SafeFam installable and lets alerts arrive while it's closed.
+  // The worker is what makes FamCircle installable and lets alerts arrive while it's closed.
   useEffect(() => {
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
     // Alerts already allowed: make sure this device's subscription is on file (it can lapse).

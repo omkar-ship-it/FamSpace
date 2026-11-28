@@ -53,7 +53,7 @@ function Line({ n, me }: { n: Notice; me: string }) {
 
 /**
  * Notifications inside the app: the bell, the list, and a banner when
- * something new lands while you're looking at SafeFam.
+ * something new lands while you're looking at FamCircle.
  */
 export function useInbox(meId: string, onGo: (n: Notice) => void, onBuzz?: (n: Notice) => void) {
   const { data, refresh, setData } = usePoll<Inbox>("/api/notifications", 8_000);

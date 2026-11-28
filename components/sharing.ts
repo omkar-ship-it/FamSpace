@@ -9,7 +9,7 @@ export type ShareStatus = "idle" | "asking" | "live" | "denied" | "unsupported";
 type Battery = { level: number; charging: boolean; addEventListener: (e: string, f: () => void) => void };
 
 /**
- * Sends your position while SafeFam is open. A web page can't follow you in
+ * Sends your position while FamCircle is open. A web page can't follow you in
  * the background, so this is honest about it: it shares while you're here,
  * and says so.
  *

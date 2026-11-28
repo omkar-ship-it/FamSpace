@@ -5,7 +5,7 @@ import { db } from "./db";
 import { memberships, notifications, pushSubs } from "./db/schema";
 
 const ready = Boolean(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
-if (ready) webpush.setVapidDetails("mailto:hello@safefam.app", process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!, process.env.VAPID_PRIVATE_KEY!);
+if (ready) webpush.setVapidDetails("mailto:hello@famcircle.app", process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!, process.env.VAPID_PRIVATE_KEY!);
 
 export type Kind = "sos" | "safe" | "checkin" | "post" | "voice" | "photo" | "reply" | "reaction" | "mention" | "joined" | "nudge" | "arrived" | "left" | "test" | "drop" | "opened" | "buzz";
 

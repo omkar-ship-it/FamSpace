@@ -1,11 +1,11 @@
-// SafeFam service worker: notifications and the app badge. No offline caching of family data.
+// FamCircle service worker: notifications and the app badge. No offline caching of family data.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
 self.addEventListener("push", (e) => {
   let d = {};
-  try { d = e.data ? e.data.json() : {}; } catch { d = { title: "SafeFam", body: e.data && e.data.text() }; }
-  const show = self.registration.showNotification(d.title || "SafeFam", {
+  try { d = e.data ? e.data.json() : {}; } catch { d = { title: "FamCircle", body: e.data && e.data.text() }; }
+  const show = self.registration.showNotification(d.title || "FamCircle", {
     body: d.body || "",
     tag: d.tag,
     renotify: Boolean(d.tag),
@@ -15,7 +15,7 @@ self.addEventListener("push", (e) => {
     data: { url: d.url || "/" },
     vibrate: d.vibrate || (d.urgent ? [400, 150, 400, 150, 800] : [80]),
   });
-  // A dot on the Home Screen icon until SafeFam is opened.
+  // A dot on the Home Screen icon until FamCircle is opened.
   const badge = self.navigator.setAppBadge ? self.navigator.setAppBadge().catch(() => {}) : Promise.resolve();
   e.waitUntil(Promise.all([show, badge]));
 });

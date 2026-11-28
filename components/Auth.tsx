@@ -27,8 +27,9 @@ function Orbit() {
           <motion.span className="absolute block h-[26px] w-[26px] rounded-full ring-4 ring-[var(--bg)]" style={{ left: d.r - 13, top: -13, background: `hsl(${d.hue} 50% 52%)` }} initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ ...spring, delay: 0.4 + i * 0.07 }} />
         </motion.span>
       ))}
-      <motion.span className="pulse grid h-[64px] w-[64px] place-items-center rounded-[22px] bg-[var(--brand)] text-[30px]" initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ ...spring, delay: 0.2 }}>
-        <svg viewBox="0 0 40 40" width="34" height="34"><path d="M20 31c-.8 0-1.5-.3-2-.8l-6.2-5.8c-3.3-3.1-3.3-8.1 0-11 2.6-2.4 6.6-2.2 8.2.8 1.6-3 5.6-3.2 8.2-.8 3.3 2.9 3.3 7.9 0 11L22 30.2c-.5.5-1.2.8-2 .8z" fill="#f0a35e" /></svg>
+      <motion.span className="pulse grid h-[72px] w-[72px] place-items-center overflow-hidden rounded-[22px]" initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ ...spring, delay: 0.2 }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/icon.svg" alt="" width={72} height={72} />
       </motion.span>
     </div>
   );
@@ -73,7 +74,7 @@ export function Welcome({ onDone, joining }: { onDone: () => void; testMode?: bo
       <AnimatePresence mode="wait" initial={false}>
         {step === "hello" && (
           <motion.section key="hello" {...slide} className="flex flex-1 flex-col">
-            <p className="text-[17px] font-semibold tracking-[-0.01em] text-[var(--brand)]">SafeFam</p>
+            <p className="flex items-center gap-2 text-[17px] font-semibold tracking-[-0.01em] text-[var(--brand)]"><img src="/icon.svg" alt="" width={26} height={26} className="rounded-[8px]" />FamCircle</p> {/* eslint-disable-line @next/next/no-img-element */}
             <div className="flex flex-1 flex-col justify-center py-6">
               <Orbit />
               <h1 className="mt-8 text-[38px] font-semibold leading-[1.05] tracking-[-0.035em]">{joining ? <>Join {joining.emoji} {joining.name}</> : <>Your family,<br />close.</>}</h1>

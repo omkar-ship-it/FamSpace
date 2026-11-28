@@ -18,7 +18,7 @@ async function newer() {
 }
 
 /**
- * Keeps an installed SafeFam current. Phones keep a Home Screen app in
+ * Keeps an installed FamCircle current. Phones keep a Home Screen app in
  * memory for days, so it checks whenever it's opened: if a newer version is
  * live, it reloads then, before you've started anything. If one lands while
  * you're using it, a small "Update" pill waits for a tap instead, so a
