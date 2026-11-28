@@ -1,16 +1,21 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { Camera, ImagePlus, MessageCircle, Send, Trash2, X } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { ArrowUp, Camera, Heart, ImagePlus, MessageCircle, MoreHorizontal, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ago, api, clock, dayLabel, first, upload, usePoll, type CircleState, type Person, type Post } from "./client";
 import { Avatar, Sheet, Spinner, spring, useToast } from "./ui";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
 const EMOJI = ["❤️", "😂", "😮", "🙏", "🔥"];
+const ACTIVITY = new Set<Post["kind"]>(["arrived", "left", "joined", "sos"]);
 
 const staticMap = (lat: number, lng: number) =>
-  `https://api.mapbox.com/styles/v1/mapbox/light-v11/static/pin-l+1d5a45(${lng},${lat})/${lng},${lat},14.5,0/640x240@2x?access_token=${TOKEN}`;
+  `https://api.mapbox.com/styles/v1/mapbox/light-v11/static/pin-l+1d5a45(${lng},${lat})/${lng},${lat},14.5,0/640x260@2x?access_token=${TOKEN}`;
+
+type Feed = { posts: Post[]; prompt: string };
+
+/* ------------------------------------------------------------------ composer */
 
 export function Composer({ open, onClose, circleId, prompt, onPosted }: { open: boolean; onClose: () => void; circleId: string; prompt: string | null; onPosted: () => void }) {
   const [text, setText] = useState("");
@@ -18,6 +23,8 @@ export function Composer({ open, onClose, circleId, prompt, onPosted }: { open: 
   const [busy, setBusy] = useState<"photo" | "post" | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const say = useToast();
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { if (open) window.setTimeout(() => box.current?.focus(), 320); }, [open]);
   const pick = async (f?: File) => {
     if (!f) return;
     setBusy("photo"); setErr(null);
@@ -28,167 +35,257 @@ export function Composer({ open, onClose, circleId, prompt, onPosted }: { open: 
     setBusy("post"); setErr(null);
     try {
       await api(`/api/circles/${circleId}/posts`, { body: { kind: prompt ? "answer" : "moment", text, photoUrl: photo } });
-      setText(""); setPhoto(null); setBusy(null); onClose(); onPosted(); say(prompt ? "Answered" : "Shared with the family");
+      setText(""); setPhoto(null); setBusy(null); onClose(); onPosted(); say(prompt ? "Answered" : "Shared");
     } catch (e) { setErr((e as Error).message); setBusy(null); }
   };
+  const ready = (text.trim() || photo) && busy === null;
   return (
-    <Sheet open={open} onClose={onClose} title={prompt ? "Today's question" : "Share a moment"}>
-      {prompt && <p className="mb-3 text-[22px] font-semibold leading-snug tracking-[-0.02em]">{prompt}</p>}
-      <label className="relative block cursor-pointer overflow-hidden rounded-[22px] bg-white">
-        <input type="file" accept="image/*" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
-        {photo ? (
-          <>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={photo} alt="" className="max-h-[46dvh] w-full object-cover" />
-            <button type="button" aria-label="Remove photo" onClick={(e) => { e.preventDefault(); setPhoto(null); }} className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-black/55 text-white"><X size={18} /></button>
-          </>
-        ) : (
-          <span className="flex h-[150px] flex-col items-center justify-center gap-2 text-[var(--soft)]">
-            {busy === "photo" ? <Spinner /> : <><ImagePlus size={30} className="text-[var(--brand)]" /><span className="text-[15px] font-medium">Add a photo</span></>}
-          </span>
-        )}
-      </label>
-      <textarea aria-label="What's happening?" rows={3} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} placeholder={prompt ? "Your answer…" : "What's happening?"} className="mt-3 w-full resize-none rounded-[18px] border-[1.5px] border-[var(--line)] bg-white p-4 text-[17px] leading-snug outline-none focus:border-[var(--brand)]" />
+    <Sheet open={open} onClose={onClose} title={prompt ? "Answer" : "New post"}>
+      {prompt && <p className="mb-3 rounded-[16px] bg-[var(--warm-soft)] px-4 py-3 text-[16px] font-semibold leading-snug text-[#6b3a0e]">{prompt}</p>}
+      <textarea ref={box} aria-label="Write something" rows={4} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} placeholder={prompt ? "Your answer…" : "What's happening?"} className="w-full resize-none bg-transparent text-[18px] leading-snug outline-none placeholder:text-[var(--faint)] focus-visible:outline-none" />
+      {photo && (
+        <div className="relative mt-2 overflow-hidden rounded-[18px]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={photo} alt="" className="max-h-[42dvh] w-full object-cover" />
+          <button type="button" aria-label="Remove photo" onClick={() => setPhoto(null)} className="absolute right-2.5 top-2.5 grid h-8 w-8 place-items-center rounded-full bg-black/55 text-white"><X size={16} /></button>
+        </div>
+      )}
       {err && <p className="mt-2 text-[14px] text-[var(--sos)]">{err}</p>}
-      <button type="button" disabled={(!text.trim() && !photo) || busy !== null} onClick={post} className="btn btn-primary mt-3 w-full">{busy === "post" ? <Spinner light /> : "Share with the circle"}</button>
+      <div className="mt-4 flex items-center gap-3 border-t border-[var(--line)] pt-3">
+        <label className="press flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full bg-white px-4 text-[15px] font-medium text-[var(--brand)]">
+          <input type="file" accept="image/*" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
+          {busy === "photo" ? <Spinner size={16} /> : <ImagePlus size={18} />}{photo ? "Change photo" : "Photo"}
+        </label>
+        <span className="flex-1" />
+        <button type="button" disabled={!ready} onClick={post} className="btn btn-primary min-h-[44px] px-6 text-[15.5px]">{busy === "post" ? <Spinner size={18} light /> : "Post"}</button>
+      </div>
     </Sheet>
   );
 }
 
-function Reactions({ p, meId, onChange }: { p: Post; meId: string; onChange: () => void }) {
-  const mine = p.reactions.find((r) => r.userId === meId)?.emoji ?? null;
-  const [local, setLocal] = useState<string | null | undefined>(undefined);
-  const current = local === undefined ? mine : local;
-  const counts = EMOJI.map((e) => ({ e, n: p.reactions.filter((r) => r.emoji === e && r.userId !== meId).length + (current === e ? 1 : 0) }));
-  const set = async (e: string) => {
-    const next = current === e ? null : e;
-    setLocal(next);
-    navigator.vibrate?.(8);
-    await api(`/api/posts/${p.id}/react`, { body: { emoji: next } }).catch(() => setLocal(undefined));
-    onChange();
-  };
+/* ------------------------------------------------------------------ pieces */
+
+/** The other emojis people used, beside the heart: "😂🙏". */
+function ReactionSummary({ p }: { p: Post }) {
+  const others = EMOJI.slice(1).filter((e) => p.reactions.some((r) => r.emoji === e));
+  if (!others.length) return null;
+  return <span className="text-[15px] tracking-[-0.1em]">{others.join("")}</span>;
+}
+
+function Photo({ src }: { src: string }) {
+  const [tall, setTall] = useState(false);
   return (
-    <div className="flex flex-wrap gap-1.5">
-      {counts.map(({ e, n }) => (
-        <motion.button key={e} type="button" whileTap={{ scale: 1.25 }} onClick={() => set(e)} aria-label={`React ${e}`} aria-pressed={current === e} className="flex h-9 items-center gap-1 rounded-full px-2.5 text-[16px] transition-colors" style={{ background: current === e ? "var(--brand-soft)" : "var(--sunk)", boxShadow: current === e ? "inset 0 0 0 1.5px var(--brand)" : "none" }}>
-          {e}{n > 0 && <span className="num text-[13px] font-semibold text-[var(--ink)]">{n}</span>}
-        </motion.button>
-      ))}
-    </div>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt="" loading="lazy" onLoad={(e) => setTall(e.currentTarget.naturalHeight > e.currentTarget.naturalWidth * 1.25)} className={`mt-3 w-full rounded-[16px] bg-[var(--sunk)] object-cover ${tall ? "aspect-[4/5]" : "max-h-[460px]"}`} />
   );
 }
 
-function Comments({ p, me, onChange }: { p: Post; me: Person; onChange: () => void }) {
-  const [all, setAll] = useState(false);
-  const [text, setText] = useState("");
-  const [sent, setSent] = useState<Post["comments"]>([]);
-  const list = [...p.comments, ...sent.filter((s) => !p.comments.some((c) => c.text === s.text && c.author.id === s.author.id))];
-  const shown = all ? list : list.slice(-2);
-  const send = async () => {
-    const t = text.trim();
-    if (!t) return;
-    setText("");
-    setSent((s) => [...s, { id: `tmp-${Date.now()}`, text: t, createdAt: new Date().toISOString(), author: me }]);
-    await api(`/api/posts/${p.id}/comments`, { body: { text: t } }).catch(() => {});
-    onChange();
-  };
-  return (
-    <div className="mt-3">
-      {list.length > 2 && !all && <button type="button" onClick={() => setAll(true)} className="mb-1.5 text-[14px] font-medium text-[var(--soft)]">See all {list.length} replies</button>}
-      {shown.map((c) => (
-        <div key={c.id} className="mb-2 flex items-start gap-2.5">
-          <Avatar p={c.author} size={28} />
-          <p className="min-w-0 flex-1 rounded-[16px] rounded-tl-[6px] bg-[var(--sunk)] px-3 py-2 text-[15px] leading-snug"><span className="font-semibold">{first(c.author.name)}</span> {c.text}</p>
-        </div>
-      ))}
-      <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
-        <input aria-label="Reply" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} placeholder="Reply…" className="min-h-[42px] min-w-0 flex-1 rounded-full bg-[var(--sunk)] px-4 text-[15px] outline-none" />
-        {text.trim() && <button type="submit" aria-label="Send" className="press grid h-[42px] w-[42px] flex-none place-items-center rounded-full bg-[var(--brand)] text-white"><Send size={17} /></button>}
-      </form>
-    </div>
-  );
-}
-
-function PostCard({ p, me, onChange }: { p: Post; me: Person; onChange: () => void }) {
-  const [gone, setGone] = useState(false);
-  const say = useToast();
-  if (gone) return null;
+function Body({ p, me, clamp }: { p: Post; me: Person; clamp: boolean }) {
+  const [more, setMore] = useState(false);
+  const long = (p.text?.length ?? 0) > 320;
   const who = p.author.id === me.id ? "You" : first(p.author.name);
-
-  if (p.kind === "arrived" || p.kind === "left" || p.kind === "joined") {
-    return (
-      <div className="flex items-center gap-3 px-1 py-2">
-        <span className="grid h-9 w-9 flex-none place-items-center rounded-full bg-white text-[17px]">{p.kind === "joined" ? "👋" : p.kind === "arrived" ? "📍" : "🚶"}</span>
-        <p className="min-w-0 flex-1 text-[15px] text-[var(--soft)]"><span className="font-semibold text-[var(--ink)]">{who}</span> {p.kind === "joined" ? p.text : p.kind === "arrived" ? <>arrived at <span className="font-medium text-[var(--brand)]">{p.placeName}</span></> : <>left {p.placeName}</>}</p>
-        <span className="flex-none text-[13px] text-[var(--faint)]">{clock(p.createdAt)}</span>
-      </div>
-    );
-  }
-
-  if (p.kind === "sos") {
-    return (
-      <article className="rounded-[24px] p-4" style={{ background: p.resolvedAt ? "var(--card)" : "var(--sos-soft)" }}>
-        <div className="flex items-center gap-3">
-          <Avatar p={p.author} size={40} />
-          <p className="min-w-0 flex-1 text-[15.5px]"><span className="font-semibold">{who}</span> {p.author.id === me.id ? "sent" : "sent"} an SOS{p.placeName ? ` near ${p.placeName}` : ""}</p>
-          <span className="flex-none text-[13px] text-[var(--faint)]">{clock(p.createdAt)}</span>
-        </div>
-        <p className="mt-2 text-[14.5px] font-medium" style={{ color: p.resolvedAt ? "var(--brand)" : "var(--sos)" }}>{p.resolvedAt ? `Safe since ${clock(p.resolvedAt)}` : "Still open"}</p>
-      </article>
-    );
-  }
-
-  const del = async () => {
-    setGone(true);
-    await api(`/api/posts/${p.id}`, { method: "DELETE" }).then(() => say("Deleted")).catch(() => setGone(false));
-    onChange();
-  };
-
   return (
-    <motion.article layout="position" className="overflow-hidden rounded-[26px] bg-white">
-      <header className="flex items-center gap-3 px-4 pb-3 pt-4">
-        <Avatar p={p.author} size={40} />
-        <span className="min-w-0 flex-1">
-          <span className="block text-[16px] font-semibold leading-tight">{who}</span>
-          <span className="block text-[13px] text-[var(--faint)]">{ago(p.createdAt)}{p.kind === "checkin" && p.placeName ? ` · ${p.placeName}` : ""}</span>
-        </span>
-        {p.author.id === me.id && <button type="button" aria-label="Delete" onClick={del} className="press grid h-9 w-9 place-items-center rounded-full text-[var(--faint)] hover:bg-[var(--sunk)]"><Trash2 size={17} /></button>}
-      </header>
-      {p.kind === "answer" && p.prompt && <p className="mx-4 mb-2 inline-block rounded-full bg-[var(--warm-soft)] px-3 py-1 text-[13px] font-medium text-[#8a4b12]">{p.prompt}</p>}
+    <>
+      {p.kind === "answer" && p.prompt && <p className="mt-2.5 border-l-[3px] border-[var(--warm)] pl-3 text-[14px] leading-snug text-[var(--soft)]">{p.prompt}</p>}
       {p.kind === "checkin" && (
-        <div className="mx-4 mb-3 flex items-center gap-2.5 rounded-[18px] bg-[var(--brand-soft)] px-3.5 py-3">
-          <span className="grid h-8 w-8 place-items-center rounded-full bg-[var(--brand)] text-[15px] text-white">✓</span>
-          <span className="text-[15.5px] font-semibold text-[var(--brand-ink)]">{who === "You" ? "You're" : `${who} is`} okay{p.placeName ? `, at ${p.placeName}` : ""}</span>
-        </div>
+        <p className="mt-2.5 inline-flex items-center gap-2 rounded-full bg-[var(--brand-soft)] py-1.5 pl-1.5 pr-3.5 text-[14.5px] font-semibold text-[var(--brand-ink)]">
+          <span className="grid h-6 w-6 place-items-center rounded-full bg-[var(--brand)] text-[12px] text-white">✓</span>
+          {who === "You" ? "You're" : `${who} is`} okay{p.placeName ? ` · ${p.placeName}` : ""}
+        </p>
       )}
-      {p.text && <p className="whitespace-pre-wrap px-4 pb-3 text-[16.5px] leading-[1.45]">{p.text}</p>}
-      {p.photoUrl && (
+      {p.text && (
+        <p className={`mt-2.5 whitespace-pre-wrap text-[16.5px] leading-[1.45] ${clamp && long && !more ? "line-clamp-6" : ""}`}>{p.text}</p>
+      )}
+      {clamp && long && !more && <button type="button" onClick={(e) => { e.stopPropagation(); setMore(true); }} className="mt-1 text-[15px] font-medium text-[var(--soft)]">Show more</button>}
+      {p.photoUrl && <Photo src={p.photoUrl} />}
+      {p.kind === "checkin" && !p.photoUrl && p.lat != null && p.lng != null && TOKEN && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={p.photoUrl} alt="" loading="lazy" className="max-h-[560px] w-full bg-[var(--sunk)] object-cover" />
+        <img src={staticMap(p.lat, p.lng)} alt="Where they checked in" loading="lazy" className="mt-3 h-[130px] w-full rounded-[16px] bg-[var(--sunk)] object-cover" />
       )}
-      {p.kind === "checkin" && p.lat != null && p.lng != null && TOKEN && !p.photoUrl && (
-        <a href={`https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`} target="_blank" rel="noreferrer" className="block px-4">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={staticMap(p.lat, p.lng)} alt="Where they checked in" loading="lazy" className="h-[120px] w-full rounded-[16px] object-cover" />
-        </a>
+    </>
+  );
+}
+
+function Header({ p, me, onDelete }: { p: Post; me: Person; onDelete?: () => void }) {
+  const [menu, setMenu] = useState(false);
+  const [sure, setSure] = useState(false);
+  const mine = p.author.id === me.id;
+  return (
+    <header className="flex items-center gap-3">
+      <Avatar p={p.author} size={38} />
+      <p className="min-w-0 flex-1 truncate text-[15.5px]">
+        <span className="font-semibold">{mine ? "You" : p.author.name}</span>
+        <span className="text-[var(--faint)]"> · {ago(p.createdAt).replace(" ago", "")}</span>
+      </p>
+      {mine && onDelete && (
+        <span className="relative">
+          <button type="button" aria-label="More" onClick={(e) => { e.stopPropagation(); setMenu(!menu); setSure(false); }} className="press -mr-1.5 grid h-9 w-9 place-items-center rounded-full text-[var(--faint)] hover:bg-[var(--sunk)]"><MoreHorizontal size={20} /></button>
+          <AnimatePresence>
+            {menu && (
+              <motion.span initial={{ opacity: 0, scale: 0.94, y: -4 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.94 }} transition={spring} className="absolute right-0 top-10 z-10 w-[190px] origin-top-right overflow-hidden rounded-[16px] bg-white shadow-[0_12px_32px_-8px_rgba(0,0,0,.25)] ring-1 ring-[var(--line)]">
+                <button type="button" onClick={(e) => { e.stopPropagation(); if (sure) { setMenu(false); onDelete(); } else setSure(true); }} className="block w-full px-4 py-3 text-left text-[15px] font-medium text-[var(--sos)]">{sure ? "Tap again to delete" : "Delete post"}</button>
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </span>
       )}
-      <div className="px-4 pb-4 pt-3">
-        <Reactions p={p} meId={me.id} onChange={onChange} />
-        <Comments p={p} me={me} onChange={onChange} />
-      </div>
+    </header>
+  );
+}
+
+/** One card in the feed. Tapping anywhere opens the conversation. */
+function PostCard({ p, me, onOpen, onHeart, onDelete }: { p: Post; me: Person; onOpen: () => void; onHeart: () => void; onDelete: () => void }) {
+  const mine = p.reactions.find((r) => r.userId === me.id);
+  const last = p.comments.at(-1);
+  return (
+    <motion.article layout="position" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98 }} transition={spring} onClick={onOpen} className="cursor-pointer rounded-[24px] bg-white px-4 pb-2 pt-4 transition-shadow hover:shadow-[0_6px_24px_-12px_rgba(0,0,0,.18)]">
+      <Header p={p} me={me} onDelete={onDelete} />
+      <Body p={p} me={me} clamp />
+      {last && (
+        <p className="mt-3 truncate rounded-[14px] bg-[var(--sunk)] px-3 py-2 text-[14.5px]">
+          <span className="font-semibold">{last.author.id === me.id ? "You" : first(last.author.name)}</span> <span className="text-[var(--soft)]">{last.text}</span>
+        </p>
+      )}
+      <footer className="mt-1.5 flex items-center gap-1">
+        <motion.button type="button" whileTap={{ scale: 1.2 }} aria-label={mine ? "Remove your reaction" : "Love this"} aria-pressed={Boolean(mine)} onClick={(e) => { e.stopPropagation(); onHeart(); }} className="-ml-2 flex min-h-[44px] items-center gap-1.5 rounded-full px-2.5 text-[14.5px]" style={{ color: mine ? "var(--sos)" : "var(--soft)" }}>
+          {mine && mine.emoji !== "❤️" ? <span className="text-[17px]">{mine.emoji}</span> : <Heart size={20} fill={mine ? "currentColor" : "none"} />}
+          {p.reactions.length > 0 && <span className="num font-medium text-[var(--soft)]">{p.reactions.length}</span>}
+        </motion.button>
+        <ReactionSummary p={p} />
+        <span className="flex-1" />
+        <span className="flex min-h-[44px] items-center gap-1.5 px-1 text-[14.5px] text-[var(--soft)]">
+          <MessageCircle size={19} />{p.comments.length ? <span className="num">{p.comments.length} {p.comments.length === 1 ? "reply" : "replies"}</span> : "Reply"}
+        </span>
+      </footer>
     </motion.article>
   );
 }
 
+/** Arrivals, departures, joins, SOS history: a quiet timeline, not cards. */
+function Activity({ items, me }: { items: Post[]; me: Person }) {
+  return (
+    <ul className="px-2 py-1">
+      {items.map((p) => {
+        const who = p.author.id === me.id ? "You" : first(p.author.name);
+        const line =
+          p.kind === "arrived" ? <>arrived at <b className="font-semibold text-[var(--brand)]">{p.placeName}</b></>
+          : p.kind === "left" ? <>left {p.placeName}</>
+          : p.kind === "joined" ? <>{p.text ?? "joined"}</>
+          : <>sent an SOS{p.placeName ? ` near ${p.placeName}` : ""} · <span style={{ color: p.resolvedAt ? "var(--brand)" : "var(--sos)" }}>{p.resolvedAt ? "safe now" : "open"}</span></>;
+        return (
+          <li key={p.id} className="flex items-center gap-2.5 py-1.5 text-[14px] text-[var(--soft)]">
+            <span className="grid h-6 w-6 flex-none place-items-center rounded-full text-[12px]" style={{ background: p.kind === "sos" ? "var(--sos-soft)" : "var(--brand-soft)" }}>{p.kind === "arrived" ? "📍" : p.kind === "left" ? "↗" : p.kind === "joined" ? "👋" : "🚨"}</span>
+            <span className="min-w-0 flex-1 truncate"><span className="font-semibold text-[var(--ink)]">{who}</span> {line}</span>
+            <span className="num flex-none text-[12.5px] text-[var(--faint)]">{clock(p.createdAt)}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/* ------------------------------------------------------------------ thread */
+
+function Thread({ p, me, onClose, onReact, onReply, onDelete }: { p: Post | null; me: Person; onClose: () => void; onReact: (e: string) => void; onReply: (t: string) => Promise<void>; onDelete: () => void }) {
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const end = useRef<HTMLDivElement>(null);
+  const count = p?.comments.length ?? 0;
+  useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [count]);
+  const mine = p?.reactions.find((r) => r.userId === me.id)?.emoji ?? null;
+  const send = async () => {
+    const t = text.trim();
+    if (!t || sending) return;
+    setSending(true); setText("");
+    await onReply(t);
+    setSending(false);
+  };
+  return (
+    <Sheet open={Boolean(p)} onClose={onClose} wide>
+      {p && (
+        <div className="flex max-h-[calc(92dvh-96px)] flex-col">
+          <div className="scroll min-h-0 flex-1 pb-2 pt-2">
+            <Header p={p} me={me} onDelete={() => { onClose(); onDelete(); }} />
+            <Body p={p} me={me} clamp={false} />
+            <div className="mt-4 flex flex-wrap gap-1.5">
+              {EMOJI.map((e) => {
+                const n = p.reactions.filter((r) => r.emoji === e).length;
+                return (
+                  <motion.button key={e} type="button" whileTap={{ scale: 1.25 }} onClick={() => onReact(e)} aria-label={`React ${e}`} aria-pressed={mine === e} className="flex h-10 items-center gap-1 rounded-full px-3 text-[17px] transition-colors" style={{ background: mine === e ? "var(--brand-soft)" : "var(--card)", boxShadow: mine === e ? "inset 0 0 0 1.5px var(--brand)" : "none" }}>
+                    {e}{n > 0 && <span className="num text-[13.5px] font-semibold">{n}</span>}
+                  </motion.button>
+                );
+              })}
+            </div>
+            <h3 className="mb-1 mt-6 text-[13px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">{count ? `${count} ${count === 1 ? "reply" : "replies"}` : "No replies yet"}</h3>
+            <ul>
+              {p.comments.map((c) => {
+                const own = c.author.id === me.id;
+                return (
+                  <motion.li key={c.id} layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="flex items-start gap-2.5 py-2">
+                    <Avatar p={c.author} size={32} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13.5px]"><span className="font-semibold">{own ? "You" : c.author.name}</span> <span className="text-[var(--faint)]">· {ago(c.createdAt).replace(" ago", "")}</span></p>
+                      <p className="mt-0.5 whitespace-pre-wrap text-[16px] leading-snug">{c.text}</p>
+                    </div>
+                  </motion.li>
+                );
+              })}
+            </ul>
+            <div ref={end} />
+          </div>
+          <form className="flex flex-none items-end gap-2 border-t border-[var(--line)] pt-3" onSubmit={(e) => { e.preventDefault(); send(); }}>
+            <Avatar p={me} size={36} />
+            <textarea aria-label="Reply" rows={1} value={text} maxLength={500} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder={`Reply to ${p.author.id === me.id ? "everyone" : first(p.author.name)}…`} className="max-h-28 min-h-[42px] min-w-0 flex-1 resize-none rounded-[21px] bg-white px-4 py-2.5 text-[16px] leading-snug outline-none ring-1 ring-[var(--line)] transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]" />
+            <button type="submit" aria-label="Send reply" disabled={!text.trim() || sending} className="press grid h-[42px] w-[42px] flex-none place-items-center rounded-full bg-[var(--brand)] text-white disabled:opacity-30"><ArrowUp size={20} /></button>
+          </form>
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+/* ------------------------------------------------------------------ space */
+
 export function Space({ state, me, onAddMoment, onAnswer, refreshKey }: { state: CircleState; me: Person; onAddMoment: () => void; onAnswer: (prompt: string) => void; refreshKey: number }) {
-  const { data, refresh } = usePoll<{ posts: Post[]; prompt: string }>(`/api/circles/${state.circle.id}/posts?k=${refreshKey}`, 15_000);
+  const say = useToast();
+  const { data, refresh, setData } = usePoll<Feed>(`/api/circles/${state.circle.id}/posts`, 12_000);
   const [older, setOlder] = useState<Post[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
   const [end, setEnd] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+
+  useEffect(() => { if (refreshKey) refresh(); }, [refreshKey, refresh]);
+
   const posts = useMemo(() => [...(data?.posts ?? []), ...older.filter((o) => !data?.posts.some((p) => p.id === o.id))], [data, older]);
-  const answeredToday = posts.filter((p) => p.kind === "answer" && p.prompt === data?.prompt && new Date(p.createdAt).toDateString() === new Date().toDateString());
-  const iAnswered = answeredToday.some((p) => p.author.id === me.id);
-  const bottom = useRef<HTMLDivElement>(null);
+  const opened = posts.find((p) => p.id === open) ?? null;
+
+  /** Apply a change to one post everywhere it lives, so the screen answers the tap instantly. */
+  const edit = useCallback((id: string, f: (p: Post) => Post | null) => {
+    setData((d) => (d ? { ...d, posts: d.posts.map((p) => (p.id === id ? f(p) : p)).filter(Boolean) as Post[] } : d));
+    setOlder((o) => o.map((p) => (p.id === id ? f(p) : p)).filter(Boolean) as Post[]);
+  }, [setData]);
+
+  const react = useCallback(async (p: Post, emoji: string) => {
+    const mine = p.reactions.find((r) => r.userId === me.id)?.emoji;
+    const next = mine === emoji ? null : emoji;
+    navigator.vibrate?.(8);
+    edit(p.id, (x) => ({ ...x, reactions: [...x.reactions.filter((r) => r.userId !== me.id), ...(next ? [{ userId: me.id, emoji: next }] : [])] }));
+    await api(`/api/posts/${p.id}/react`, { body: { emoji: next } }).catch(() => say("Couldn't save that"));
+    refresh();
+  }, [edit, me.id, refresh, say]);
+
+  const reply = useCallback(async (p: Post, text: string) => {
+    const temp = { id: `tmp-${Date.now()}`, text, createdAt: new Date().toISOString(), author: me };
+    edit(p.id, (x) => ({ ...x, comments: [...x.comments, temp] }));
+    await api(`/api/posts/${p.id}/comments`, { body: { text } }).catch(() => say("Couldn't send that"));
+    await refresh();
+  }, [edit, me, refresh, say]);
+
+  const remove = useCallback(async (p: Post) => {
+    edit(p.id, () => null);
+    await api(`/api/posts/${p.id}`, { method: "DELETE" }).then(() => say("Deleted")).catch(() => { say("Couldn't delete"); refresh(); });
+  }, [edit, refresh, say]);
 
   const more = async () => {
     const last = posts.at(-1);
@@ -200,69 +297,89 @@ export function Space({ state, me, onAddMoment, onAnswer, refreshKey }: { state:
     setLoadingMore(false);
   };
 
-  const groups: { day: string; items: Post[] }[] = [];
-  for (const p of posts) {
-    const day = dayLabel(p.createdAt);
-    if (groups.at(-1)?.day === day) groups.at(-1)!.items.push(p);
-    else groups.push({ day, items: [p] });
-  }
+  // Days, and inside each day, cards with runs of quiet activity between them.
+  const days = useMemo(() => {
+    const out: { day: string; blocks: ({ t: "post"; p: Post } | { t: "activity"; items: Post[] })[] }[] = [];
+    for (const p of posts) {
+      const day = dayLabel(p.createdAt);
+      if (out.at(-1)?.day !== day) out.push({ day, blocks: [] });
+      const blocks = out.at(-1)!.blocks;
+      if (ACTIVITY.has(p.kind)) {
+        const lastBlock = blocks.at(-1);
+        if (lastBlock?.t === "activity") lastBlock.items.push(p);
+        else blocks.push({ t: "activity", items: [p] });
+      } else blocks.push({ t: "post", p });
+    }
+    return out;
+  }, [posts]);
+
+  const today = new Date().toDateString();
+  const answered = posts.filter((p) => p.kind === "answer" && p.prompt === data?.prompt && new Date(p.createdAt).toDateString() === today);
+  const iAnswered = answered.some((p) => p.author.id === me.id);
+  const real = posts.filter((p) => !ACTIVITY.has(p.kind)).length;
 
   return (
     <div className="scroll h-full">
-      <div className="mx-auto max-w-[620px] px-4 pb-32 pt-[max(env(safe-area-inset-top),16px)]">
-        <header className="flex items-center justify-between px-1 pb-4 pt-2">
-          <div>
-            <h1 className="text-[28px] font-semibold tracking-[-0.03em]">Space</h1>
-            <p className="text-[14.5px] text-[var(--soft)]">{state.circle.emoji} {state.circle.name}{state.members.length > 1 ? `, just the ${state.members.length} of you` : ", just you for now"}</p>
+      <header className="sticky top-0 z-20 border-b border-[var(--line)]/70 bg-[var(--bg)]/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-[620px] items-center gap-3 px-5 pb-3 pt-[max(env(safe-area-inset-top),14px)]">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.03em]">Space</h1>
+            <p className="truncate text-[13.5px] text-[var(--soft)]">{state.circle.emoji} {state.circle.name} · {state.members.length > 1 ? `just the ${state.members.length} of you` : "just you, for now"}</p>
           </div>
-          <div className="flex -space-x-2.5">{state.members.slice(0, 4).map((m) => <Avatar key={m.id} p={m} size={34} ring={2.5} />)}</div>
-        </header>
+          <div className="flex -space-x-2">{state.members.slice(0, 4).map((m) => <Avatar key={m.id} p={m} size={30} ring={2} />)}</div>
+        </div>
+      </header>
 
-        {data && (
-          <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={spring} className="relative overflow-hidden rounded-[28px] bg-[var(--brand)] p-5 text-white">
-            <span className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/[0.06]" />
-            <span className="absolute -bottom-16 right-10 h-32 w-32 rounded-full bg-[var(--warm)]/20" />
-            <p className="relative text-[13px] font-semibold uppercase tracking-[0.1em] text-white/65">Today&apos;s question</p>
-            <p className="relative mt-2 text-[24px] font-semibold leading-[1.2] tracking-[-0.02em]">{data.prompt}</p>
-            <div className="relative mt-5 flex items-center justify-between gap-3">
-              <span className="flex min-w-0 items-center gap-2 text-[14px] text-white/75">
-                {answeredToday.length > 0 && <span className="flex -space-x-2">{answeredToday.slice(0, 3).map((p) => <Avatar key={p.id} p={p.author} size={26} ring={2} />)}</span>}
-                <span className="truncate">{answeredToday.length ? `${answeredToday.length} answered` : "Be the first to answer"}</span>
-              </span>
-              <button type="button" onClick={() => onAnswer(data.prompt)} className="press flex-none rounded-full bg-white px-5 py-2.5 text-[15px] font-semibold text-[var(--brand-ink)]">{iAnswered ? "Answer again" : "Answer"}</button>
-            </div>
-          </motion.section>
-        )}
-
-        <button type="button" onClick={onAddMoment} className="press mt-3 flex w-full items-center gap-3 rounded-[22px] bg-white p-3.5 text-left">
-          <Avatar p={me} size={40} />
-          <span className="flex-1 text-[16px] text-[var(--faint)]">Share a moment with the family…</span>
-          <span className="grid h-10 w-10 place-items-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)]"><Camera size={19} /></span>
+      <div className="mx-auto max-w-[620px] px-3 pb-32 pt-3 sm:px-4">
+        <button type="button" onClick={onAddMoment} className="press flex w-full items-center gap-3 rounded-[22px] bg-white py-3 pl-3 pr-3 text-left">
+          <Avatar p={me} size={38} />
+          <span className="min-w-0 flex-1 truncate text-[16px] text-[var(--faint)]">Share something with {state.circle.name}…</span>
+          <span className="grid h-10 w-10 flex-none place-items-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)]"><Camera size={19} /></span>
         </button>
 
-        {!data && <div className="grid place-items-center py-16"><Spinner /></div>}
-        {data && posts.length <= 1 && (
-          <div className="mt-10 px-6 text-center">
-            <p className="text-[40px]">🌱</p>
-            <p className="mt-2 text-[17px] font-semibold">This is your family&apos;s space</p>
-            <p className="mt-1 text-[15px] leading-snug text-[var(--soft)]">Photos, little updates, answers to the day&apos;s question. Arrivals and check-ins show up here on their own.</p>
+        {data && (
+          <section className="mt-3 rounded-[22px] bg-[var(--warm-soft)] p-4">
+            <p className="text-[12.5px] font-semibold uppercase tracking-[0.1em] text-[#a2601f]">Today&apos;s question</p>
+            <p className="mt-1.5 text-[19px] font-semibold leading-snug tracking-[-0.015em] text-[#3d2410]">{data.prompt}</p>
+            <div className="mt-3 flex items-center gap-3">
+              {answered.length > 0 && <span className="flex -space-x-2">{answered.slice(0, 4).map((p) => <Avatar key={p.id} p={p.author} size={26} ring={2} />)}</span>}
+              <span className="min-w-0 flex-1 truncate text-[14px] text-[#8a5a2b]">{answered.length ? `${answered.length} answered` : "Nobody's answered yet"}</span>
+              <button type="button" onClick={() => onAnswer(data.prompt)} className="press flex-none rounded-full bg-[#3d2410] px-4 py-2 text-[14.5px] font-semibold text-white">{iAnswered ? "Add another" : "Answer"}</button>
+            </div>
+          </section>
+        )}
+
+        {!data && <div className="grid place-items-center py-20"><Spinner /></div>}
+
+        {data && real === 0 && (
+          <div className="px-8 pb-2 pt-10 text-center">
+            <p className="text-[17px] font-semibold">Your family&apos;s own feed</p>
+            <p className="mt-1.5 text-[15px] leading-snug text-[var(--soft)]">A photo from lunch, a win at school, an answer to today&apos;s question. Arrivals and check-ins appear here by themselves.</p>
+            <button type="button" onClick={onAddMoment} className="btn btn-primary mt-5">Share the first post</button>
           </div>
         )}
 
-        <AnimatePresence initial={false}>
-          {groups.map((g) => (
-            <section key={g.day} className="mt-6">
-              <h2 className="mb-2.5 px-1 text-[13px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">{g.day}</h2>
-              <div className="space-y-3">
-                {g.items.map((p) => <PostCard key={p.id} p={p} me={me} onChange={refresh} />)}
-              </div>
-            </section>
-          ))}
-        </AnimatePresence>
-        <div ref={bottom} />
+        {days.map((d) => (
+          <section key={d.day} className="mt-5">
+            <h2 className="mb-2 px-2 text-[13px] font-semibold text-[var(--faint)]">{d.day}</h2>
+            <div className="space-y-2.5">
+              <AnimatePresence initial={false}>
+                {d.blocks.map((b) =>
+                  b.t === "post" ? (
+                    <PostCard key={b.p.id} p={b.p} me={me} onOpen={() => setOpen(b.p.id)} onHeart={() => react(b.p, b.p.reactions.find((r) => r.userId === me.id)?.emoji ?? "❤️")} onDelete={() => remove(b.p)} />
+                  ) : (
+                    <Activity key={b.items[0].id} items={b.items} me={me} />
+                  )
+                )}
+              </AnimatePresence>
+            </div>
+          </section>
+        ))}
+
         {posts.length >= 30 && !end && <button type="button" onClick={more} className="btn btn-ghost mt-6 w-full">{loadingMore ? <Spinner /> : "Show earlier"}</button>}
-        {posts.length > 0 && <p className="mt-8 flex items-center justify-center gap-1.5 text-center text-[13px] text-[var(--faint)]"><MessageCircle size={14} />Only people in {state.circle.name} can see this</p>}
       </div>
+
+      <Thread p={opened} me={me} onClose={() => setOpen(null)} onReact={(e) => opened && react(opened, e)} onReply={(t) => (opened ? reply(opened, t) : Promise.resolve())} onDelete={() => opened && remove(opened)} />
     </div>
   );
 }

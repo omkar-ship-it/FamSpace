@@ -22,6 +22,7 @@ export function useSharing(enabled: boolean, fast = false) {
   const last = useRef<{ lat: number; lng: number; at: number } | null>(null);
   const battery = useRef<{ level: number; charging: boolean } | null>(null);
   const watch = useRef<number | null>(null);
+  const busy = useRef(false);
   const fastRef = useRef(fast);
   useEffect(() => { fastRef.current = fast; }, [fast]);
 
@@ -41,9 +42,18 @@ export function useSharing(enabled: boolean, fast = false) {
     const l = last.current;
     const moved = l ? Math.hypot((lat - l.lat) * 111_000, (lng - l.lng) * 111_000 * Math.cos((lat * Math.PI) / 180)) : Infinity;
     const gap = l ? Date.now() - l.at : Infinity;
-    if (!force && moved < 25 && gap < (fastRef.current ? 10_000 : 45_000)) return;
+    if (!force) {
+      if (busy.current) return; // one request at a time
+      // A phone waking up hands over a burst of rough fixes that jump about; a
+      // move only counts if it's bigger than the fix's own uncertainty.
+      if (l && accuracy > 150 && gap < 60_000) return;
+      const real = moved > Math.max(25, accuracy * 0.75);
+      if (gap < 8_000 || (!real && gap < (fastRef.current ? 10_000 : 45_000))) return;
+    }
     last.current = { lat, lng, at: Date.now() };
+    busy.current = true;
     await api("/api/location", { body: { lat, lng, accuracy, speed, battery: battery.current?.level, charging: battery.current?.charging } }).catch(() => {});
+    busy.current = false;
   }, []);
 
   const start = useCallback(() => {
