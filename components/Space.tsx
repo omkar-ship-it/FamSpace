@@ -321,8 +321,8 @@ function Header({ p, me, onDelete }: { p: Post; me: Person; onDelete?: () => voi
 function PostCard({ p, me, onOpen, onReact, onDelete, onUnwrap, burst, wrapped }: { p: Post; me: Person; onOpen: () => void; onReact: (e: string) => void; onDelete: () => void; onUnwrap: () => Promise<void>; burst: boolean; wrapped: boolean }) {
   const people = useContext(People);
   const forNames = p.audience ? p.audience.map((id) => first(people.find((m) => m.id === id)?.name)).join(", ") : null;
-  // Peek is the writer's only way inside before the moment: it opens the conversation sheet, which shows the contents.
-  if (p.locked || wrapped) return <SealedDrop p={p} me={me} onOpen={onUnwrap} onPeek={p.author.id === me.id ? onOpen : undefined} forNames={forNames} />;
+  // Wrapped for everyone until the moment, the writer included. No peeking.
+  if (p.locked || wrapped) return <SealedDrop p={p} me={me} onOpen={onUnwrap} forNames={forNames} />;
   return <OpenCard p={p} me={me} onOpen={onOpen} onReact={onReact} onDelete={onDelete} burst={burst} />;
 }
 

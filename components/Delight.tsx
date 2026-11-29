@@ -124,7 +124,7 @@ export function SealedDrop({ p, me, onOpen, onPeek, forNames }: { p: Post; me: P
         </span>
       </span>
       <AnimatePresence>
-        {hint && <motion.span initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="absolute left-1/2 top-3 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/35 px-3 py-1 text-[13px] font-medium backdrop-blur">{mine ? "Wrapped until then. Tap Peek to check it" : "Not yet. No peeking 🤫"}</motion.span>}
+        {hint && <motion.span initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="absolute left-1/2 top-3 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/35 px-3 py-1 text-[13px] font-medium backdrop-blur">{mine ? "Wrapped till then. No peeking, even for you 🤫" : "Not yet. No peeking 🤫"}</motion.span>}
       </AnimatePresence>
     </motion.div>
   );
