@@ -25,6 +25,7 @@ const MARK: Record<string, { icon: string; bg: string }> = {
   drop: { icon: "🎁", bg: "#e0864a" },
   opened: { icon: "🎁", bg: "#e0864a" },
   buzz: { icon: "💛", bg: "#e8a43a" },
+  plan: { icon: "📅", bg: "#3b82d6" },
   nudge: { icon: "🤍", bg: "var(--warm)" },
   test: { icon: "🔔", bg: "#8a8f8c" },
 };

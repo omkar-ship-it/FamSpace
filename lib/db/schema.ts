@@ -208,3 +208,38 @@ export const notifications = pgTable(
   },
   (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)]
 );
+
+/** The family calendar: one row per plan; repeats are expanded when read. */
+export const events = pgTable(
+  "events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    circleId: uuid("circle_id").notNull().references(() => circles.id, { onDelete: "cascade" }),
+    createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    emoji: text("emoji").notNull().default("📅"),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    allDay: boolean("all_day").notNull().default(false),
+    repeat: text("repeat", { enum: ["none", "weekly", "monthly", "yearly"] }).notNull().default("none"),
+    placeName: text("place_name"),
+    notes: text("notes"),
+    /** Who it's for. Null means the whole circle; the creator always sees it. */
+    audience: uuid("audience").array(),
+    remindMinutes: integer("remind_minutes"),
+    nextRemindAt: timestamp("next_remind_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("events_circle_idx").on(t.circleId, t.startsAt)]
+);
+
+export const eventRsvps = pgTable(
+  "event_rsvps",
+  {
+    eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    status: text("status", { enum: ["going", "no"] }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.eventId, t.userId] })]
+);

@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { Bell, ChevronDown, HandHeart, LogOut, Map as MapIcon, MapPinOff, Phone, Sparkles, Users, Camera, Share, Check, Plus } from "lucide-react";
+import { Bell, CalendarDays, ChevronDown, HandHeart, LogOut, Map as MapIcon, MapPinOff, Phone, Sparkles, Users, Camera, Share, Check, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ago, first, prefetch, type Notice, type Person, upload, usePoll, useAreaName, type CircleState, type CircleSummary, type Me, type Member } from "./client";
 import { Welcome, Profile, CircleSetup } from "./Auth";
@@ -14,9 +14,10 @@ import { Frame, useInstall } from "./Frame";
 import { useInbox } from "./Inbox";
 import { Updater } from "./Updater";
 import { BuzzOverlay, LoveSheet } from "./Delight";
+import { CalendarTab, TodayStrip, type Plan } from "./Calendar";
 
 type MeData = { me: Me | null; circles?: CircleSummary[]; testMode: boolean };
-type Tab = "map" | "space" | "circle";
+type Tab = "map" | "space" | "calendar" | "circle";
 
 const store = {
   get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -301,7 +302,9 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
     const saved = store.get("sf_circle");
     return [q, saved].find((x) => x && circles.some((c) => c.id === x)) ?? circles[0].id;
   });
-  const [tab, setTab] = useState<Tab>(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "space" ? "space" : "map"));
+  const [tab, setTab] = useState<Tab>(() => { const t = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tab") : null; return t === "space" || t === "calendar" ? t : "map"; });
+  const [focusEvent, setFocusEvent] = useState<string | null>(() => (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("event") : null));
+  const [preset, setPreset] = useState<{ unlock: Date; text: string; n: number } | null>(null);
   const [sheet, setSheet] = useState<"me" | "checkin" | "switch" | null>(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("checkin") ? "checkin" : null));
   const [focus, setFocus] = useState<string | null>(null);
   const [focusPost, setFocusPost] = useState<string | null>(() => (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("post") : null));
@@ -319,6 +322,7 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
     const c = u.searchParams.get("c") ?? n.circleId;
     if (c && circles.some((x) => x.id === c)) setCid(c);
     if (u.searchParams.get("checkin")) { setTab("map"); setSheet("checkin"); return; }
+    if (u.searchParams.get("tab") === "calendar") { setTab("calendar"); setFocusEvent(u.searchParams.get("event")); return; }
     if (n.postId && n.kind !== "sos" && n.kind !== "safe") { setTab("space"); setFocusPost(n.postId); return; }
     if (u.searchParams.get("tab") === "space") { setTab("space"); return; }
     setTab("map");
@@ -339,6 +343,7 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
   };
   const onBuzzIn = (n: Notice) => { if (n.actor) showBuzz(n.actor, n.url, n.circleId); };
   const inbox = useInbox(me.id, goTo, onBuzzIn);
+  const { data: planData, refresh: refreshPlans } = usePoll<{ plans: Plan[] }>(`/api/circles/${current.id}/events`, tab === "calendar" ? 15_000 : 60_000);
   /** Feels instant: say it's sent straight away, send in the background. */
   const buzz = (to: { id: string; name: string | null }, circleId = current.id, emoji = "❤️", text = "") => {
     navigator.vibrate?.([60, 80, 120]);
@@ -415,7 +420,7 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
       <main className="relative min-h-0 flex-1">
         <AnimatePresence>{state.sos && state.sos.by !== me.id && <SosBanner key="sos" state={state} meId={me.id} onSee={(id) => { setTab("map"); setFocus(id); }} onResolve={resolve} />}</AnimatePresence>
         <div className="h-full" hidden={tab !== "map"}>
-          <MapTab state={state} meId={me.id} myPos={share.pos} share={share.status} onShare={share.start} onCheckin={() => setSheet("checkin")} onSos={sos} onNudge={nudge} focus={focus} onFocused={() => setFocus(null)} onSwitch={() => setSheet("switch")} onBuzz={(m) => buzz(m)} onLove={(m) => setLoveTo({ person: m, circleId: current.id })} notice={<><AlertsNotice /><InstallNotice /></>} />
+          <MapTab state={state} meId={me.id} myPos={share.pos} share={share.status} onShare={share.start} onCheckin={() => setSheet("checkin")} onSos={sos} onNudge={nudge} focus={focus} onFocused={() => setFocus(null)} onSwitch={() => setSheet("switch")} onBuzz={(m) => buzz(m)} onLove={(m) => setLoveTo({ person: m, circleId: current.id })} notice={<><AlertsNotice /><InstallNotice /><TodayStrip plans={planData?.plans ?? null} onOpen={() => setTab("calendar")} /></>} />
           <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between px-4 pt-[max(env(safe-area-inset-top),14px)]">
             <button type="button" onClick={() => setSheet("switch")} className="press pointer-events-auto flex min-h-[46px] items-center gap-2 rounded-full bg-white/95 pl-3 pr-3.5 text-[16px] font-semibold shadow-[0_8px_24px_-10px_rgba(0,0,0,.35)] backdrop-blur" style={{ visibility: state.sos && !mySos ? "hidden" : "visible" }}>
               <span className="text-[20px]">{state.circle.emoji}</span><span className="max-w-[46vw] truncate">{state.circle.name}</span><ChevronDown size={17} className="text-[var(--soft)]" />
@@ -427,14 +432,33 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
             </span>
           </div>
         </div>
-        {tab === "space" && <Space onCheckin={() => setSheet("checkin")} state={state} me={meMember} refreshKey={postKey} bell={inbox.bell()} focusPost={focusPost} onFocused={() => setFocusPost(null)} />}
+        {tab === "space" && <Space preset={preset} onPresetUsed={() => setPreset(null)} onCheckin={() => setSheet("checkin")} state={state} me={meMember} refreshKey={postKey} bell={inbox.bell()} focusPost={focusPost} onFocused={() => setFocusPost(null)} />}
+        {tab === "calendar" && (
+          <CalendarTab
+            state={state}
+            me={meMember}
+            plans={planData?.plans ?? null}
+            refresh={refreshPlans}
+            bell={inbox.bell()}
+            focusEvent={focusEvent}
+            onFocused={() => setFocusEvent(null)}
+            onSurprise={(when, plan) => {
+              // All-day: open at 8 in the morning of the day; if that's already gone, in five minutes.
+              const at = new Date(when);
+              if (plan.allDay) at.setHours(8, 0, 0, 0);
+              const unlock = at.getTime() > Date.now() + 120_000 ? at : new Date(Date.now() + 5 * 60_000);
+              setPreset({ unlock, text: `${plan.emoji} `, n: Date.now() });
+              setTab("space");
+            }}
+          />
+        )}
         {tab === "circle" && <CircleTab bell={inbox.bell()} state={state} meId={me.id} circles={circles} myPos={share.pos} onRefresh={() => { refresh(); reload(); }} onSwitch={(id) => { setCid(id); }} onAddCircle={onAddCircle} onLeft={() => { store.set("sf_circle", null); reload(); }} />}
       </main>
 
       <nav className="relative z-30 flex flex-none justify-center border-t border-[var(--line)] bg-[var(--bg)]/95 px-2 pb-[max(env(safe-area-inset-bottom),8px)] pt-1.5 backdrop-blur">
         <div className="flex w-full max-w-[460px]">
-          {([["map", "Map", MapIcon, 0], ["space", "Space", Sparkles, unreadHere], ["circle", "Circle", Users, 0]] as const).map(([t, label, Icon, n]) => (
-            <button key={t} type="button" onClick={() => { setTab(t); if (t === "space") reload(); }} aria-current={tab === t ? "page" : undefined} aria-label={n ? `${label}, ${n} new` : label} className="press relative flex min-h-[54px] flex-1 flex-col items-center justify-center gap-0.5 text-[12.5px] font-semibold" style={{ color: tab === t ? "var(--brand)" : "var(--faint)" }}>
+          {([["map", "Map", MapIcon, 0], ["space", "Space", Sparkles, unreadHere], ["calendar", "Calendar", CalendarDays, 0], ["circle", "Circle", Users, 0]] as const).map(([t, label, Icon, n]) => (
+            <button key={t} type="button" onClick={() => { setTab(t); if (t === "space") reload(); if (t === "calendar") refreshPlans(); }} aria-current={tab === t ? "page" : undefined} aria-label={n ? `${label}, ${n} new` : label} className="press relative flex min-h-[54px] flex-1 flex-col items-center justify-center gap-0.5 text-[12.5px] font-semibold" style={{ color: tab === t ? "var(--brand)" : "var(--faint)" }}>
               <span className="relative grid h-8 w-16 place-items-center rounded-full transition-colors" style={{ background: tab === t ? "var(--brand-soft)" : "transparent" }}>
                 <Icon size={21} strokeWidth={tab === t ? 2.4 : 2} />
                 {n > 0 && <span className="num absolute right-2 top-0 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[var(--warm)] px-1 text-[11px] font-bold text-white">{n}</span>}

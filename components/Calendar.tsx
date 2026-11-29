@@ -1,0 +1,310 @@
+"use client";
+
+import { AnimatePresence, motion } from "framer-motion";
+import { Bell, ChevronLeft, ChevronRight, Lock, MapPin, Plus, Repeat as RepeatIcon, Trash2, Users } from "lucide-react";
+import { useMemo, useState } from "react";
+import { api, first, useNow, type CircleState, type Person } from "./client";
+import { occurrences, type Repeat } from "@/lib/occur";
+import { Avatar, PLACE_ICON, Sheet, Spinner, spring, useToast } from "./ui";
+
+export type Plan = {
+  id: string; title: string; emoji: string; startsAt: string; endsAt: string | null; allDay: boolean; repeat: Repeat;
+  placeName: string | null; notes: string | null; audience: string[] | null; remindMinutes: number | null;
+  createdBy: Person; rsvps: { userId: string; status: "going" | "no" }[];
+};
+type Occ = { plan: Plan; at: Date };
+
+const EMOJI = ["📅", "🎂", "🍕", "🏫", "🏥", "✈️", "🎉", "💍", "🏏", "🛒", "🙏", "🎬"];
+const DAY = 864e5;
+
+/* ---------------------------------------------------------------- time helpers */
+
+const startOfDay = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+const startOfWeek = (d: Date) => { const x = startOfDay(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+const time = (d: Date) => d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+function dayTitle(d: Date, now: Date) {
+  if (sameDay(d, now)) return "Today";
+  if (sameDay(d, new Date(now.getTime() + DAY))) return "Tomorrow";
+  return d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" });
+}
+const isCelebration = (p: Plan) => p.repeat === "yearly" && (p.emoji === "🎂" || p.emoji === "💍" || /birthday|anniversary|bday/i.test(p.title));
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const hm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+
+export function occurrencesIn(plans: Plan[], from: Date, to: Date): Occ[] {
+  return plans
+    .flatMap((plan) => occurrences(new Date(plan.startsAt), plan.repeat, from, to, 40).map((at) => ({ plan, at })))
+    .sort((a, b) => a.at.getTime() - b.at.getTime() || Number(b.plan.allDay) - Number(a.plan.allDay));
+}
+
+/* ---------------------------------------------------------------- today, on the map */
+
+/** A slim line on the map: what the family has on today. */
+export function TodayStrip({ plans, onOpen }: { plans: Plan[] | null; onOpen: () => void }) {
+  const now = useNow(60_000);
+  const today = useMemo(() => (plans ? occurrencesIn(plans, startOfDay(new Date(now)), new Date(startOfDay(new Date(now)).getTime() + DAY - 1)) : []), [plans, now]);
+  if (!today.length) return null;
+  const next = today.find((o) => o.plan.allDay || o.at.getTime() > now - 3600e3) ?? today[0];
+  return (
+    <button type="button" onClick={onOpen} className="press mx-2 mb-2 mt-1 flex w-[calc(100%-1rem)] items-center gap-3 rounded-[18px] bg-white p-3 text-left">
+      <span className="grid h-10 w-10 flex-none place-items-center rounded-[12px] bg-[#eef3ff] text-[21px]">{next.plan.emoji}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">Today</span>
+        <span className="block truncate text-[15px] font-semibold">{next.plan.title}<span className="font-normal text-[var(--soft)]"> · {next.plan.allDay ? "all day" : time(next.at)}</span></span>
+      </span>
+      {today.length > 1 && <span className="flex-none rounded-full bg-[var(--sunk)] px-2.5 py-1 text-[12.5px] font-semibold text-[var(--soft)]">+{today.length - 1}</span>}
+    </button>
+  );
+}
+
+/* ---------------------------------------------------------------- the plan sheet */
+
+const REMIND_TIMED = [{ v: null, l: "None" }, { v: 0, l: "At the time" }, { v: 15, l: "15 min before" }, { v: 60, l: "1 hour before" }, { v: 1440, l: "1 day before" }];
+const REMIND_DAY = [{ v: null, l: "None" }, { v: -480, l: "Morning of, 8 am" }, { v: 360, l: "Day before, 6 pm" }];
+const REPEATS: { v: Repeat; l: string }[] = [{ v: "none", l: "Once" }, { v: "weekly", l: "Every week" }, { v: "monthly", l: "Every month" }, { v: "yearly", l: "Every year" }];
+
+function PlanSheet({ open, onClose, state, me, plan, day, onSaved, preset }: { open: boolean; onClose: () => void; state: CircleState; me: Person; plan: Plan | null; day: Date; onSaved: () => void; preset?: string | null }) {
+  const say = useToast();
+  const start = plan ? new Date(plan.startsAt) : (() => { const d = new Date(day); const n = new Date(); d.setHours(Math.min(20, n.getHours() + 1), 0, 0, 0); return d; })();
+  const birthday = !plan && preset === "🎂";
+  const [emoji, setEmoji] = useState(plan?.emoji ?? preset ?? "📅");
+  const [title, setTitle] = useState(plan?.title ?? "");
+  const [allDay, setAllDay] = useState(plan?.allDay ?? birthday);
+  const [date, setDate] = useState(ymd(start));
+  const [at, setAt] = useState(hm(start));
+  const [repeat, setRepeat] = useState<Repeat>(plan?.repeat ?? (birthday ? "yearly" : "none"));
+  const [where, setWhere] = useState(plan?.placeName ?? "");
+  const [who, setWho] = useState<string[] | null>(plan?.audience ?? null);
+  const [remind, setRemind] = useState<number | null>(plan ? plan.remindMinutes : birthday ? -480 : 60);
+  const [notes, setNotes] = useState(plan?.notes ?? "");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [sure, setSure] = useState(false);
+  const others = state.members.filter((m) => m.id !== me.id);
+  const mine = !plan || plan.createdBy.id === me.id || state.role === "admin";
+
+  const pickEmoji = (e: string) => {
+    setEmoji(e);
+    // A birthday or anniversary is all day and comes round every year.
+    if (e === "🎂" || e === "💍") { setAllDay(true); setRepeat("yearly"); setRemind(-480); }
+  };
+  const save = async () => {
+    setBusy(true); setErr(null);
+    const [y, mo, d] = date.split("-").map(Number);
+    const [h, mi] = at.split(":").map(Number);
+    const s = allDay ? new Date(y, mo - 1, d, 0, 0, 0) : new Date(y, mo - 1, d, h, mi, 0);
+    const payload = { title, emoji, startsAt: s.toISOString(), endsAt: null, allDay, repeat, placeName: where, notes, audience: who, remindMinutes: remind };
+    try {
+      if (plan) await api(`/api/events/${plan.id}`, { method: "PATCH", body: payload });
+      else await api(`/api/circles/${state.circle.id}/events`, { body: payload });
+      say(plan ? "Plan updated" : `${emoji} Added. ${who ? "They'll" : "Everyone will"} get a heads-up`);
+      onSaved(); onClose();
+    } catch (e) { setErr((e as Error).message); }
+    setBusy(false);
+  };
+  const del = async () => {
+    if (!plan) return;
+    if (!sure) { setSure(true); return; }
+    await api(`/api/events/${plan.id}`, { method: "DELETE" }).catch(() => {});
+    say("Plan deleted"); onSaved(); onClose();
+  };
+  const reminders = allDay ? REMIND_DAY : REMIND_TIMED;
+  const chip = (on: boolean) => ({ background: on ? "var(--brand)" : "var(--card)", color: on ? "#fff" : "var(--ink)" });
+
+  return (
+    <Sheet open={open} onClose={onClose} title={plan ? (mine ? "Edit plan" : "Plan") : "New plan"}>
+      <div className="scroll -mx-5 flex gap-1.5 overflow-x-auto px-5 pb-1">
+        {EMOJI.map((e) => <button key={e} type="button" disabled={!mine} aria-label={`Use ${e}`} onClick={() => pickEmoji(e)} className="grid h-11 w-11 flex-none place-items-center rounded-[14px] text-[22px]" style={{ background: e === emoji ? "var(--brand-soft)" : "var(--card)", boxShadow: e === emoji ? "inset 0 0 0 2px var(--brand)" : "none" }}>{e}</button>)}
+      </div>
+      <input aria-label="What's the plan?" disabled={!mine} className="field mt-3 text-[18px] font-semibold" placeholder={emoji === "🎂" ? "Riya's birthday" : "Pizza night, PTM, Dadi's check-up…"} value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} />
+
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <label className="block"><span className="mb-1 block px-1 text-[12.5px] font-semibold text-[var(--faint)]">Date</span><input type="date" aria-label="Date" disabled={!mine} value={date} onChange={(e) => setDate(e.target.value)} className="field min-h-[48px] px-3 text-[16px]" /></label>
+        <label className="block"><span className="mb-1 block px-1 text-[12.5px] font-semibold text-[var(--faint)]">Time</span>
+          {allDay ? <span className="field grid min-h-[48px] place-items-center text-[15px] text-[var(--soft)]">All day</span> : <input type="time" aria-label="Time" disabled={!mine} value={at} onChange={(e) => setAt(e.target.value)} className="field min-h-[48px] px-3 text-[16px]" />}
+        </label>
+      </div>
+      {mine && <button type="button" onClick={() => { setAllDay(!allDay); setRemind(!allDay ? -480 : 60); }} className="mt-2 px-1 text-[14px] font-semibold text-[var(--brand)]">{allDay ? "Set a time instead" : "Make it all day"}</button>}
+
+      <p className="mb-1.5 mt-4 flex items-center gap-1.5 px-1 text-[12.5px] font-semibold text-[var(--faint)]"><RepeatIcon size={13} />Repeats</p>
+      <div className="flex flex-wrap gap-1.5">{REPEATS.map((r) => <button key={r.v} type="button" disabled={!mine} onClick={() => setRepeat(r.v)} className="press rounded-full px-3.5 py-2 text-[14px] font-medium" style={chip(repeat === r.v)}>{r.l}</button>)}</div>
+
+      <p className="mb-1.5 mt-4 flex items-center gap-1.5 px-1 text-[12.5px] font-semibold text-[var(--faint)]"><MapPin size={13} />Where</p>
+      <input aria-label="Where" disabled={!mine} className="field min-h-[46px] text-[16px]" placeholder="Optional" value={where} maxLength={80} onChange={(e) => setWhere(e.target.value)} />
+      {mine && state.places.length > 0 && <div className="mt-1.5 flex flex-wrap gap-1.5">{state.places.map((pl) => <button key={pl.id} type="button" onClick={() => setWhere(pl.name)} className="press rounded-full bg-[var(--sunk)] px-3 py-1.5 text-[13.5px]">{PLACE_ICON[pl.kind]} {pl.name}</button>)}</div>}
+
+      <p className="mb-1.5 mt-4 flex items-center gap-1.5 px-1 text-[12.5px] font-semibold text-[var(--faint)]"><Users size={13} />Who&apos;s it for</p>
+      <div className="flex flex-wrap gap-1.5">
+        <button type="button" disabled={!mine} onClick={() => setWho(null)} className="press rounded-full px-3.5 py-2 text-[14px] font-medium" style={chip(!who)}>Everyone</button>
+        {others.map((m) => { const on = who?.includes(m.id); return (
+          <button key={m.id} type="button" disabled={!mine} onClick={() => setWho((w) => { const n = w?.includes(m.id) ? w.filter((x) => x !== m.id) : [...(w ?? []), m.id]; return n.length ? n : null; })} className="press flex items-center gap-1.5 rounded-full py-1 pl-1 pr-3 text-[14px] font-medium" style={chip(Boolean(on))}><Avatar p={m} size={26} />{first(m.name)}</button>
+        ); })}
+      </div>
+
+      <p className="mb-1.5 mt-4 flex items-center gap-1.5 px-1 text-[12.5px] font-semibold text-[var(--faint)]"><Bell size={13} />Remind</p>
+      <div className="flex flex-wrap gap-1.5">{reminders.map((r) => <button key={String(r.v)} type="button" disabled={!mine} onClick={() => setRemind(r.v)} className="press rounded-full px-3.5 py-2 text-[14px] font-medium" style={chip(remind === r.v)}>{r.l}</button>)}</div>
+
+      <textarea aria-label="Notes" disabled={!mine} rows={2} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notes (optional): bring the gift, carpool with Ravi…" className="mt-4 w-full resize-none rounded-[16px] border-[1.5px] border-[var(--line)] bg-white p-3.5 text-[15.5px] outline-none focus:border-[var(--brand)]" />
+      {err && <p className="mt-2 text-[14px] text-[var(--sos)]">{err}</p>}
+      {mine && <button type="button" disabled={!title.trim() || busy} onClick={save} className="btn btn-primary mt-4 w-full">{busy ? <Spinner size={18} light /> : plan ? "Save changes" : "Add to calendar"}</button>}
+      {plan && mine && <button type="button" onClick={del} className="btn mt-2 w-full text-[var(--sos)]"><Trash2 size={17} />{sure ? "Tap again to delete" : "Delete plan"}</button>}
+      {plan && !mine && <p className="mt-4 text-center text-[13.5px] text-[var(--faint)]">Added by {plan.createdBy.name}. Only they can change it.</p>}
+    </Sheet>
+  );
+}
+
+/* ---------------------------------------------------------------- one plan in the agenda */
+
+function PlanCard({ o, state, me, onOpen, onRsvp, onSurprise, now }: { o: Occ; state: CircleState; me: Person; onOpen: () => void; onRsvp: (s: "going" | "no" | null) => void; onSurprise: () => void; now: number }) {
+  const p = o.plan;
+  const mine = p.rsvps.find((r) => r.userId === me.id)?.status ?? null;
+  const going = p.rsvps.filter((r) => r.status === "going").map((r) => state.members.find((m) => m.id === r.userId)).filter(Boolean) as CircleState["members"];
+  const past = !p.allDay && o.at.getTime() < now - 3600e3;
+  const celebrate = isCelebration(p) && o.at.getTime() > now - DAY;
+  const forWho = p.audience ? p.audience.map((id) => first(state.members.find((m) => m.id === id)?.name)).join(", ") : null;
+  return (
+    <motion.article layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: past ? 0.55 : 1, y: 0 }} onClick={onOpen} className="cursor-pointer rounded-[22px] bg-white p-3.5">
+      <div className="flex items-start gap-3">
+        <span className="grid h-12 w-12 flex-none place-items-center rounded-[16px] text-[24px]" style={{ background: celebrate ? "linear-gradient(135deg,#ffe1c4,#ffd0dc)" : "#eef3ff" }}>{p.emoji}</span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[16.5px] font-semibold leading-snug">{p.title}</p>
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13.5px] text-[var(--soft)]">
+            <span className="num font-medium text-[var(--ink)]">{p.allDay ? "All day" : time(o.at)}</span>
+            {p.placeName && <span className="flex items-center gap-1"><MapPin size={12} />{p.placeName}</span>}
+            {p.repeat !== "none" && <span className="flex items-center gap-1"><RepeatIcon size={12} />{REPEATS.find((r) => r.v === p.repeat)?.l.replace("Every ", "")}</span>}
+            {forWho && <span className="flex items-center gap-1"><Lock size={11} />{forWho}</span>}
+          </p>
+          {p.notes && <p className="mt-1 line-clamp-2 text-[13.5px] text-[var(--soft)]">{p.notes}</p>}
+        </div>
+      </div>
+      {!past && (
+        <div className="mt-3 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+          {celebrate ? (
+            <button type="button" onClick={onSurprise} className="press flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-[14px] font-semibold text-white" style={{ background: "linear-gradient(135deg,#f6a26b,#e0577a)" }}>🎁 Leave a surprise</button>
+          ) : (
+            <>
+              <button type="button" onClick={() => onRsvp(mine === "going" ? null : "going")} aria-pressed={mine === "going"} className="press min-h-[38px] rounded-full px-3.5 text-[14px] font-semibold" style={{ background: mine === "going" ? "var(--brand)" : "var(--brand-soft)", color: mine === "going" ? "#fff" : "var(--brand-ink)" }}>{mine === "going" ? "You're in ✓" : "I'm in"}</button>
+              <button type="button" onClick={() => onRsvp(mine === "no" ? null : "no")} aria-pressed={mine === "no"} className="press min-h-[38px] rounded-full px-3.5 text-[14px] font-medium" style={{ background: mine === "no" ? "var(--ink)" : "var(--sunk)", color: mine === "no" ? "#fff" : "var(--soft)" }}>{mine === "no" ? "Can't make it" : "Can't"}</button>
+            </>
+          )}
+          <span className="flex-1" />
+          {going.length > 0 && <span className="flex items-center gap-1.5 text-[12.5px] text-[var(--soft)]"><span className="flex -space-x-1.5">{going.slice(0, 4).map((m) => <Avatar key={m.id} p={m} size={22} ring={2} />)}</span>{going.length} in</span>}
+        </div>
+      )}
+    </motion.article>
+  );
+}
+
+/* ---------------------------------------------------------------- the tab */
+
+export function CalendarTab({ state, me, plans, refresh, bell, focusEvent, onFocused, onSurprise }: {
+  state: CircleState; me: Person; plans: Plan[] | null; refresh: () => void; bell?: React.ReactNode;
+  focusEvent?: string | null; onFocused?: () => void; onSurprise: (when: Date, plan: Plan) => void;
+}) {
+  const now = useNow(60_000);
+  const today = startOfDay(new Date(now));
+  const [week, setWeek] = useState(() => startOfWeek(new Date()));
+  const [day, setDay] = useState<Date>(() => startOfDay(new Date()));
+  const [edit, setEdit] = useState<{ plan: Plan | null; n: number; preset?: string } | null>(null);
+  const say = useToast();
+
+  // Opened from a notification: show that plan.
+  const [handled, setHandled] = useState<string | null>(null);
+  if (focusEvent && plans && handled !== focusEvent) {
+    const p = plans.find((x) => x.id === focusEvent);
+    setHandled(focusEvent);
+    if (p) setEdit({ plan: p, n: now });
+    onFocused?.();
+  }
+
+  const weekDays = Array.from({ length: 7 }, (_, i) => new Date(week.getTime() + i * DAY));
+  const weekOcc = useMemo(() => (plans ? occurrencesIn(plans, week, new Date(week.getTime() + 7 * DAY - 1)) : []), [plans, week]);
+  // The agenda: from the chosen day, five weeks ahead.
+  const agenda = useMemo(() => (plans ? occurrencesIn(plans, day, new Date(day.getTime() + 35 * DAY)) : []), [plans, day]);
+  const groups: { d: Date; items: Occ[] }[] = [];
+  for (const o of agenda) {
+    const d = startOfDay(o.at);
+    if (groups.at(-1) && sameDay(groups.at(-1)!.d, d)) groups.at(-1)!.items.push(o);
+    else groups.push({ d, items: [o] });
+  }
+
+  const rsvp = async (p: Plan, s: "going" | "no" | null) => {
+    navigator.vibrate?.(8);
+    await api(`/api/events/${p.id}/rsvp`, { body: { status: s } }).catch((e) => say(e.message));
+    refresh();
+  };
+  const month = week.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+
+  return (
+    <div className="relative h-full">
+      <div className="scroll h-full">
+        <header className="sticky top-0 z-20 border-b border-[var(--line)]/70 bg-[var(--bg)]/92 backdrop-blur-md">
+          <div className="mx-auto flex max-w-[620px] items-center gap-3 px-5 pt-[max(env(safe-area-inset-top),14px)]">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.03em]">Calendar</h1>
+              <p className="truncate text-[13.5px] text-[var(--soft)]">{state.circle.emoji} {state.circle.name} · plans, birthdays, reminders</p>
+            </div>
+            {bell}
+          </div>
+          {/* the week */}
+          <div className="mx-auto max-w-[620px] px-3 pb-3 pt-2">
+            <div className="flex items-center justify-between px-2">
+              <span className="text-[14.5px] font-semibold">{month}</span>
+              <span className="flex items-center gap-1">
+                {!sameDay(week, startOfWeek(new Date(now))) && <button type="button" onClick={() => { setWeek(startOfWeek(new Date())); setDay(today); }} className="press rounded-full bg-[var(--brand-soft)] px-3 py-1 text-[13px] font-semibold text-[var(--brand-ink)]">Today</button>}
+                <button type="button" aria-label="Previous week" onClick={() => { const w = new Date(week.getTime() - 7 * DAY); setWeek(w); setDay(w < today && today < new Date(w.getTime() + 7 * DAY) ? today : w); }} className="press grid h-9 w-9 place-items-center rounded-full hover:bg-[var(--sunk)]"><ChevronLeft size={19} /></button>
+                <button type="button" aria-label="Next week" onClick={() => { const w = new Date(week.getTime() + 7 * DAY); setWeek(w); setDay(w); }} className="press grid h-9 w-9 place-items-center rounded-full hover:bg-[var(--sunk)]"><ChevronRight size={19} /></button>
+              </span>
+            </div>
+            <motion.div key={week.toISOString()} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} transition={spring} drag="x" dragConstraints={{ left: 0, right: 0 }} dragElastic={0.25} onDragEnd={(_, i) => { if (i.offset.x < -50) { const w = new Date(week.getTime() + 7 * DAY); setWeek(w); setDay(w); } else if (i.offset.x > 50) { const w = new Date(week.getTime() - 7 * DAY); setWeek(w); setDay(w); } }} className="mt-1.5 grid grid-cols-7 gap-1">
+              {weekDays.map((d) => {
+                const on = sameDay(d, day), isToday = sameDay(d, today);
+                const has = weekOcc.filter((o) => sameDay(o.at, d));
+                return (
+                  <button key={d.toISOString()} type="button" onClick={() => setDay(d)} aria-pressed={on} aria-label={d.toDateString()} className="press flex flex-col items-center gap-0.5 rounded-[16px] py-2" style={{ background: on ? "var(--brand)" : isToday ? "var(--brand-soft)" : "transparent", color: on ? "#fff" : "var(--ink)" }}>
+                    <span className="text-[11.5px] font-semibold uppercase opacity-70">{d.toLocaleDateString("en-IN", { weekday: "short" }).slice(0, 2)}</span>
+                    <span className="num text-[17px] font-semibold">{d.getDate()}</span>
+                    <span className="flex h-1.5 gap-0.5">{has.slice(0, 3).map((o, i) => <span key={i} className="h-1.5 w-1.5 rounded-full" style={{ background: on ? "#fff" : isCelebration(o.plan) ? "#e0577a" : "var(--brand)" }} />)}</span>
+                  </button>
+                );
+              })}
+            </motion.div>
+          </div>
+        </header>
+
+        <div className="mx-auto max-w-[620px] px-3 pb-32 pt-3">
+          {!plans && <div className="grid place-items-center py-16"><Spinner /></div>}
+          {plans && groups.length === 0 && (
+            <div className="px-6 pt-10 text-center">
+              <p className="text-[40px]">🗓️</p>
+              <p className="mt-2 text-[17px] font-semibold">Nothing planned yet</p>
+              <p className="mt-1 text-[14.5px] leading-snug text-[var(--soft)]">Birthdays, school events, dinners, doctor visits. Everyone sees them and gets a reminder.</p>
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                {[{ e: "🎂", t: "Add a birthday" }, { e: "🍕", t: "Family dinner" }, { e: "🏫", t: "School event" }].map((x) => (
+                  <button key={x.t} type="button" onClick={() => setEdit({ plan: null, n: now, preset: x.e })} className="press rounded-full bg-white px-4 py-2.5 text-[14.5px] font-medium">{x.e} {x.t}</button>
+                ))}
+              </div>
+            </div>
+          )}
+          {groups.map((g) => (
+            <section key={g.d.toISOString()} className="mt-4 first:mt-1">
+              <h2 className="mb-2 px-2 text-[13px] font-semibold" style={{ color: sameDay(g.d, today) ? "var(--brand)" : "var(--faint)" }}>{dayTitle(g.d, new Date(now))}</h2>
+              <div className="space-y-2.5">
+                {g.items.map((o) => (
+                  <PlanCard key={`${o.plan.id}-${o.at.getTime()}`} o={o} state={state} me={me} now={now} onOpen={() => setEdit({ plan: o.plan, n: Date.now() })} onRsvp={(s) => rsvp(o.plan, s)} onSurprise={() => onSurprise(o.at, o.plan)} />
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      </div>
+
+      <AnimatePresence>
+        <motion.button key="add" type="button" aria-label="New plan" onClick={() => setEdit({ plan: null, n: Date.now() })} initial={{ scale: 0 }} animate={{ scale: 1 }} transition={spring} className="absolute bottom-5 right-5 z-20 flex min-h-[54px] items-center gap-2 rounded-full bg-[var(--brand)] pl-4 pr-5 text-[16px] font-semibold text-white shadow-[0_14px_30px_-12px_rgba(29,90,69,.8)]"><Plus size={21} />Plan</motion.button>
+      </AnimatePresence>
+
+      <PlanSheet key={edit?.n ?? 0} open={Boolean(edit)} onClose={() => setEdit(null)} state={state} me={me} plan={edit?.plan ?? null} day={day} onSaved={refresh} preset={edit?.preset ?? null} />
+    </div>
+  );
+}

@@ -59,7 +59,7 @@ function whenChoices(now: number) {
   };
 }
 
-export function Composer({ open, onClose, circleId, prompt, onPosted, seedText = "", seedPhoto = null, meId = "", start = null }: { meId?: string; open: boolean; onClose: () => void; circleId: string; prompt: string | null; onPosted: () => void; seedText?: string; seedPhoto?: string | null; start?: ComposeStart }) {
+export function Composer({ open, onClose, circleId, prompt, onPosted, seedText = "", seedPhoto = null, meId = "", start = null, seedUnlock = null }: { seedUnlock?: Date | null; meId?: string; open: boolean; onClose: () => void; circleId: string; prompt: string | null; onPosted: () => void; seedText?: string; seedPhoto?: string | null; start?: ComposeStart }) {
   const [text, setText] = useState(seedText);
   const [photo, setPhoto] = useState<string | null>(seedPhoto);
   const [busy, setBusy] = useState<"photo" | "post" | null>(null);
@@ -70,10 +70,10 @@ export function Composer({ open, onClose, circleId, prompt, onPosted, seedText =
   const tag = useMentions(people, meId);
   const others = people.filter((m) => m.id !== meId);
   const [who, setWho] = useState<string[] | null>(null); // null: everyone
-  const [panel, setPanel] = useState<"who" | "when" | null>(start === "drop" ? "when" : start === "people" ? "who" : null);
+  const [panel, setPanel] = useState<"who" | "when" | null>(start === "drop" && !seedUnlock ? "when" : start === "people" ? "who" : null);
   // The link box sits alongside the other choices; opening it never closes them.
   const [showLink, setShowLink] = useState(start === "link");
-  const [unlock, setUnlock] = useState<Date | null>(null);
+  const [unlock, setUnlock] = useState<Date | null>(seedUnlock);
   const [linkText, setLinkText] = useState("");
   const [link, setLink] = useState<Unfurled | null>(null);
   const [linkBusy, setLinkBusy] = useState(false);
@@ -539,9 +539,9 @@ function Thread({ p, me, onClose, onReact, onReply, onDelete }: { p: Post | null
 
 /* ------------------------------------------------------------------ space */
 
-export function Space({ state, me, refreshKey, bell, focusPost, onFocused, onCheckin }: { state: CircleState; me: Person; refreshKey: number; bell?: React.ReactNode; focusPost?: string | null; onFocused?: () => void; onCheckin?: () => void }) {
+export function Space({ state, me, refreshKey, bell, focusPost, onFocused, onCheckin, preset, onPresetUsed }: { state: CircleState; me: Person; refreshKey: number; bell?: React.ReactNode; focusPost?: string | null; onFocused?: () => void; onCheckin?: () => void; preset?: { unlock: Date; text: string; n: number } | null; onPresetUsed?: () => void }) {
   const say = useToast();
-  type Compose = { prompt: string | null; text: string; photo: string | null; n: number; start?: ComposeStart };
+  type Compose = { prompt: string | null; text: string; photo: string | null; n: number; start?: ComposeStart; unlock?: Date | null };
   const [compose, setComposeState] = useState<Compose>({ prompt: null, text: "", photo: null, n: 0 });
   const [attach, setAttach] = useState(false);
   const [composing, setComposing] = useState(false);
@@ -551,6 +551,14 @@ export function Space({ state, me, refreshKey, bell, focusPost, onFocused, onChe
   const [uploading, setUploading] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const [burstId] = useState<string | null>(null);
+  // From the calendar: "Leave a surprise" arrives here with its date filled in.
+  const usedPreset = useRef<number | null>(null);
+  useEffect(() => {
+    if (!preset || usedPreset.current === preset.n) return;
+    usedPreset.current = preset.n;
+    setCompose({ prompt: null, text: preset.text, photo: null, n: Date.now(), start: "drop", unlock: preset.unlock });
+    onPresetUsed?.();
+  });
   // Surprises stay wrapped on each phone until that person opens them, so everyone gets the reveal.
   const [revealed, setRevealed] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem("fc_revealed") ?? "[]")); } catch { return new Set(); } });
   const [revealId, setRevealId] = useState<string | null>(null);
@@ -810,7 +818,7 @@ export function Space({ state, me, refreshKey, bell, focusPost, onFocused, onChe
 
       <Reveal p={revealId ? posts.find((x) => x.id === revealId) ?? null : null} onClose={() => { if (revealId) markRevealed(revealId); setRevealId(null); }} onReact={(e) => { const x = posts.find((y) => y.id === revealId); if (x) react(x, e); }} onReply={() => { const id = revealId; if (id) { markRevealed(id); setRevealId(null); setOpen(id); } }} me={me} />
       <Thread p={opened} me={me} onClose={() => setOpen(null)} onReact={(e) => opened && react(opened, e)} onReply={(t, ids) => (opened ? reply(opened, t, ids) : Promise.resolve())} onDelete={() => opened && remove(opened)} />
-      <Composer key={compose.n} meId={me.id} open={composing} onClose={() => setComposing(false)} circleId={state.circle.id} prompt={compose.prompt} seedText={compose.text} seedPhoto={compose.photo} start={compose.start ?? null} onPosted={() => { refresh(); scroller.current?.scrollTo({ top: 0, behavior: "smooth" }); }} />
+      <Composer key={compose.n} meId={me.id} open={composing} onClose={() => setComposing(false)} circleId={state.circle.id} prompt={compose.prompt} seedText={compose.text} seedPhoto={compose.photo} start={compose.start ?? null} seedUnlock={compose.unlock ?? null} onPosted={() => { refresh(); scroller.current?.scrollTo({ top: 0, behavior: "smooth" }); }} />
     </div>
     </People.Provider>
   );

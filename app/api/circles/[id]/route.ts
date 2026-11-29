@@ -4,6 +4,7 @@ import { circles } from "@/lib/db/schema";
 import { body, fail, inCircle, json, str } from "@/lib/http";
 import { circleState, liveInvite } from "@/lib/circle";
 import { releaseDue } from "@/lib/drops";
+import { remindDue } from "@/lib/plans";
 
 export const dynamic = "force-dynamic";
 type P = { params: Promise<{ id: string }> };
@@ -13,6 +14,7 @@ export async function GET(_: Request, { params }: P) {
   const r = await inCircle(id);
   if ("error" in r) return r.error;
   releaseDue();
+  remindDue();
   const [state, invite] = await Promise.all([circleState(id, r.me.id), liveInvite(id, r.me.id)]);
   return json({ ...state, invite });
 }
