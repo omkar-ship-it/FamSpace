@@ -61,14 +61,19 @@ const WRAP = "linear-gradient(135deg, #f6b07a 0%, #f08f87 52%, #d97aa6 100%)";
  * moment arrives it says "Tap to open"; opening fetches it, and the card
  * bursts into the real thing.
  */
-export function SealedDrop({ p, me, onOpen }: { p: Post; me: Person; onOpen: () => Promise<void> }) {
+export function SealedDrop({ p, me, onOpen, onPeek, forNames }: { p: Post; me: Person; onOpen: () => Promise<void>; onPeek?: () => void; forNames?: string | null }) {
   const now = useTick();
   const left = new Date(p.unlockAt!).getTime() - now;
   const ready = left <= 0;
+  const final = !ready && left <= 10_000;
   const box = useAnimationControls();
   const [opening, setOpening] = useState(false);
   const [hint, setHint] = useState(false);
+  const mine = p.author.id === me.id;
   const forMe = p.audience?.length === 1 && p.audience[0] === me.id;
+  const secs = Math.ceil(left / 1000);
+  // The last ten seconds: a tick you can feel.
+  useEffect(() => { if (final) navigator.vibrate?.(8); }, [final, secs]);
 
   const tap = async () => {
     if (!ready) {
@@ -81,39 +86,47 @@ export function SealedDrop({ p, me, onOpen }: { p: Post; me: Person; onOpen: () 
     setOpening(true);
     navigator.vibrate?.([20, 40, 60]);
     await onOpen();
+    setOpening(false);
   };
 
   return (
-    <motion.button type="button" onClick={tap} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="relative block w-full overflow-hidden rounded-[24px] p-5 text-left text-white" style={{ background: WRAP }}>
+    <motion.div role="button" tabIndex={0} onClick={tap} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && tap()} aria-label={ready ? "Surprise drop. Tap to open" : `Surprise drop. Opens in ${countdown(left)}`} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="relative block w-full cursor-pointer overflow-hidden rounded-[24px] p-5 text-left text-white" style={{ background: WRAP }}>
       {/* the ribbon */}
       <span className="pointer-events-none absolute inset-y-0 left-[62%] w-5 bg-white/25" />
       <span className="pointer-events-none absolute inset-x-0 top-[44%] h-5 bg-white/25" />
       <span className="relative flex items-center gap-3">
         <Avatar p={p.author} size={40} ring={2} />
         <span className="min-w-0 flex-1">
-          <span className="block text-[13px] font-semibold uppercase tracking-[0.1em] text-white/80">Surprise drop</span>
-          <span className="block truncate text-[17px] font-semibold">From {first(p.author.name)}{forMe ? ", just for you" : ""}</span>
+          <span className="block text-[13px] font-semibold uppercase tracking-[0.1em] text-white/80">{mine ? "Your surprise" : "Surprise drop"}</span>
+          <span className="block truncate text-[17px] font-semibold">{mine ? `For ${forNames ?? "everyone"}` : `From ${first(p.author.name)}${forMe ? ", just for you" : ""}`}</span>
         </span>
+        {mine && onPeek && !ready && (
+          <button type="button" onClick={(e) => { e.stopPropagation(); onPeek(); }} className="relative flex-none rounded-full bg-white/25 px-3 py-1.5 text-[13px] font-semibold backdrop-blur hover:bg-white/35">Peek 👀</button>
+        )}
       </span>
       <span className="relative mt-6 flex items-end justify-between gap-3">
         <motion.span animate={box} className="block text-[54px] leading-none drop-shadow-[0_6px_10px_rgba(0,0,0,.15)]" style={{ transformOrigin: "50% 90%" }}>
-          <motion.span className="inline-block" animate={ready && !opening ? { y: [0, -6, 0], rotate: [0, -4, 4, 0] } : opening ? { scale: [1, 1.3, 0], rotate: 20 } : {}} transition={ready && !opening ? { duration: 1.2, repeat: Infinity, repeatDelay: 0.6 } : { duration: 0.5 }}>🎁</motion.span>
+          <motion.span
+            className="inline-block"
+            animate={opening ? { scale: [1, 1.3, 1.1], rotate: [0, 12, -8] } : ready ? { y: [0, -6, 0], rotate: [0, -4, 4, 0] } : final ? { rotate: [0, -10, 10, -10, 10, 0], scale: [1, 1.08, 1] } : {}}
+            transition={opening ? { duration: 0.4 } : ready ? { duration: 1.2, repeat: Infinity, repeatDelay: 0.6 } : final ? { duration: 0.5, repeat: Infinity, repeatDelay: 0.5 } : { duration: 0.3 }}
+          >🎁</motion.span>
         </motion.span>
         <span className="text-right">
           {ready ? (
-            <span className="block rounded-full bg-white px-4 py-2 text-[15px] font-bold text-[#c8566f] shadow">{opening ? "Opening…" : "Tap to open"}</span>
+            <motion.span animate={{ scale: [1, 1.06, 1] }} transition={{ duration: 1.1, repeat: Infinity }} className="block rounded-full bg-white px-4 py-2 text-[15px] font-bold text-[#c8566f] shadow">{opening ? "Opening…" : "Tap to open"}</motion.span>
           ) : (
             <>
-              <span className="num block text-[30px] font-bold leading-none tracking-[-0.02em]">{countdown(left)}</span>
-              <span className="mt-1 block text-[13.5px] text-white/85">Opens {opensAt(p.unlockAt!).replace(/^T/, "t")}</span>
+              <motion.span key={final ? secs : "n"} initial={final ? { scale: 1.5, opacity: 0.4 } : false} animate={{ scale: 1, opacity: 1 }} transition={spring} className={`num block font-bold leading-none tracking-[-0.02em] ${final ? "text-[44px]" : "text-[30px]"}`}>{final ? secs : countdown(left)}</motion.span>
+              <span className="mt-1 block text-[13.5px] text-white/85">{final ? "Get ready…" : `Opens ${opensAt(p.unlockAt!).replace(/^T/, "t")}`}</span>
             </>
           )}
         </span>
       </span>
       <AnimatePresence>
-        {hint && <motion.span initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-black/35 px-3 py-1 text-[13px] font-medium backdrop-blur">Not yet. No peeking 🤫</motion.span>}
+        {hint && <motion.span initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="absolute left-1/2 top-3 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/35 px-3 py-1 text-[13px] font-medium backdrop-blur">{mine ? "Wrapped until then. Tap Peek to check it" : "Not yet. No peeking 🤫"}</motion.span>}
       </AnimatePresence>
-    </motion.button>
+    </motion.div>
   );
 }
 

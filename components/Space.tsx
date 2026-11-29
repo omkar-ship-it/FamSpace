@@ -319,7 +319,10 @@ function Header({ p, me, onDelete }: { p: Post; me: Person; onDelete?: () => voi
 
 /** One card in the feed. Tapping anywhere opens the conversation. */
 function PostCard({ p, me, onOpen, onReact, onDelete, onUnwrap, burst, wrapped }: { p: Post; me: Person; onOpen: () => void; onReact: (e: string) => void; onDelete: () => void; onUnwrap: () => Promise<void>; burst: boolean; wrapped: boolean }) {
-  if (p.locked || wrapped) return <SealedDrop p={p} me={me} onOpen={onUnwrap} />;
+  const people = useContext(People);
+  const forNames = p.audience ? p.audience.map((id) => first(people.find((m) => m.id === id)?.name)).join(", ") : null;
+  // Peek is the writer's only way inside before the moment: it opens the conversation sheet, which shows the contents.
+  if (p.locked || wrapped) return <SealedDrop p={p} me={me} onOpen={onUnwrap} onPeek={p.author.id === me.id ? onOpen : undefined} forNames={forNames} />;
   return <OpenCard p={p} me={me} onOpen={onOpen} onReact={onReact} onDelete={onDelete} burst={burst} />;
 }
 
@@ -358,8 +361,10 @@ function Reveal({ p, me, onClose, onReact, onReply }: { p: Post | null; me: Pers
     if (!id) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPhase("shake"); setShaken(false);
-    const t = window.setTimeout(() => setShaken(true), 1100);
-    return () => window.clearTimeout(t);
+    const t = window.setTimeout(() => setShaken(true), 1200);
+    // Small ticks in the hand, closer together as it shakes harder.
+    const ticks = [0, 350, 620, 820, 970, 1080].map((ms) => window.setTimeout(() => navigator.vibrate?.(12), ms));
+    return () => { window.clearTimeout(t); ticks.forEach(window.clearTimeout); };
   }, [id]);
   const ready = Boolean(p && !p.locked);
   useEffect(() => {
@@ -381,18 +386,29 @@ function Reveal({ p, me, onClose, onReact, onReply }: { p: Post | null; me: Pers
         <motion.div className="fixed inset-0 z-[70] flex flex-col overflow-hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={{ background: "radial-gradient(circle at 50% 30%, #fff1e2 0%, #ffd2b8 38%, #f5a0a8 72%, #d9739f 100%)" }}>
           <button type="button" aria-label="Close" onClick={onClose} className="press absolute right-4 top-[max(env(safe-area-inset-top),14px)] z-10 grid h-10 w-10 place-items-center rounded-full bg-white/60 backdrop-blur"><X size={20} /></button>
 
+          {/* light, turning slowly behind everything */}
+          <motion.span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 h-[180vmax] w-[180vmax] -translate-x-1/2 -translate-y-1/2" style={{ background: "repeating-conic-gradient(from 0deg, rgba(255,255,255,.28) 0deg 9deg, transparent 9deg 24deg)", maskImage: "radial-gradient(circle, #000 0%, transparent 55%)", WebkitMaskImage: "radial-gradient(circle, #000 0%, transparent 55%)" }} animate={{ rotate: 360, opacity: phase === "show" ? 0.35 : 1 }} transition={{ rotate: { duration: 24, repeat: Infinity, ease: "linear" }, opacity: { duration: 0.6 } }} />
+
           {/* the gift */}
           <AnimatePresence>
             {phase !== "show" && (
               <motion.div key="gift" className="absolute inset-0 grid place-items-center" exit={{ opacity: 0 }}>
                 <div className="relative grid place-items-center">
-                  <motion.span className="block text-[150px] leading-none drop-shadow-[0_24px_40px_rgba(150,40,60,.35)]" initial={{ scale: 0.3, rotate: -10 }} animate={phase === "burst" ? { scale: [1, 1.35, 0], rotate: [0, 8, 30], opacity: [1, 1, 0] } : { scale: 1, rotate: [0, -8, 8, -6, 6, -3, 3, 0], y: [0, -6, 0, -4, 0] }} transition={phase === "burst" ? { duration: 0.55 } : { scale: spring, rotate: { duration: 1, repeat: Infinity, repeatDelay: 0.25 }, y: { duration: 1, repeat: Infinity, repeatDelay: 0.25 } }}>🎁</motion.span>
+                  <motion.span
+                    className="block text-[150px] leading-none drop-shadow-[0_24px_40px_rgba(150,40,60,.35)]"
+                    initial={{ scale: 0.3, rotate: -10 }}
+                    animate={phase === "burst" ? { scale: [1.15, 1.6, 0], rotate: [0, 10, 40], opacity: [1, 1, 0] } : { scale: [1, 1.04, 1.08, 1.12, 1.15], rotate: [0, -4, 4, -7, 7, -10, 10, -13, 13, -15, 15, 0], y: [0, -4, 0, -8, 0, -12, 0] }}
+                    transition={phase === "burst" ? { duration: 0.5 } : { duration: 1.2, ease: "easeIn" }}
+                  >🎁</motion.span>
                   <Burst show={phase === "burst"} />
-                  {phase === "shake" && <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 }} className="absolute top-[175px] whitespace-nowrap text-[17px] font-semibold text-[#5a1d2b]">A surprise from {first(p.author.name)}…</motion.p>}
+                  <Burst show={phase === "burst"} />
+                  {phase === "shake" && <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.3 }} className="absolute top-[175px] whitespace-nowrap text-[17px] font-semibold text-[#5a1d2b]">{p.author.id === me.id ? "Your surprise is opening…" : `A surprise from ${first(p.author.name)}…`}</motion.p>}
                 </div>
               </motion.div>
             )}
           </AnimatePresence>
+          {/* the flash */}
+          <AnimatePresence>{phase === "burst" && <motion.span key="flash" className="pointer-events-none absolute inset-0 bg-white" initial={{ opacity: 0 }} animate={{ opacity: [0, 0.9, 0] }} exit={{ opacity: 0 }} transition={{ duration: 0.55, times: [0, 0.25, 1] }} />}</AnimatePresence>
 
           {/* the surprise */}
           {phase === "show" && (
@@ -400,11 +416,11 @@ function Reveal({ p, me, onClose, onReact, onReply }: { p: Post | null; me: Pers
               <div className="flex items-center gap-3 pr-12">
                 <Avatar p={p.author} size={52} ring={3} />
                 <div className="min-w-0">
-                  <p className="text-[12.5px] font-semibold uppercase tracking-[0.12em] text-[#8a3346]">A surprise from</p>
-                  <p className="truncate text-[22px] font-bold leading-tight text-[#3d0f1b]">{p.author.name}</p>
+                  <p className="text-[12.5px] font-semibold uppercase tracking-[0.12em] text-[#8a3346]">{p.author.id === me.id ? "Your surprise just opened" : "A surprise from"}</p>
+                  <p className="truncate text-[22px] font-bold leading-tight text-[#3d0f1b]">{p.author.id === me.id ? "Everyone can see it now" : p.author.name}</p>
                 </div>
               </div>
-              <motion.div initial={{ opacity: 0, y: 30, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...spring, delay: 0.1 }} className="relative mx-auto my-auto w-full max-w-[420px] rounded-[28px] p-[3px] shadow-[0_30px_60px_-24px_rgba(120,20,50,.55)]" style={{ background: "linear-gradient(135deg,#f6b07a,#f08f87 52%,#d97aa6)" }}>
+              <motion.div initial={{ opacity: 0, y: 40, scale: 0.7, rotateX: 70 }} animate={{ opacity: 1, y: 0, scale: 1, rotateX: 0 }} transition={{ type: "spring", stiffness: 260, damping: 20 }} className="relative mx-auto my-auto w-full max-w-[420px] rounded-[28px] p-[3px] shadow-[0_30px_60px_-24px_rgba(120,20,50,.55)]" style={{ transformPerspective: 900, background: "linear-gradient(135deg,#f6b07a,#f08f87 52%,#d97aa6)" }}>
               <span className="absolute -top-7 left-1/2 z-10 grid h-14 w-14 -translate-x-1/2 place-items-center rounded-full bg-white text-[30px] shadow-[0_8px_20px_-8px_rgba(120,20,50,.5)]">🎁</span>
               <div className="relative overflow-hidden rounded-[25px] bg-[#fffaf6] px-5 pb-6 pt-10">
                 <span className="pointer-events-none absolute inset-x-0 top-0 h-2.5" style={{ background: "linear-gradient(90deg,#f6b07a,#f08f87,#d97aa6)" }} aria-hidden="true" />
@@ -538,7 +554,7 @@ export function Space({ state, me, refreshKey, bell, focusPost, onFocused, onChe
   // Surprises stay wrapped on each phone until that person opens them, so everyone gets the reveal.
   const [revealed, setRevealed] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem("fc_revealed") ?? "[]")); } catch { return new Set(); } });
   const [revealId, setRevealId] = useState<string | null>(null);
-  const unrevealed = (p: Post) => Boolean(p.unlockAt && p.author.id !== me.id && !revealed.has(p.id));
+  const unrevealed = (p: Post) => Boolean(p.unlockAt && !revealed.has(p.id));
   const markRevealed = (id: string) => setRevealed((s) => { const n = new Set(s).add(id); try { localStorage.setItem("fc_revealed", JSON.stringify([...n].slice(-300))); } catch {} return n; });
   const onAddMoment = () => setCompose({ prompt: null, text: draft, photo: null, n: Date.now() });
   const { data, refresh, setData } = usePoll<Feed>(`/api/circles/${state.circle.id}/posts`, 12_000);
@@ -562,7 +578,7 @@ export function Space({ state, me, refreshKey, bell, focusPost, onFocused, onChe
     if (hit) {
       handled.current = focusPost;
       // A surprise arrives as its reveal; anything else opens its conversation.
-      const isSurprise = hit.unlockAt && hit.author.id !== me.id && !revealed.has(hit.id) && new Date(hit.unlockAt).getTime() <= Date.now() + 2000;
+      const isSurprise = hit.unlockAt && !revealed.has(hit.id) && new Date(hit.unlockAt).getTime() <= Date.now() + 2000;
       // eslint-disable-next-line react-hooks/set-state-in-effect
       if (isSurprise) setRevealId(focusPost); else setOpen(focusPost);
       onFocused?.();
