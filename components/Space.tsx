@@ -242,12 +242,36 @@ function Body({ p, me, clamp }: { p: Post; me: Person; clamp: boolean }) {
   const [more, setMore] = useState(false);
   const long = (p.text?.length ?? 0) > 320;
   const who = p.author.id === me.id ? "You" : first(p.author.name);
+  const contents = (
+    <>
+      {p.text && (
+        <p className={`${p.unlockAt ? "" : "mt-2.5"} whitespace-pre-wrap text-[16.5px] leading-[1.45] ${clamp && long && !more ? "line-clamp-6" : ""}`}><Rich text={p.text} members={people} /></p>
+      )}
+      {clamp && long && !more && <button type="button" onClick={(e) => { e.stopPropagation(); setMore(true); }} className="mt-1 text-[15px] font-medium text-[var(--soft)]">Show more</button>}
+      {p.audioUrl && <VoiceNote src={p.audioUrl} seconds={p.audioSeconds} peaks={p.audioPeaks} mine={p.author.id === me.id} />}
+      {p.photoUrl && <Photo src={p.photoUrl} />}
+      {p.link && <LinkCard link={p.link} />}
+    </>
+  );
+  // A surprise keeps its box: everything inside sits in the opened gift.
+  if (p.unlockAt) {
+    const opened = new Date(p.unlockAt).getTime() <= clockNow;
+    return (
+      <div className="relative mt-3 rounded-[20px] p-[2px]" style={{ background: "linear-gradient(135deg,#f6b07a,#f08f87 52%,#d97aa6)" }}>
+        <div className="relative overflow-hidden rounded-[18px] bg-[#fffaf6] px-3.5 pb-3.5 pt-3">
+          <span className="pointer-events-none absolute inset-y-0 right-8 w-2.5 bg-[#f6b6a8]/25" aria-hidden="true" />
+          <p className="relative -mx-3.5 mb-3 flex items-center gap-2 border-b border-dashed border-[#f1c7b4] px-3.5 pb-2.5 text-[12.5px] font-semibold text-[#9a4434]">
+            <span className="text-[15px]">🎁</span>
+            {mineDrop ? <>Your surprise · opens for them {opensAt(p.unlockAt).toLowerCase()}</> : opened ? <>Surprise from {p.author.id === me.id ? "you" : first(p.author.name)} · opened {clock(p.unlockAt)}</> : <>Surprise drop</>}
+          </p>
+          {mineDrop && <div className="relative -mt-1 mb-2"><DropBanner unlockAt={p.unlockAt} /></div>}
+          <div className="relative">{contents}</div>
+        </div>
+      </div>
+    );
+  }
   return (
     <>
-      {mineDrop && <DropBanner unlockAt={p.unlockAt!} />}
-      {p.unlockAt && !mineDrop && new Date(p.unlockAt).getTime() <= clockNow && (
-        <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[var(--warm-soft)] px-2.5 py-1 text-[12.5px] font-semibold text-[#8a4a1c]">🎁 Surprise drop · opened {clock(p.unlockAt)}</p>
-      )}
       {p.kind === "answer" && p.prompt && <p className="mt-2.5 border-l-[3px] border-[var(--warm)] pl-3 text-[14px] leading-snug text-[var(--soft)]">{p.prompt}</p>}
       {p.kind === "checkin" && (
         <p className="mt-2.5 inline-flex items-center gap-2 rounded-full bg-[var(--brand-soft)] py-1.5 pl-1.5 pr-3.5 text-[14.5px] font-semibold text-[var(--brand-ink)]">
@@ -255,13 +279,7 @@ function Body({ p, me, clamp }: { p: Post; me: Person; clamp: boolean }) {
           {who === "You" ? "You're" : `${who} is`} okay{p.placeName ? ` · ${p.placeName}` : ""}
         </p>
       )}
-      {p.text && (
-        <p className={`mt-2.5 whitespace-pre-wrap text-[16.5px] leading-[1.45] ${clamp && long && !more ? "line-clamp-6" : ""}`}><Rich text={p.text} members={people} /></p>
-      )}
-      {clamp && long && !more && <button type="button" onClick={(e) => { e.stopPropagation(); setMore(true); }} className="mt-1 text-[15px] font-medium text-[var(--soft)]">Show more</button>}
-      {p.audioUrl && <VoiceNote src={p.audioUrl} seconds={p.audioSeconds} peaks={p.audioPeaks} mine={p.author.id === me.id} />}
-      {p.photoUrl && <Photo src={p.photoUrl} />}
-      {p.link && <LinkCard link={p.link} />}
+      {contents}
       {p.kind === "checkin" && !p.photoUrl && p.lat != null && p.lng != null && TOKEN && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={staticMap(p.lat, p.lng)} alt="Where they checked in" loading="lazy" className="mt-3 h-[130px] w-full rounded-[16px] bg-[var(--sunk)] object-cover" />
@@ -349,9 +367,13 @@ function Reveal({ p, me, onClose, onReact, onReply }: { p: Post | null; me: Pers
     navigator.vibrate?.([30, 50, 120]);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPhase("burst");
+  }, [shaken, ready, phase]);
+  // Its own timer: tying it to the effect above cancelled it the moment the phase changed.
+  useEffect(() => {
+    if (phase !== "burst") return;
     const t = window.setTimeout(() => setPhase("show"), 650);
     return () => window.clearTimeout(t);
-  }, [shaken, ready, phase]);
+  }, [phase]);
   const mine = p?.reactions.find((r) => r.userId === me.id)?.emoji ?? null;
   return (
     <AnimatePresence>
@@ -382,15 +404,19 @@ function Reveal({ p, me, onClose, onReact, onReply }: { p: Post | null; me: Pers
                   <p className="truncate text-[22px] font-bold leading-tight text-[#3d0f1b]">{p.author.name}</p>
                 </div>
               </div>
-              <div className="my-auto py-8">
-                {p.text && <motion.p initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="whitespace-pre-wrap text-center text-[28px] font-semibold leading-[1.25] tracking-[-0.02em] text-[#3d0f1b]"><Rich text={p.text} members={people} /></motion.p>}
+              <motion.div initial={{ opacity: 0, y: 30, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...spring, delay: 0.1 }} className="relative mx-auto my-auto w-full max-w-[420px] rounded-[28px] p-[3px] shadow-[0_30px_60px_-24px_rgba(120,20,50,.55)]" style={{ background: "linear-gradient(135deg,#f6b07a,#f08f87 52%,#d97aa6)" }}>
+              <span className="absolute -top-7 left-1/2 z-10 grid h-14 w-14 -translate-x-1/2 place-items-center rounded-full bg-white text-[30px] shadow-[0_8px_20px_-8px_rgba(120,20,50,.5)]">🎁</span>
+              <div className="relative overflow-hidden rounded-[25px] bg-[#fffaf6] px-5 pb-6 pt-10">
+                <span className="pointer-events-none absolute inset-x-0 top-0 h-2.5" style={{ background: "linear-gradient(90deg,#f6b07a,#f08f87,#d97aa6)" }} aria-hidden="true" />
+                {p.text && <motion.p initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }} className="whitespace-pre-wrap text-center text-[26px] font-semibold leading-[1.28] tracking-[-0.02em] text-[#3d0f1b]"><Rich text={p.text} members={people} /></motion.p>}
                 {p.photoUrl && (
-                  <motion.img initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.25 }} src={p.photoUrl} alt="" className="mt-6 max-h-[46vh] w-full rounded-[24px] object-cover shadow-[0_20px_40px_-18px_rgba(90,20,40,.5)]" />
+                  <motion.img initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.25 }} src={p.photoUrl} alt="" className={`${p.text ? "mt-5" : ""} max-h-[42vh] w-full rounded-[18px] object-cover`} />
                 )}
-                {p.audioUrl && <div className="mt-6 rounded-[22px] bg-white/80 p-2"><VoiceNote src={p.audioUrl} seconds={p.audioSeconds} peaks={p.audioPeaks} /></div>}
+                {p.audioUrl && <div className="mt-4"><VoiceNote src={p.audioUrl} seconds={p.audioSeconds} peaks={p.audioPeaks} /></div>}
                 {p.link && <div className="mt-5"><LinkCard link={p.link} /></div>}
               </div>
-              <div className="flex justify-center gap-2">
+              </motion.div>
+              <div className="mt-9 flex justify-center gap-2">
                 {EMOJI.map((e) => (
                   <motion.button key={e} type="button" whileTap={{ scale: 1.3 }} aria-label={`React ${e}`} aria-pressed={mine === e} onClick={() => { navigator.vibrate?.(10); onReact(e); }} className="grid h-12 w-12 place-items-center rounded-full text-[24px] shadow-sm" style={{ background: mine === e ? "#fff" : "rgba(255,255,255,.55)", boxShadow: mine === e ? "0 0 0 2px #d23a57" : undefined }}>{e}</motion.button>
                 ))}
@@ -752,16 +778,10 @@ export function Space({ state, me, refreshKey, bell, focusPost, onFocused, onChe
         ) : (
           <>
             <div className="flex min-h-[44px] min-w-0 flex-1 items-end rounded-[22px] bg-white ring-1 ring-[var(--line)] focus-within:ring-2 focus-within:ring-[var(--brand)]">
-              <textarea ref={bar} aria-label="Share with the family" rows={1} value={draft} maxLength={1000} onChange={(e) => { setDraft(e.target.value); tag.track(e.currentTarget); }} onBlur={() => window.setTimeout(tag.close, 150)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); quick(); } }} placeholder={`Share with ${state.circle.name}…`} className="max-h-28 min-h-[42px] min-w-0 flex-1 resize-none bg-transparent py-2.5 pl-4 text-[16px] leading-snug outline-none focus-visible:outline-none" />
-              <button type="button" aria-label="Attach" aria-expanded={attach} onClick={() => setAttach(!attach)} className="press grid h-[44px] w-[38px] flex-none place-items-center text-[var(--soft)]">
-                <motion.span animate={{ rotate: attach ? -45 : 0 }} transition={spring}><Paperclip size={21} /></motion.span>
+              <button type="button" aria-label="Attach" aria-expanded={attach} onClick={() => setAttach(!attach)} className="press grid h-[44px] w-[42px] flex-none place-items-center pl-1 text-[var(--soft)]">
+                {uploading ? <Spinner size={18} /> : <motion.span animate={{ rotate: attach ? -45 : 0 }} transition={spring}><Paperclip size={21} /></motion.span>}
               </button>
-              {!draft.trim() && (
-                <label className="press grid h-[44px] w-[40px] flex-none cursor-pointer place-items-center pr-1 text-[var(--soft)]" aria-label="Take a photo">
-                  <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => { photoFirst(e.target.files?.[0]); e.target.value = ""; }} />
-                  {uploading ? <Spinner size={18} /> : <Camera size={21} />}
-                </label>
-              )}
+              <textarea ref={bar} aria-label="Share with the family" rows={1} value={draft} maxLength={1000} onChange={(e) => { setDraft(e.target.value); tag.track(e.currentTarget); }} onBlur={() => window.setTimeout(tag.close, 150)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); quick(); } }} placeholder={`Share with ${state.circle.name}…`} className="max-h-28 min-h-[42px] min-w-0 flex-1 resize-none bg-transparent py-2.5 pl-0.5 pr-4 text-[16px] leading-snug outline-none focus-visible:outline-none" />
             </div>
             {draft.trim() || !micOk ? (
               <motion.button key="send" type="submit" aria-label="Post" disabled={sending || !draft.trim()} initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={spring} className="grid h-[42px] w-[42px] flex-none place-items-center rounded-full bg-[var(--brand)] text-white disabled:opacity-40">{sending ? <Spinner size={18} light /> : <ArrowUp size={20} />}</motion.button>
