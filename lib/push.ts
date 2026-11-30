@@ -21,6 +21,8 @@ export type Push = {
   urgent?: boolean;
   /** Not worth a sound: a reaction, an RSVP, someone leaving a place. Shows silently. */
   quiet?: boolean;
+  /** Who sent it, so the phone can show their face at once without asking the server. */
+  from?: { id: string; name: string | null; photoUrl: string | null; hue: number };
   /** A custom vibration, e.g. a heartbeat. */
   vibrate?: number[];
   /** Also keep it in the in-app inbox. */
@@ -86,7 +88,7 @@ async function toApps(userIds: string[], msg: Push) {
     to: d.token,
     title: msg.title,
     body: msg.body,
-    data: { url: msg.url ?? "/", kind: kind ?? null, tag: msg.tag ?? null, circleId: msg.note?.circleId ?? null, actorId: msg.note?.actorId ?? null, postId: msg.note?.postId ?? null },
+    data: { url: msg.url ?? "/", kind: kind ?? null, tag: msg.tag ?? null, circleId: msg.note?.circleId ?? null, actorId: msg.note?.actorId ?? null, postId: msg.note?.postId ?? null, from: msg.from ?? null },
     sound: msg.quiet ? null : "default",
     priority: msg.quiet ? "normal" : "high",
     channelId,

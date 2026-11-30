@@ -38,7 +38,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     title: note ? `${emoji} ${who}` : `${emoji} ${who} is thinking of you`,
     body: note || "Open FamCircle to send one back.",
     url,
-    tag: `buzz-${r.me.id}`,
+    // Each note is its own notification: a second one never replaces the first.
+    tag: `buzz-${r.me.id}-${Date.now().toString(36)}`,
+    from: { id: r.me.id, name: r.me.name, photoUrl: r.me.photoUrl, hue: r.me.hue },
     vibrate: HEARTBEAT,
     note: { kind: "buzz", circleId: id, actorId: r.me.id, text: note ? `sent ${emoji} “${note}”` : `is thinking of you ${emoji}` },
   });
