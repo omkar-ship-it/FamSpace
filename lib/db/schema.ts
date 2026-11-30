@@ -183,6 +183,19 @@ export const pushSubs = pgTable(
   (t) => [uniqueIndex("push_endpoint_idx").on(t.endpoint)]
 );
 
+/** Phones running the FamCircle app: an Expo push token each. */
+export const appDevices = pgTable(
+  "app_devices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    token: text("token").notNull(),
+    platform: text("platform").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("app_devices_token_idx").on(t.token), index("app_devices_user_idx").on(t.userId)]
+);
+
 /** Uploaded photos when no blob store is configured (local development). */
 export const files = pgTable("files", {
   id: uuid("id").primaryKey().defaultRandom(),

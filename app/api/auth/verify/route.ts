@@ -7,7 +7,7 @@ import { pickHue } from "@/lib/people";
 import { startSession } from "@/lib/session";
 
 export async function POST(req: Request) {
-  const b = await body<{ phone: string; code: string }>(req);
+  const b = await body<{ phone: string; code: string; app: boolean }>(req);
   const phone = normalPhone(String(b.phone ?? ""));
   const code = String(b.code ?? "").replace(/\D/g, "");
   if (!phone || code.length !== 6) return fail("Enter the 6-digit code.");
@@ -23,6 +23,6 @@ export async function POST(req: Request) {
 
   let [user] = await db.select().from(users).where(eq(users.phone, phone)).limit(1);
   if (!user) [user] = await db.insert(users).values({ phone, hue: pickHue() }).returning();
-  await startSession(user.id);
-  return json({ ok: true, onboarded: Boolean(user.name) });
+  const token = await startSession(user.id, b.app === true);
+  return json({ ok: true, onboarded: Boolean(user.name), ...(token ? { token } : {}) });
 }

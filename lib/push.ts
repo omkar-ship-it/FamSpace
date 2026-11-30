@@ -2,7 +2,7 @@ import * as webpush from "web-push";
 import { after } from "next/server";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { db } from "./db";
-import { memberships, notifications, pushSubs } from "./db/schema";
+import { appDevices, memberships, notifications, pushSubs } from "./db/schema";
 
 const ready = Boolean(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
 if (ready) webpush.setVapidDetails("mailto:hello@famcircle.app", process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!, process.env.VAPID_PRIVATE_KEY!);
@@ -48,6 +48,11 @@ async function deliver(userIds: string[], msg: Push) {
     const n = msg.note;
     await db.insert(notifications).values(userIds.map((userId) => ({ userId, circleId: n.circleId, actorId: n.actorId, kind: n.kind, postId: n.postId ?? null, text: n.text, url: msg.url ?? null }))).catch((e) => console.error("inbox:", e.message));
   }
+  await Promise.allSettled([toBrowsers(userIds, msg), toApps(userIds, msg)]);
+}
+
+/** Web push, for FamCircle on the web and installed as a PWA. */
+async function toBrowsers(userIds: string[], msg: Push) {
   if (!ready) return;
   const subs = await db.select().from(pushSubs).where(inArray(pushSubs.userId, userIds));
   const payload = { title: msg.title, body: msg.body, url: msg.url, tag: msg.tag, urgent: msg.urgent, vibrate: msg.vibrate };
@@ -61,4 +66,42 @@ async function deliver(userIds: string[], msg: Push) {
       }
     })
   );
+}
+
+/**
+ * The phone apps, through Expo's push service (APNs and FCM underneath).
+ * SOS and buzzes go on their own Android channels: SOS loud and urgent,
+ * a buzz with the heartbeat vibration.
+ */
+async function toApps(userIds: string[], msg: Push) {
+  const devices = await db.select().from(appDevices).where(inArray(appDevices.userId, userIds));
+  if (!devices.length) return;
+  const kind = msg.note?.kind;
+  const channelId = kind === "sos" ? "sos" : kind === "buzz" ? "buzz" : "default";
+  const messages = devices.map((d) => ({
+    to: d.token,
+    title: msg.title,
+    body: msg.body,
+    data: { url: msg.url ?? "/", kind: kind ?? null, tag: msg.tag ?? null, circleId: msg.note?.circleId ?? null, actorId: msg.note?.actorId ?? null, postId: msg.note?.postId ?? null },
+    sound: "default",
+    priority: "high",
+    channelId,
+    ttl: msg.urgent ? 3600 : 600,
+    ...(kind === "sos" || kind === "buzz" ? { interruptionLevel: "time-sensitive" } : {}),
+    ...(msg.tag ? { collapseId: msg.tag.slice(0, 64) } : {}),
+  }));
+  const headers: Record<string, string> = { "content-type": "application/json", accept: "application/json" };
+  if (process.env.EXPO_ACCESS_TOKEN) headers.authorization = `Bearer ${process.env.EXPO_ACCESS_TOKEN}`;
+  for (let i = 0; i < messages.length; i += 100) {
+    const batch = messages.slice(i, i + 100);
+    try {
+      const res = await fetch("https://exp.host/--/api/v2/push/send", { method: "POST", headers, body: JSON.stringify(batch) });
+      const out = (await res.json().catch(() => null)) as { data?: { status: string; details?: { error?: string } }[] } | null;
+      // Uninstalled apps: forget their tokens.
+      const gone = (out?.data ?? []).flatMap((t, j) => (t.status === "error" && t.details?.error === "DeviceNotRegistered" ? [batch[j].to] : []));
+      if (gone.length) await db.delete(appDevices).where(inArray(appDevices.token, gone));
+    } catch (e) {
+      console.error("expo push:", (e as Error).message);
+    }
+  }
 }
