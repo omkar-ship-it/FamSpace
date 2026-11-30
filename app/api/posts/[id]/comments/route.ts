@@ -19,6 +19,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const who = firstName(r.me.name);
   const mentioned = (await validMentions(r.post.circleId, b.mentions, r.me.id)).filter((m) => canSee(r.post, m));
   if (mentioned.length) await pushTo(mentioned, { title: `${who} mentioned you`, body: text.slice(0, 140), url, tag: `mention-${r.post.id}`, note: { kind: "mention", circleId: r.post.circleId, actorId: r.me.id, postId: r.post.id, text: `mentioned you in a reply: “${text.slice(0, 100)}”` } });
-  if (r.post.authorId !== r.me.id && !mentioned.includes(r.post.authorId)) await pushTo([r.post.authorId], { title: r.circleName, body: `${who}: ${text.slice(0, 100)}`, url, note: { kind: "reply", circleId: r.post.circleId, actorId: r.me.id, postId: r.post.id, text: `replied to your post: “${text.slice(0, 100)}”` } });
+  if (r.post.authorId !== r.me.id && !mentioned.includes(r.post.authorId)) await pushTo([r.post.authorId], { title: `💬 ${who} replied`, body: text.slice(0, 160), url, tag: `reply-${r.post.id}`, note: { kind: "reply", circleId: r.post.circleId, actorId: r.me.id, postId: r.post.id, text: `replied to your post: “${text.slice(0, 100)}”` } });
   return json({ id: c.id });
 }

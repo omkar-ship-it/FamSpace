@@ -39,7 +39,7 @@ export function releaseDue() {
         db.select({ name: circles.name }).from(circles).where(eq(circles.id, p.circleId)).limit(1),
       ]);
       const who = firstName(author?.name);
-      const msg = { title: `🎁 ${who}'s surprise drop just opened`, body: p.audioUrl ? "A voice note. Tap to listen." : p.photoUrl ? "A photo. Tap to see it." : p.linkUrl && !p.text ? "A link. Tap to open it." : (p.text ?? "").slice(0, 120), url: `/?c=${p.circleId}&tab=space&post=${p.id}`, tag: `drop-${p.id}`, note: { kind: "opened" as const, circleId: p.circleId, actorId: p.authorId, postId: p.id, text: `'s surprise drop just opened${circle ? ` in ${circle.name}` : ""}` } };
+      const msg = { title: `🎁 ${who}'s surprise drop just opened`, body: "It's ready. Tap to unwrap it 🎉", url: `/?c=${p.circleId}&tab=space&post=${p.id}`, tag: `drop-${p.id}`, note: { kind: "opened" as const, circleId: p.circleId, actorId: p.authorId, postId: p.id, text: `'s surprise drop just opened${circle ? ` in ${circle.name}` : ""}` } };
       if (p.audience) await pushTo(p.audience.filter((x) => x !== p.authorId), msg);
       else await pushCircle(p.circleId, p.authorId, msg);
       // And the writer hears that it landed.

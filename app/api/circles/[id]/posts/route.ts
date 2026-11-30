@@ -75,18 +75,20 @@ export async function POST(req: Request, { params }: P) {
     })
     .returning();
   const who = firstName(r.me.name);
+  // On the lock screen: who, in which circle, and what, the way a message reads.
+  const title = kind === "checkin" ? `✅ ${who} is okay` : `${who} · ${r.circleName ?? "FamCircle"}`;
   const msg =
     kind === "checkin"
-      ? `${who} checked in${p.placeName ? ` at ${p.placeName}` : ""}. All good.`
+      ? `${p.placeName ? `At ${p.placeName}` : "Checked in"}${text ? ` · “${text.slice(0, 80)}”` : ""}`
       : kind === "answer"
-        ? `${who} answered today's question`
+        ? `Answered today's question`
         : audioUrl
-          ? `${who} sent a voice note${audioSeconds ? ` (${Math.floor(audioSeconds / 60)}:${String(audioSeconds % 60).padStart(2, "0")})` : ""}`
+          ? `🎙 Voice note${audioSeconds ? ` · ${Math.floor(audioSeconds / 60)}:${String(audioSeconds % 60).padStart(2, "0")}` : ""}`
         : photoUrl
-          ? `${who} shared a moment${text ? `: ${text.slice(0, 80)}` : ""}`
+          ? `📷 ${text ? text.slice(0, 100) : "Shared a photo"}`
         : link && !text
-          ? `${who} shared a link: ${link.title ?? link.site}`
-          : `${who}: ${text.slice(0, 100)}`;
+          ? `🔗 ${link.title ?? link.site}`
+          : text.slice(0, 160);
   const url = `/?c=${id}&tab=space&post=${p.id}`;
   const kindOf = kind === "checkin" ? "checkin" : audioUrl ? "voice" : photoUrl ? "photo" : "post";
   const line =
@@ -106,7 +108,7 @@ export async function POST(req: Request, { params }: P) {
 
   // People who were tagged hear "mentioned you"; everyone else hears the usual.
   const mentioned = (await validMentions(id, b.mentions, r.me.id)).filter((m) => !chosen || chosen.includes(m));
-  await tell({ title: r.circleName ?? "FamCircle", body: msg, url, tag: `post-${id}`, note: { kind: kindOf, circleId: id, actorId: r.me.id, postId: p.id, text: line } }, mentioned);
+  await tell({ title, body: msg, url, tag: `post-${p.id}`, note: { kind: kindOf, circleId: id, actorId: r.me.id, postId: p.id, text: line } }, mentioned);
   if (mentioned.length) await pushTo(mentioned, { title: `${who} mentioned you`, body: text ? text.slice(0, 140) : msg, url, tag: `mention-${p.id}`, note: { kind: "mention", circleId: id, actorId: r.me.id, postId: p.id, text: `mentioned you${text ? `: “${text.slice(0, 100)}”` : ""}` } });
   return json({ id: p.id });
 }

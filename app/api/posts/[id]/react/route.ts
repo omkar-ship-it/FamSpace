@@ -16,7 +16,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   await db.delete(reactions).where(and(eq(reactions.postId, r.post.id), eq(reactions.userId, r.me.id)));
   if (emoji && OK.includes(emoji)) {
     await db.insert(reactions).values({ postId: r.post.id, userId: r.me.id, emoji });
-    if (r.post.authorId !== r.me.id) await pushTo([r.post.authorId], { title: r.circleName, body: `${firstName(r.me.name)} reacted ${emoji}`, url: `/?c=${r.post.circleId}&tab=space&post=${r.post.id}`, tag: `rx-${r.post.id}`, note: { kind: "reaction", circleId: r.post.circleId, actorId: r.me.id, postId: r.post.id, text: `reacted ${emoji} to your post` } });
+    if (r.post.authorId !== r.me.id) await pushTo([r.post.authorId], { title: `${firstName(r.me.name)} reacted ${emoji}`, body: r.post.text ? `To “${r.post.text.slice(0, 80)}”` : `To your post in ${r.circleName}`, quiet: true, url: `/?c=${r.post.circleId}&tab=space&post=${r.post.id}`, tag: `rx-${r.post.id}`, note: { kind: "reaction", circleId: r.post.circleId, actorId: r.me.id, postId: r.post.id, text: `reacted ${emoji} to your post` } });
   }
   return json({ ok: true });
 }

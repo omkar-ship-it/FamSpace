@@ -18,7 +18,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   await db.delete(eventRsvps).where(and(eq(eventRsvps.eventId, id), eq(eventRsvps.userId, r.me.id)));
   if (status === "going" || status === "no") {
     await db.insert(eventRsvps).values({ eventId: id, userId: r.me.id, status });
-    if (e.createdBy !== r.me.id) await pushTo([e.createdBy], { title: `${e.emoji} ${e.title}`, body: `${firstName(r.me.name)} ${status === "going" ? "is in 🙌" : "can't make it"}`, url: `/?c=${e.circleId}&tab=calendar&event=${e.id}`, tag: `rsvp-${e.id}-${r.me.id}`, note: { kind: "plan", circleId: e.circleId, actorId: r.me.id, text: status === "going" ? `is in for ${e.emoji} ${e.title} 🙌` : `can't make ${e.emoji} ${e.title}` } });
+    if (e.createdBy !== r.me.id) await pushTo([e.createdBy], { title: `${e.emoji} ${e.title}`, body: `${firstName(r.me.name)} ${status === "going" ? "is in 🙌" : "can't make it"}`, url: `/?c=${e.circleId}&tab=calendar&event=${e.id}`, tag: `rsvp-${e.id}-${r.me.id}`, quiet: true, note: { kind: "plan", circleId: e.circleId, actorId: r.me.id, text: status === "going" ? `is in for ${e.emoji} ${e.title} 🙌` : `can't make ${e.emoji} ${e.title}` } });
   }
   return json({ ok: true });
 }

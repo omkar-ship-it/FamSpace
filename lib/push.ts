@@ -19,6 +19,8 @@ export type Push = {
   url?: string;
   tag?: string;
   urgent?: boolean;
+  /** Not worth a sound: a reaction, an RSVP, someone leaving a place. Shows silently. */
+  quiet?: boolean;
   /** A custom vibration, e.g. a heartbeat. */
   vibrate?: number[];
   /** Also keep it in the in-app inbox. */
@@ -44,11 +46,13 @@ export async function pushCircle(circleId: string, exceptUserId: string, msg: Pu
 
 async function deliver(userIds: string[], msg: Push) {
   if (!userIds.length) return;
-  if (msg.note) {
+  // Phones first, the in-app inbox alongside: nobody waits on the other.
+  const inbox = async () => {
+    if (!msg.note) return;
     const n = msg.note;
     await db.insert(notifications).values(userIds.map((userId) => ({ userId, circleId: n.circleId, actorId: n.actorId, kind: n.kind, postId: n.postId ?? null, text: n.text, url: msg.url ?? null }))).catch((e) => console.error("inbox:", e.message));
-  }
-  await Promise.allSettled([toBrowsers(userIds, msg), toApps(userIds, msg)]);
+  };
+  await Promise.allSettled([toApps(userIds, msg), toBrowsers(userIds, msg), inbox()]);
 }
 
 /** Web push, for FamCircle on the web and installed as a PWA. */
@@ -77,14 +81,14 @@ async function toApps(userIds: string[], msg: Push) {
   const devices = await db.select().from(appDevices).where(inArray(appDevices.userId, userIds));
   if (!devices.length) return;
   const kind = msg.note?.kind;
-  const channelId = kind === "sos" ? "sos" : kind === "buzz" ? "buzz" : "default";
+  const channelId = kind === "sos" ? "sos" : kind === "buzz" ? "buzz" : msg.quiet ? "quiet" : "default";
   const messages = devices.map((d) => ({
     to: d.token,
     title: msg.title,
     body: msg.body,
     data: { url: msg.url ?? "/", kind: kind ?? null, tag: msg.tag ?? null, circleId: msg.note?.circleId ?? null, actorId: msg.note?.actorId ?? null, postId: msg.note?.postId ?? null },
-    sound: "default",
-    priority: "high",
+    sound: msg.quiet ? null : "default",
+    priority: msg.quiet ? "normal" : "high",
     channelId,
     ttl: msg.urgent ? 3600 : 600,
     ...(kind === "sos" || kind === "buzz" ? { interruptionLevel: "time-sensitive" } : {}),

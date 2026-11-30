@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { after } from "next/server";
 import { db } from "./db";
-import { circles, eventRsvps, events, users } from "./db/schema";
+import { eventRsvps, events, users } from "./db/schema";
 import { nextOccurrence, type Repeat } from "./occur";
 import { pushCircle, pushTo } from "./push";
 import { firstName } from "./people";
@@ -54,9 +54,8 @@ export function remindDue() {
 
 /** Tell the people involved that a plan was added. */
 export async function announcePlan(e: typeof events.$inferSelect, creator: { id: string; name: string | null }) {
-  const [c] = await db.select({ name: circles.name }).from(circles).where(eq(circles.id, e.circleId)).limit(1);
   const who = firstName(creator.name);
-  const msg = { title: c?.name ?? "FamCircle", body: `${who} added ${e.emoji} ${e.title} · ${whenLabel(e.startsAt, e.allDay)}`, url: `/?c=${e.circleId}&tab=calendar&event=${e.id}`, tag: `plan-new-${e.id}`, note: { kind: "plan" as const, circleId: e.circleId, actorId: creator.id, text: `added ${e.emoji} ${e.title} · ${whenLabel(e.startsAt, e.allDay)}` } };
+  const msg = { title: `📅 ${who} added a plan`, body: `${e.emoji} ${e.title} · ${whenLabel(e.startsAt, e.allDay)}`, url: `/?c=${e.circleId}&tab=calendar&event=${e.id}`, tag: `plan-new-${e.id}`, note: { kind: "plan" as const, circleId: e.circleId, actorId: creator.id, text: `added ${e.emoji} ${e.title} · ${whenLabel(e.startsAt, e.allDay)}` } };
   if (e.audience) await pushTo(e.audience.filter((x) => x !== creator.id), msg);
   else await pushCircle(e.circleId, creator.id, msg);
 }
