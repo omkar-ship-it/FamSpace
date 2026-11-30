@@ -1,9 +1,9 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUp, Camera, ImagePlus, Lock, Link2, Users, Mic, MoreHorizontal, Paperclip, SmilePlus, Trash2, X } from "lucide-react";
+import { ArrowUp, Camera, ImagePlus, Lock, Link2, Users, MessageCircle, Mic, MoreHorizontal, Paperclip, SmilePlus, Trash2, X } from "lucide-react";
 import { MentionList, Rich, useMentions } from "./Mentions";
-import { AudienceTag, Burst, DropBanner, SealedDrop, audienceLabel, opensAt } from "./Delight";
+import { Burst, DropBanner, SealedDrop, audienceLabel, opensAt } from "./Delight";
 import { LiveBars, VoiceNote, canRecord, mmss, useRecorder, MAX_SECONDS } from "./Voice";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ago, api, clock, dayLabel, first, upload, useNow, usePoll, type CircleState, type Member, type Person, type Post } from "./client";
@@ -227,11 +227,11 @@ function Reactions({ p, meId, onReact }: { p: Post; meId: string; onReact: (e: s
   );
 }
 
-function Photo({ src }: { src: string }) {
+function Photo({ src, bleed = false }: { src: string; bleed?: boolean }) {
   const [tall, setTall] = useState(false);
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt="" loading="lazy" onLoad={(e) => setTall(e.currentTarget.naturalHeight > e.currentTarget.naturalWidth * 1.25)} className={`mt-3 w-full rounded-[16px] bg-[var(--sunk)] object-cover ${tall ? "aspect-[4/5]" : "max-h-[460px]"}`} />
+    <img src={src} alt="" loading="lazy" onLoad={(e) => setTall(e.currentTarget.naturalHeight > e.currentTarget.naturalWidth * 1.25)} className={`${bleed ? "-mx-4 mt-3.5 block w-[calc(100%+2rem)] max-w-none" : "mt-3 w-full rounded-[16px]"} bg-[var(--sunk)] object-cover ${tall ? "aspect-[4/5]" : "max-h-[480px]"}`} />
   );
 }
 
@@ -249,7 +249,7 @@ function Body({ p, me, clamp }: { p: Post; me: Person; clamp: boolean }) {
       )}
       {clamp && long && !more && <button type="button" onClick={(e) => { e.stopPropagation(); setMore(true); }} className="mt-1 text-[15px] font-medium text-[var(--soft)]">Show more</button>}
       {p.audioUrl && <VoiceNote src={p.audioUrl} seconds={p.audioSeconds} peaks={p.audioPeaks} mine={p.author.id === me.id} />}
-      {p.photoUrl && <Photo src={p.photoUrl} />}
+      {p.photoUrl && <Photo src={p.photoUrl} bleed={clamp && !p.unlockAt} />}
       {p.link && <LinkCard link={p.link} />}
     </>
   );
@@ -294,12 +294,11 @@ function Header({ p, me, onDelete }: { p: Post; me: Person; onDelete?: () => voi
   const [sure, setSure] = useState(false);
   const mine = p.author.id === me.id;
   return (
-    <header className="flex items-center gap-3">
+    <header className="flex items-center gap-[11px]">
       <Avatar p={p.author} size={38} />
-      <p className="min-w-0 flex-1 truncate text-[15.5px]">
-        <span className="font-semibold">{mine ? "You" : p.author.name}</span>
-        <span className="text-[var(--faint)]"> · {ago(p.createdAt).replace(" ago", "")}</span>
-        {aud && <AudienceTag label={aud} />}
+      <p className="min-w-0 flex-1">
+        <span className="block truncate text-[15px] font-semibold tracking-[-0.005em]">{mine ? "You" : p.author.name}</span>
+        <span className="flex items-center gap-1.5 text-[12.5px] text-[var(--faint)]">{ago(p.createdAt)}{aud && <span className="inline-flex min-w-0 items-center gap-1 truncate"><Lock size={10} />{aud}</span>}</span>
       </p>
       {mine && onDelete && (
         <span className="relative">
@@ -327,10 +326,9 @@ function PostCard({ p, me, onOpen, onReact, onDelete, onUnwrap, burst, wrapped }
 }
 
 function OpenCard({ p, me, onOpen, onReact, onDelete, burst }: { p: Post; me: Person; onOpen: () => void; onReact: (e: string) => void; onDelete: () => void; burst: boolean }) {
-  const last = p.comments.at(-1);
   const repliers = [...new Map(p.comments.map((c) => [c.author.id, c.author])).values()].slice(-3);
   return (
-    <motion.article layout="position" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98 }} transition={spring} onClick={onOpen} className="relative cursor-pointer rounded-[24px] bg-white px-4 pb-2 pt-4 transition-shadow hover:shadow-[0_6px_24px_-12px_rgba(0,0,0,.18)]">
+    <motion.article layout="position" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98 }} transition={spring} onClick={onOpen} className="relative cursor-pointer overflow-hidden rounded-[22px] bg-white px-4 pb-2.5 pt-[15px] ring-1 ring-[rgba(22,32,27,.07)] transition-shadow hover:shadow-[0_6px_24px_-12px_rgba(0,0,0,.14)]">
       <Burst show={burst} />
       <Header p={p} me={me} onDelete={onDelete} />
       <Body p={p} me={me} clamp />
@@ -338,11 +336,10 @@ function OpenCard({ p, me, onOpen, onReact, onDelete, burst }: { p: Post; me: Pe
         <Reactions p={p} meId={me.id} onReact={onReact} />
         <span className="flex-1" />
         <span className="flex flex-none items-center gap-2 text-[14px]">
-          {repliers.length > 0 && <span className="flex -space-x-1.5">{repliers.map((a) => <Avatar key={a.id} p={a} size={22} ring={2} />)}</span>}
-          <span className="font-semibold text-[var(--brand)]">{p.comments.length ? `${p.comments.length} ${p.comments.length === 1 ? "reply" : "replies"}` : "Reply"}</span>
+          {repliers.length > 0 && <span className="flex -space-x-1.5">{repliers.map((a) => <Avatar key={a.id} p={a} size={20} ring={1.5} />)}</span>}
+          <span className="flex items-center gap-1.5 font-semibold" style={{ color: p.comments.length ? "var(--brand)" : "var(--faint)" }}><MessageCircle size={16} />{p.comments.length ? `${p.comments.length} ${p.comments.length === 1 ? "reply" : "replies"}` : "Reply"}</span>
         </span>
       </footer>
-      {last && <p className="-mt-0.5 pb-1 text-right text-[12.5px] text-[var(--faint)]">Active {ago(last.createdAt)}</p>}
     </motion.article>
   );
 }
@@ -446,22 +443,33 @@ function Reveal({ p, me, onClose, onReact, onReply }: { p: Post | null; me: Pers
   );
 }
 
-/** Arrivals, departures, joins, SOS history: a quiet timeline, not cards. */
+const EVENT: Record<string, { icon: string; bg: string }> = {
+  arrived: { icon: "📍", bg: "var(--brand-soft)" },
+  left: { icon: "👋", bg: "var(--sunk)" },
+  joined: { icon: "🎉", bg: "var(--warm-soft)" },
+  sos: { icon: "🚨", bg: "var(--sos-soft)" },
+};
+
+/** Arrivals, departures, joins and SOS history on one soft card: lighter than a post, but with a surface of its own. */
 function Activity({ items, me }: { items: Post[]; me: Person }) {
   return (
-    <ul className="px-2 py-1">
-      {items.map((p) => {
+    <ul className="rounded-[20px] bg-white/75 px-3.5 py-1 ring-1 ring-[rgba(22,32,27,.07)]">
+      {items.map((p, i) => {
         const who = p.author.id === me.id ? "You" : first(p.author.name);
+        const e = EVENT[p.kind] ?? EVENT.joined;
         const line =
           p.kind === "arrived" ? <>arrived at <b className="font-semibold text-[var(--brand)]">{p.placeName}</b></>
-          : p.kind === "left" ? <>left {p.placeName}</>
+          : p.kind === "left" ? <>left <b className="font-semibold text-[var(--ink)]">{p.placeName}</b></>
           : p.kind === "joined" ? <>{p.text ?? "joined"}</>
-          : <>sent an SOS{p.placeName ? ` near ${p.placeName}` : ""} · <span style={{ color: p.resolvedAt ? "var(--brand)" : "var(--sos)" }}>{p.resolvedAt ? "safe now" : "open"}</span></>;
+          : <>sent an SOS{p.placeName ? ` near ${p.placeName}` : ""}</>;
         return (
-          <li key={p.id} className="flex items-center gap-2.5 py-1.5 text-[14px] text-[var(--soft)]">
-            <span className="grid h-6 w-6 flex-none place-items-center rounded-full text-[12px]" style={{ background: p.kind === "sos" ? "var(--sos-soft)" : "var(--brand-soft)" }}>{p.kind === "arrived" ? "📍" : p.kind === "left" ? "↗" : p.kind === "joined" ? "👋" : "🚨"}</span>
-            <span className="min-w-0 flex-1 truncate"><span className="font-semibold text-[var(--ink)]">{who}</span> {line}</span>
-            <span className="num flex-none text-[12.5px] text-[var(--faint)]">{clock(p.createdAt)}</span>
+          <li key={p.id} className={`flex items-center gap-3 py-2.5 ${i ? "border-t border-[var(--line)]" : ""}`}>
+            <span className="grid h-[30px] w-[30px] flex-none place-items-center rounded-full text-[14px]" style={{ background: e.bg }}>{e.icon}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] leading-snug text-[var(--soft)]"><b className="font-semibold text-[var(--ink)]">{who}</b> {line}</span>
+              {p.kind === "sos" && <span className="mt-1 inline-block rounded-full px-2 py-0.5 text-[12px] font-semibold" style={{ background: p.resolvedAt ? "var(--brand-soft)" : "var(--sos-soft)", color: p.resolvedAt ? "var(--brand)" : "var(--sos)" }}>{p.resolvedAt ? "Safe now" : "Still open"}</span>}
+            </span>
+            <span className="num flex-none text-[12px] text-[var(--faint)]">{clock(p.createdAt)}</span>
           </li>
         );
       })}
@@ -732,9 +740,9 @@ export function Space({ state, me, refreshKey, bell, focusPost, onFocused, onChe
         )}
 
         {days.map((d) => (
-          <section key={d.day} className="mt-5 first:mt-1">
-            <h2 className="mb-2 px-2 text-[13px] font-semibold text-[var(--faint)]">{d.day}</h2>
-            <div className="space-y-2.5">
+          <section key={d.day} className="mt-7 first:mt-3">
+            <h2 className="mb-2.5 px-1.5 text-[12px] font-semibold uppercase tracking-[0.09em] text-[var(--faint)]">{d.day}</h2>
+            <div className="space-y-3.5">
               <AnimatePresence initial={false}>
                 {d.blocks.map((b) =>
                   b.t === "post" ? (
