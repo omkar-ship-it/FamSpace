@@ -56,7 +56,10 @@ export function prefetch(url: string) {
 }
 
 /** Polls a URL; refresh() fetches now. Pauses while the tab is hidden. */
-export function usePoll<T>(url: string | null, every: number) {
+export function usePoll<T>(url: string | null, every: number, merge?: (fresh: T) => T) {
+  // Fresh data from the server is laid under what's still on its way there.
+  const mergeRef = useRef(merge);
+  useEffect(() => { mergeRef.current = merge; }, [merge]);
   const [data, setDataRaw] = useState<T | null>(() => (url ? ((cache.get(url) as T) ?? null) : null));
   const setData = useCallback((v: T | null | ((d: T | null) => T | null)) => {
     setDataRaw((d) => {
@@ -70,7 +73,8 @@ export function usePoll<T>(url: string | null, every: number) {
   const refresh = useCallback(async () => {
     if (!url) return;
     try {
-      const d = await api<T>(url);
+      const fresh = await api<T>(url);
+      const d = mergeRef.current ? mergeRef.current(fresh) : fresh;
       cache.set(url, d);
       if (live.current === url) { setData(d); setError(null); }
     } catch (e) {
