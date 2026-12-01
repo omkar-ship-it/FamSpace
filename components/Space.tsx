@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUp, Camera, ImagePlus, Lock, Link2, Users, MessageCircle, Mic, MoreHorizontal, Paperclip, SmilePlus, Trash2, X } from "lucide-react";
+import { ArrowUp, Camera, Check, ImagePlus, Lock, Link2, Users, MessageCircle, Mic, MoreHorizontal, Paperclip, SmilePlus, Trash2, X } from "lucide-react";
 import { MentionList, Rich, useMentions } from "./Mentions";
 import { Burst, DropBanner, SealedDrop, audienceLabel, opensAt } from "./Delight";
 import { LiveBars, VoiceNote, canRecord, mmss, useRecorder, MAX_SECONDS } from "./Voice";
@@ -62,8 +62,19 @@ function whenChoices(now: number) {
 export function Composer({ open, onClose, circleId, prompt, onPosted, seedText = "", seedPhoto = null, meId = "", start = null, seedUnlock = null }: { seedUnlock?: Date | null; meId?: string; open: boolean; onClose: () => void; circleId: string; prompt: string | null; onPosted: () => void; seedText?: string; seedPhoto?: string | null; start?: ComposeStart }) {
   const [text, setText] = useState(seedText);
   const [photo, setPhoto] = useState<string | null>(seedPhoto);
-  const [busy, setBusy] = useState<"photo" | "post" | null>(null);
+  const [busy, setBusy] = useState<"photo" | "voice" | "post" | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  /** A voice note to go with it (or inside the surprise). */
+  const [audio, setAudio] = useState<{ url: string; seconds: number; peaks: string } | null>(null);
+  const rec = useRecorder((m) => setErr(m));
+  const stopVoice = async () => {
+    const r = await rec.stop();
+    if (!r) { setErr("Too short. Hold on a little longer."); return; }
+    setBusy("voice"); setErr(null);
+    try { setAudio({ url: await upload(r.blob), seconds: r.seconds, peaks: r.peaks }); }
+    catch (e) { setErr((e as Error).message); }
+    setBusy((b) => (b === "voice" ? null : b));
+  };
   const say = useToast();
   const box = useRef<HTMLTextAreaElement>(null);
   const people = useContext(People);
@@ -105,18 +116,18 @@ export function Composer({ open, onClose, circleId, prompt, onPosted, seedText =
   const post = async () => {
     setBusy("post"); setErr(null);
     try {
-      await api(`/api/circles/${circleId}/posts`, { body: { kind: prompt ? "answer" : "moment", text, photoUrl: photo, link: link?.url ?? (linkText.trim() || null), mentions: tag.ids(text), audience: who, unlockAt: unlock?.toISOString() ?? null } });
-      setText(""); setPhoto(null); setLinkText(""); setLink(null); setBusy(null); onClose(); onPosted();
+      await api(`/api/circles/${circleId}/posts`, { body: { kind: prompt ? "answer" : "moment", text, photoUrl: photo, audioUrl: audio?.url ?? null, audioSeconds: audio?.seconds ?? null, audioPeaks: audio?.peaks ?? null, link: link?.url ?? (linkText.trim() || null), mentions: tag.ids(text), audience: who, unlockAt: unlock?.toISOString() ?? null } });
+      setText(""); setPhoto(null); setAudio(null); setLinkText(""); setLink(null); setBusy(null); onClose(); onPosted();
       say(unlock ? `Surprise set. It opens ${opensAt(unlock.toISOString()).toLowerCase()} 🎁` : who ? `Shared with ${who.length === 1 ? first(others.find((m) => m.id === who[0])?.name) : `${who.length} people`}` : "Shared");
     } catch (e) { setErr((e as Error).message); setBusy(null); }
   };
-  const ready = (text.trim() || photo || linkText.trim()) && busy === null && !(panel === "when" && !unlock);
+  const ready = (text.trim() || photo || audio || linkText.trim()) && busy === null && !rec.recording && !(panel === "when" && !unlock);
   const surprise = Boolean(unlock) || panel === "when";
   const chip = (on: boolean) => ({ background: on ? "var(--brand)" : "var(--card)", color: on ? "#fff" : "var(--ink)" });
 
   return (
     <Sheet open={open} onClose={onClose} title={prompt ? "Answer" : surprise ? "Surprise drop 🎁" : "New post"}>
-      {surprise && !unlock && <p className="mb-3 rounded-[16px] px-4 py-3 text-[14px] leading-snug text-white" style={{ background: "linear-gradient(135deg,#f6b07a,#e08a9c)" }}>Put a note, a photo or a link in the box. It stays wrapped with a countdown, and opens by itself at the time you pick.</p>}
+      {surprise && !unlock && <p className="mb-3 rounded-[16px] px-4 py-3 text-[14px] leading-snug text-white" style={{ background: "linear-gradient(135deg,#f6b07a,#e08a9c)" }}>Put a note, a voice message, a photo or a link in the box. It stays wrapped with a countdown, and opens by itself at the time you pick.</p>}
       {prompt && <p className="mb-3 rounded-[16px] bg-[var(--warm-soft)] px-4 py-3 text-[16px] font-semibold leading-snug text-[#6b3a0e]">{prompt}</p>}
       <div className="relative"><MentionList open={tag.open} matches={tag.matches} onPick={(m) => box.current && setText(tag.pick(box.current, m))} /></div>
       <textarea ref={box} aria-label="Write something" rows={3} maxLength={1000} value={text} onChange={(e) => { setText(e.target.value); tag.track(e.currentTarget); }} placeholder={surprise ? "Write the surprise…" : prompt ? "Your answer…" : "What's happening?"} className="w-full resize-none bg-transparent text-[18px] leading-snug outline-none placeholder:text-[var(--faint)] focus-visible:outline-none" />
@@ -127,6 +138,22 @@ export function Composer({ open, onClose, circleId, prompt, onPosted, seedText =
           <button type="button" aria-label="Remove photo" onClick={() => setPhoto(null)} className="absolute right-2.5 top-2.5 grid h-8 w-8 place-items-center rounded-full bg-black/55 text-white"><X size={16} /></button>
         </div>
       )}
+      {rec.recording ? (
+        <div className="mt-2.5 flex items-center gap-2.5 rounded-[20px] bg-white px-3 py-2 ring-1 ring-[var(--line)]" role="status" aria-label="Recording">
+          <button type="button" aria-label="Discard voice note" onClick={() => rec.cancel()} className="press grid h-9 w-9 flex-none place-items-center rounded-full bg-[var(--sunk)] text-[var(--soft)]"><Trash2 size={17} /></button>
+          <span className="sos-pulse h-2.5 w-2.5 flex-none rounded-full bg-[var(--sos)]" />
+          <span className="num w-10 flex-none text-[15px] font-semibold">{mmss(rec.seconds)}</span>
+          <LiveBars levels={rec.live} />
+          <button type="button" aria-label="Done recording" onClick={stopVoice} className="press grid h-9 w-9 flex-none place-items-center rounded-full bg-[var(--brand)] text-white"><Check size={18} /></button>
+        </div>
+      ) : busy === "voice" ? (
+        <p className="mt-2.5 flex items-center gap-2.5 rounded-[20px] bg-[var(--sunk)] px-3.5 py-3 text-[14px] text-[var(--soft)]"><Spinner size={16} />Adding your voice note…</p>
+      ) : audio ? (
+        <div>
+          <VoiceNote src={audio.url} seconds={audio.seconds} peaks={audio.peaks} mine />
+          <button type="button" onClick={() => setAudio(null)} className="ml-auto mt-1.5 flex items-center gap-1 px-1.5 text-[13px] font-semibold text-[var(--soft)]"><X size={14} />Remove voice note</button>
+        </div>
+      ) : null}
       {(showLink || linkText) && (
         <div className="mt-2">
           <label className="flex items-center gap-2 rounded-[14px] bg-white px-3 ring-1 ring-[var(--line)] focus-within:ring-2 focus-within:ring-[var(--brand)]">
@@ -144,6 +171,7 @@ export function Composer({ open, onClose, circleId, prompt, onPosted, seedText =
           <input type="file" accept="image/*" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
           {busy === "photo" ? <Spinner size={15} /> : <ImagePlus size={16} className="text-[var(--brand)]" />}{photo ? "Change photo" : "Photo"}
         </label>
+        {canRecord() && <button type="button" disabled={rec.recording || busy === "voice"} onClick={() => { setAudio(null); rec.start(); }} aria-pressed={Boolean(audio)} className="press flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-[14.5px] font-medium" style={chip(Boolean(audio) || rec.recording)}><Mic size={16} />{audio ? "Re-record" : rec.recording ? "Recording…" : "Voice"}</button>}
         <button type="button" onClick={() => { if (showLink) { setShowLink(false); setLinkText(""); setLink(null); } else setShowLink(true); }} aria-pressed={showLink} className="press flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-[14.5px] font-medium" style={chip(showLink || Boolean(linkText))}><Link2 size={16} />Link</button>
         <button type="button" onClick={() => setPanel(panel === "who" ? null : "who")} aria-expanded={panel === "who"} className="press flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-[14.5px] font-medium" style={chip(Boolean(who))}>
           {who ? <Lock size={14} /> : <Users size={15} />}{who ? (who.length === 1 ? `Only ${first(others.find((m) => m.id === who[0])?.name)}` : `${who.length} people`) : "Everyone"}

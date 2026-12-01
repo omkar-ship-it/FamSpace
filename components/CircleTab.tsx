@@ -2,10 +2,10 @@
 
 import MapGL, { Layer, Source, type MapRef } from "react-map-gl/mapbox";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, ChevronRight, Copy, LocateFixed, LogOut, Plus, QrCode, RefreshCw, Share2, X } from "lucide-react";
+import { Check, ChevronRight, Copy, LocateFixed, LogOut, MapPin, Plus, QrCode, RefreshCw, Search, Share2, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
-import { useMemo, useRef, useState } from "react";
-import { api, useNow, type CircleState, type CircleSummary, type PlaceKind } from "./client";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api, searchPlaces, useNow, type CircleState, type CircleSummary, type Found, type PlaceKind } from "./client";
 import type { Pos } from "./sharing";
 import { Avatar, PLACE_ICON, Sheet, Spinner, Toggle, useToast } from "./ui";
 
@@ -27,6 +27,25 @@ function PlaceSheet({ open, onClose, circleId, myPos, onSaved }: { open: boolean
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const say = useToast();
+  // Search: find the office or school by name instead of dragging the map across town.
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState<Found[]>([]);
+  const [searching, setSearching] = useState(false);
+  useEffect(() => {
+    const text = q.trim();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clearing results when the query is cleared
+    if (text.length < 2) { setFound([]); return; }
+    let on = true;
+    setSearching(true);
+    const t = window.setTimeout(() => { searchPlaces(text, myPos ?? center).then((r) => { if (on) { setFound(r); setSearching(false); } }); }, 300);
+    return () => { on = false; window.clearTimeout(t); };
+  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+  const choose = (f: Found) => {
+    setCenter({ lat: f.lat, lng: f.lng });
+    map.current?.flyTo({ center: [f.lng, f.lat], zoom: 16.5, duration: 800 });
+    if (!name.trim()) setName(f.name);
+    setQ(""); setFound([]);
+  };
   const geo = useMemo(() => ({ type: "Feature" as const, properties: {}, geometry: { type: "Polygon" as const, coordinates: [ring(center.lat, center.lng, radius)] } }), [center, radius]);
   const save = async () => {
     setBusy(true); setErr(null);
@@ -37,6 +56,23 @@ function PlaceSheet({ open, onClose, circleId, myPos, onSaved }: { open: boolean
   };
   return (
     <Sheet open={open} onClose={onClose} title="Add a place" wide>
+      <label className="mb-2.5 flex items-center gap-2 rounded-[16px] bg-white px-3 ring-1 ring-[var(--line)] focus-within:ring-2 focus-within:ring-[var(--brand)]">
+        <Search size={18} className="flex-none text-[var(--soft)]" />
+        <input aria-label="Search an address or place" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search an address or place" autoComplete="off" className="min-h-[48px] min-w-0 flex-1 bg-transparent text-[16px] outline-none" />
+        {searching ? <Spinner size={16} /> : q && <button type="button" aria-label="Clear search" onClick={() => { setQ(""); setFound([]); }} className="grid h-7 w-7 place-items-center rounded-full bg-[var(--sunk)]"><X size={14} /></button>}
+      </label>
+      {found.length > 0 ? (
+        <ul className="mb-2.5 overflow-hidden rounded-[18px] bg-white" role="listbox" aria-label="Places found">
+          {found.map((f, i) => (
+            <li key={f.id} className={i ? "border-t border-[var(--line)]" : ""}>
+              <button type="button" role="option" aria-selected={false} onClick={() => choose(f)} className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-[var(--sunk)]">
+                <MapPin size={18} className="flex-none text-[var(--brand)]" />
+                <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold">{f.name}</span><span className="block truncate text-[13px] text-[var(--soft)]">{f.address}</span></span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : q.trim().length >= 2 && !searching ? <p className="mb-2.5 px-1 text-[13px] text-[var(--faint)]">No matches. Try a shorter name, or move the map.</p> : null}
       <div className="relative h-[260px] overflow-hidden rounded-[22px] bg-[var(--sunk)]">
         {TOKEN && (
           <MapGL ref={map} mapboxAccessToken={TOKEN} initialViewState={{ longitude: center.lng, latitude: center.lat, zoom: 15.5 }} mapStyle="mapbox://styles/mapbox/light-v11" style={{ width: "100%", height: "100%" }} attributionControl={false} dragRotate={false} onMove={(e) => setCenter({ lat: e.viewState.latitude, lng: e.viewState.longitude })}>
@@ -50,7 +86,7 @@ function PlaceSheet({ open, onClose, circleId, myPos, onSaved }: { open: boolean
         <span className="pointer-events-none absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--brand)] ring-2 ring-white" />
         {myPos && <button type="button" onClick={() => map.current?.flyTo({ center: [myPos.lng, myPos.lat], zoom: 16 })} className="press absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-[14px] font-semibold shadow"><LocateFixed size={16} />Where I am</button>}
       </div>
-      <p className="mt-2 text-center text-[13px] text-[var(--faint)]">Move the map to put the pin on the spot</p>
+      <p className="mt-2 text-center text-[13px] text-[var(--faint)]">Search above, or move the map to put the pin on the spot</p>
       <div className="mt-4 flex flex-wrap gap-2">
         {KINDS.map(({ k, label }) => (
           <button key={k} type="button" onClick={() => setKind(k)} className="press flex items-center gap-1.5 rounded-full px-4 py-2 text-[15px] font-medium" style={{ background: kind === k ? "var(--brand)" : "var(--card)", color: kind === k ? "#fff" : "var(--ink)" }}>{PLACE_ICON[k]} {label}</button>
