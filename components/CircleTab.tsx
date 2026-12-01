@@ -10,6 +10,9 @@ import type { Pos } from "./sharing";
 import { Avatar, PLACE_ICON, Sheet, Spinner, Toggle, useToast } from "./ui";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
+const SIZES = [20, 50, 100, 150, 250, 400, 600];
+/** Close enough to see the whole ring with a little room around it. */
+const zoomFor = (r: number) => Math.max(13.5, Math.min(19, 16.3 - Math.log2(r / 100)));
 const KINDS: { k: PlaceKind; label: string }[] = [{ k: "home", label: "Home" }, { k: "school", label: "School" }, { k: "work", label: "Work" }, { k: "gym", label: "Gym" }, { k: "other", label: "Other" }];
 
 function ring(lat: number, lng: number, r: number) {
@@ -42,7 +45,7 @@ function PlaceSheet({ open, onClose, circleId, myPos, onSaved }: { open: boolean
   }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
   const choose = (f: Found) => {
     setCenter({ lat: f.lat, lng: f.lng });
-    map.current?.flyTo({ center: [f.lng, f.lat], zoom: 16.5, duration: 800 });
+    map.current?.flyTo({ center: [f.lng, f.lat], zoom: zoomFor(radius), duration: 800 });
     if (!name.trim()) setName(f.name);
     setQ(""); setFound([]);
   };
@@ -73,30 +76,39 @@ function PlaceSheet({ open, onClose, circleId, myPos, onSaved }: { open: boolean
           ))}
         </ul>
       ) : q.trim().length >= 2 && !searching ? <p className="mb-2.5 px-1 text-[13px] text-[var(--faint)]">No matches. Try a shorter name, or move the map.</p> : null}
-      <div className="relative h-[260px] overflow-hidden rounded-[22px] bg-[var(--sunk)]">
+      <div className="relative h-[300px] overflow-hidden rounded-[22px] bg-[var(--sunk)]">
         {TOKEN && (
-          <MapGL ref={map} mapboxAccessToken={TOKEN} initialViewState={{ longitude: center.lng, latitude: center.lat, zoom: 15.5 }} mapStyle="mapbox://styles/mapbox/light-v11" style={{ width: "100%", height: "100%" }} attributionControl={false} dragRotate={false} onMove={(e) => setCenter({ lat: e.viewState.latitude, lng: e.viewState.longitude })}>
+          <MapGL ref={map} mapboxAccessToken={TOKEN} initialViewState={{ longitude: center.lng, latitude: center.lat, zoom: zoomFor(150) }} mapStyle="mapbox://styles/mapbox/light-v11" style={{ width: "100%", height: "100%" }} attributionControl={false} dragRotate={false} onMove={(e) => setCenter({ lat: e.viewState.latitude, lng: e.viewState.longitude })} onClick={(e) => map.current?.easeTo({ center: [e.lngLat.lng, e.lngLat.lat], duration: 350 })} cursor="crosshair">
             <Source id="pick" type="geojson" data={geo}>
               <Layer id="pick-fill" type="fill" paint={{ "fill-color": "#1d5a45", "fill-opacity": 0.12 }} />
               <Layer id="pick-line" type="line" paint={{ "line-color": "#1d5a45", "line-width": 2 }} />
             </Source>
           </MapGL>
         )}
-        <span className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-full text-[30px] drop-shadow">{PLACE_ICON[kind]}</span>
-        <span className="pointer-events-none absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--brand)] ring-2 ring-white" />
-        {myPos && <button type="button" onClick={() => map.current?.flyTo({ center: [myPos.lng, myPos.lat], zoom: 16 })} className="press absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-[14px] font-semibold shadow"><LocateFixed size={16} />Where I am</button>}
+        {/* The pin: its tip is the exact centre of the map and of the ring. */}
+        <span className="pointer-events-none absolute left-1/2 top-1/2 h-0 w-0" aria-hidden="true">
+          <span className="absolute -left-5 -top-[58px] grid h-10 w-10 place-items-center rounded-full border-2 border-[var(--brand)] bg-white text-[20px] shadow-md">{PLACE_ICON[kind]}</span>
+          <span className="absolute -left-[1.5px] -top-[19px] h-[14px] w-[3px] rounded-full bg-[var(--brand)]" />
+          <span className="absolute -left-1.5 -top-1.5 h-3 w-3 rounded-full border-[2.5px] border-white bg-[var(--brand)]" />
+        </span>
+        {myPos && <button type="button" onClick={() => map.current?.flyTo({ center: [myPos.lng, myPos.lat], zoom: zoomFor(radius) })} className="press absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-[14px] font-semibold shadow"><LocateFixed size={16} />Where I am</button>}
       </div>
-      <p className="mt-2 text-center text-[13px] text-[var(--faint)]">Search above, or move the map to put the pin on the spot</p>
+      <p className="mt-2 text-center text-[13px] text-[var(--faint)]">Search, drag the map or tap a spot. The pin stays at the centre.</p>
       <div className="mt-4 flex flex-wrap gap-2">
         {KINDS.map(({ k, label }) => (
           <button key={k} type="button" onClick={() => setKind(k)} className="press flex items-center gap-1.5 rounded-full px-4 py-2 text-[15px] font-medium" style={{ background: kind === k ? "var(--brand)" : "var(--card)", color: kind === k ? "#fff" : "var(--ink)" }}>{PLACE_ICON[k]} {label}</button>
         ))}
       </div>
       <input aria-label="Place name" className="field mt-3" placeholder={`Name (e.g. ${kind === "school" ? "Riya's school" : kind === "work" ? "Office" : kind === "home" ? "Home" : "Grandma's"})`} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
-      <label className="mt-4 block">
-        <span className="flex justify-between text-[14.5px]"><span className="font-medium">How big</span><span className="num text-[var(--soft)]">{radius} m</span></span>
-        <input type="range" min={75} max={600} step={25} value={radius} onChange={(e) => setRadius(Number(e.target.value))} className="mt-2 w-full accent-[var(--brand)]" />
-      </label>
+      <div className="mt-4">
+        <p className="text-[14.5px] font-medium">How big</p>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {SIZES.map((s) => (
+            <button key={s} type="button" aria-pressed={radius === s} onClick={() => { setRadius(s); map.current?.easeTo({ zoom: zoomFor(s), duration: 400 }); }} className="press num min-w-[64px] rounded-full px-3 py-2 text-[14px] font-medium" style={{ background: radius === s ? "var(--brand)" : "var(--card)", color: radius === s ? "#fff" : "var(--ink)" }}>{s} m</button>
+          ))}
+        </div>
+        <p className="mt-1.5 px-0.5 text-[12px] text-[var(--faint)]">{radius <= 50 ? "Small places work best when the phone has a clear view of the sky." : "Arrivals count anywhere inside the ring."}</p>
+      </div>
       {err && <p className="mt-2 text-[14px] text-[var(--sos)]">{err}</p>}
       <button type="button" disabled={busy} onClick={save} className="btn btn-primary mt-4 w-full">{busy ? <Spinner light /> : "Save place"}</button>
       <p className="mt-3 text-center text-[13px] leading-snug text-[var(--faint)]">Everyone in the circle sees arrivals and departures here.</p>

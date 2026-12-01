@@ -43,11 +43,14 @@ export async function POST(req: Request) {
   const inside = await db.select().from(presence).where(and(eq(presence.userId, me.id), inArray(presence.placeId, all.map((p) => p.id))));
   const who = firstName(me.name);
 
+  // A phone's position wobbles by a few metres. For small places, give arrivals some of that
+  // margin (at most 25 m), so a 20 m place isn't missed by a fix that lands just outside it.
+  const slack = Math.min(25, (v.accuracy ?? 15) * 0.5);
   for (const p of all) {
     const d = distance(v, p);
     const was = inside.some((x) => x.placeId === p.id);
     const circleName = mine.find((m) => m.circleId === p.circleId)!.name;
-    if (!was && d <= p.radius) {
+    if (!was && d <= p.radius + (p.radius < 100 ? slack : 0)) {
       await db.insert(presence).values({ placeId: p.id, userId: me.id }).onConflictDoNothing();
       await db.insert(posts).values({ circleId: p.circleId, authorId: me.id, kind: "arrived", placeId: p.id, placeName: p.name, lat, lng });
       await pushCircle(p.circleId, me.id, { title: `📍 ${who} arrived at ${p.name}`, body: circleName, url: `/?c=${p.circleId}`, tag: `place-${me.id}`, note: { kind: "arrived", circleId: p.circleId, actorId: me.id, text: `arrived at ${p.name}` } });

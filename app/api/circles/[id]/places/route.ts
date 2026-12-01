@@ -15,7 +15,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!name) return fail("Name the place.");
   if (lat === null || lng === null || Math.abs(lat) > 90 || Math.abs(lng) > 180) return fail("Pick a spot on the map.");
   const kind = (KINDS as readonly string[]).includes(String(b.kind)) ? (b.kind as (typeof KINDS)[number]) : "other";
-  const radius = Math.max(75, Math.min(1000, Math.round(num(b.radius) ?? 150)));
+  // From a single room-sized spot (20 m) to a whole campus (1 km).
+  const radius = Math.max(20, Math.min(1000, Math.round(num(b.radius) ?? 150)));
   const [p] = await db.insert(places).values({ circleId: id, name, kind, lat, lng, radius, createdBy: r.me.id }).returning();
   // Whoever is already standing inside counts as there, quietly: no "arrived" for a place that didn't exist a second ago.
   const here = await db.select({ userId: locations.userId, lat: locations.lat, lng: locations.lng }).from(locations).innerJoin(memberships, and(eq(memberships.userId, locations.userId), eq(memberships.circleId, id), eq(memberships.sharing, true)));
