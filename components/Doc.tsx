@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 /** Where people (and the app stores) can reach us. One place, so it's easy to change. */
-export const CONTACT = "support@famcircle.in";
+export const CONTACT = "support@bandicoventures.com";
 export const UPDATED = "7 December 2026";
 
 /** A plain, readable page for policies and help. */
