@@ -15,7 +15,7 @@ export default function Terms() {
         <li>Post anything illegal, hateful, harassing, sexual involving minors, or that violates someone else&rsquo;s rights.</li>
         <li>Try to access circles or accounts that aren&rsquo;t yours, or disrupt the service.</li>
       </ul>
-      <p>There is no tolerance for objectionable content or abusive behaviour. Anyone can report a post from its menu; a circle&rsquo;s admins can remove posts and remove members. We review reports and remove content and accounts that break these terms, usually within 24 hours.</p>
+      <p>There is no tolerance for objectionable content or abusive behaviour, and none at all for child sexual abuse or exploitation: see our <a href="/child-safety">child safety standards</a>. Anyone can report a post from its menu; a circle&rsquo;s admins can remove posts and remove members. We review reports and remove content and accounts that break these terms, usually within 24 hours.</p>
 
       <h2>Your content</h2>
       <p>What you post stays yours. You give us permission to store it and show it to the people you shared it with, only to run FamCircle.</p>

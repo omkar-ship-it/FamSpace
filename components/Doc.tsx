@@ -22,6 +22,7 @@ export function Doc({ title, lead, children }: { title: string; lead?: string; c
           <Link href="/terms">Terms</Link>
           <Link href="/support">Help</Link>
           <Link href="/delete-account">Delete account</Link>
+          <Link href="/child-safety">Child safety</Link>
           <a href={`mailto:${CONTACT}`}>{CONTACT}</a>
         </footer>
       </article>
