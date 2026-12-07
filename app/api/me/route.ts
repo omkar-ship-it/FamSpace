@@ -3,6 +3,8 @@ import { db } from "@/lib/db";
 import { circles, memberships, users } from "@/lib/db/schema";
 import { body, fail, json, signedIn, str } from "@/lib/http";
 import { testMode } from "@/lib/otp";
+import { deleteAccount } from "@/lib/members";
+import { endSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -41,5 +43,16 @@ export async function PATCH(req: Request) {
   if (b.photoUrl !== undefined) set.photoUrl = b.photoUrl ? str(b.photoUrl, 600) : null;
   if (b.pauseMinutes !== undefined) set.pausedUntil = b.pauseMinutes ? new Date(Date.now() + Math.min(b.pauseMinutes, 1440) * 60e3) : null;
   if (Object.keys(set).length) await db.update(users).set(set).where(eq(users.id, me.id));
+  return json({ ok: true });
+}
+
+/** Deletes your account and everything that's yours, for good. */
+export async function DELETE(req: Request) {
+  const me = await signedIn();
+  if (me instanceof Response) return me;
+  const b = await body<{ confirm: string }>(req);
+  if (b.confirm !== "DELETE") return fail("Confirm to delete your account.");
+  await endSession();
+  await deleteAccount(me.id);
   return json({ ok: true });
 }

@@ -136,6 +136,11 @@ function MeSheet({ open, onClose, me, reload, sharingStatus }: { open: boolean; 
     if (r === "on") say("Alerts are on");
   };
   const signOut = async () => { await api("/api/auth/logout", { body: {} }); window.location.reload(); };
+  const [deleting, setDeleting] = useState(false);
+  const deleteAccount = async () => {
+    setBusy(true);
+    await api("/api/me", { method: "DELETE", body: { confirm: "DELETE" } }).then(() => window.location.reload()).catch((e) => { setBusy(false); say(e.message); });
+  };
   return (
     <Sheet open={open} onClose={onClose} title="You">
       <div className="flex items-center gap-4 rounded-[22px] bg-white p-4">
@@ -193,6 +198,20 @@ function MeSheet({ open, onClose, me, reload, sharingStatus }: { open: boolean; 
       </div>
 
       <button type="button" onClick={signOut} className="btn btn-ghost mt-6 w-full text-[var(--sos)]"><LogOut size={18} />Sign out</button>
+
+      {deleting ? (
+        <div className="mt-4 rounded-[22px] bg-[var(--sos-soft)] p-4">
+          <p className="text-[16px] font-semibold">Delete your account?</p>
+          <p className="mt-1 text-[14px] leading-snug text-[var(--soft)]">Your profile, location, posts, photos, voice notes, replies and plans are deleted for good. Your circles carry on without you. This can&apos;t be undone.</p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setDeleting(false)} className="btn btn-ghost bg-white text-[15px]">Keep it</button>
+            <button type="button" disabled={busy} onClick={deleteAccount} className="btn bg-[var(--sos)] text-[15px] text-white">{busy ? "Deleting…" : "Delete forever"}</button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setDeleting(true)} className="mt-2 w-full py-3 text-[14.5px] font-medium text-[var(--soft)]">Delete account</button>
+      )}
+      <p className="mt-3 flex justify-center gap-4 text-[13.5px] text-[var(--faint)]"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Help</a></p>
     </Sheet>
   );
 }

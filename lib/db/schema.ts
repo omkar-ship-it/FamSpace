@@ -256,3 +256,16 @@ export const eventRsvps = pgTable(
   },
   (t) => [primaryKey({ columns: [t.eventId, t.userId] })]
 );
+
+/** "Report post": the reporter stops seeing it, the circle's admins are told, and we review it. */
+export const reports = pgTable(
+  "reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    postId: uuid("post_id").notNull().references(() => posts.id, { onDelete: "cascade" }),
+    reporterId: uuid("reporter_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    reason: text("reason"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("reports_post_reporter_idx").on(t.postId, t.reporterId)]
+);

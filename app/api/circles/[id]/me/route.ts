@@ -1,6 +1,7 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { circles, memberships, presence, places } from "@/lib/db/schema";
+import { memberships } from "@/lib/db/schema";
+import { leaveCircle } from "@/lib/members";
 import { body, inCircle, json, str } from "@/lib/http";
 
 type P = { params: Promise<{ id: string }> };
@@ -27,10 +28,6 @@ export async function DELETE(_: Request, { params }: P) {
   const { id } = await params;
   const r = await inCircle(id);
   if ("error" in r) return r.error;
-  await db.delete(presence).where(and(eq(presence.userId, r.me.id), sql`${presence.placeId} in (select ${places.id} from ${places} where ${places.circleId} = ${id})`));
-  await db.delete(memberships).where(and(eq(memberships.circleId, id), eq(memberships.userId, r.me.id)));
-  const rest = await db.select().from(memberships).where(eq(memberships.circleId, id)).orderBy(memberships.joinedAt);
-  if (!rest.length) await db.delete(circles).where(eq(circles.id, id));
-  else if (!rest.some((m) => m.role === "admin")) await db.update(memberships).set({ role: "admin" }).where(and(eq(memberships.circleId, id), eq(memberships.userId, rest[0].userId)));
+  await leaveCircle(id, r.me.id);
   return json({ ok: true });
 }

@@ -72,3 +72,15 @@ input, textarea { font: inherit; color: inherit; }
 }
 button, a, label { touch-action: manipulation; }
 button { -webkit-user-select: none; user-select: none; }
+
+/* ---------- policy and help pages ---------- */
+.doc h2 { margin: 36px 0 10px; font-size: 21px; font-weight: 700; letter-spacing: -0.01em; }
+.doc p, .doc li { font-size: 16.5px; line-height: 1.65; color: var(--ink); }
+.doc p + p { margin-top: 12px; }
+.doc ul, .doc ol { margin: 10px 0; padding-left: 22px; }
+.doc ul { list-style: disc; }
+.doc ol { list-style: decimal; }
+.doc li + li { margin-top: 6px; }
+.doc a { color: var(--brand); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.doc b { font-weight: 600; }
+.doc .note { margin-top: 16px; border-radius: 16px; background: var(--brand-soft); padding: 14px 16px; color: var(--brand-ink); }

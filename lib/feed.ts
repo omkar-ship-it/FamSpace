@@ -1,6 +1,6 @@
-import { and, desc, eq, inArray, lt } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { db } from "./db";
-import { comments, posts, reactions, users } from "./db/schema";
+import { comments, posts, reactions, reports, users } from "./db/schema";
 import { sealed, visibleTo } from "./visibility";
 
 export async function feed(circleId: string, meId: string, before?: Date, limit = 30) {
@@ -8,7 +8,7 @@ export async function feed(circleId: string, meId: string, before?: Date, limit 
     .select({ p: posts, u: { id: users.id, name: users.name, photoUrl: users.photoUrl, hue: users.hue } })
     .from(posts)
     .innerJoin(users, eq(users.id, posts.authorId))
-    .where(and(eq(posts.circleId, circleId), visibleTo(meId), before ? lt(posts.createdAt, before) : undefined))
+    .where(and(eq(posts.circleId, circleId), visibleTo(meId), sql`not exists (select 1 from ${reports} where ${reports.postId} = ${posts.id} and ${reports.reporterId} = ${meId})`, before ? lt(posts.createdAt, before) : undefined))
     .orderBy(desc(posts.createdAt))
     .limit(limit);
   const ids = rows.map((r) => r.p.id);

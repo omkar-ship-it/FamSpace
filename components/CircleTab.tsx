@@ -170,6 +170,7 @@ export function CircleTab({ state, meId, circles, myPos, onRefresh, onSwitch, on
   const [rename, setRename] = useState(false);
   const [name, setName] = useState(state.circle.name);
   const [leaving, setLeaving] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
   const me = state.members.find((m) => m.id === meId)!;
   const admin = state.role === "admin";
 
@@ -179,6 +180,11 @@ export function CircleTab({ state, meId, circles, myPos, onRefresh, onSwitch, on
   };
   const removePlace = async (id: string) => { await api(`/api/places/${id}`, { method: "DELETE" }).catch(() => {}); onRefresh(); };
   const saveName = async () => { await api(`/api/circles/${state.circle.id}`, { method: "PATCH", body: { name } }).catch(() => {}); setRename(false); onRefresh(); };
+  const removeMember = async (id: string, who: string) => {
+    setRemoving(null);
+    await api(`/api/circles/${state.circle.id}/members/${id}`, { method: "DELETE" }).then(() => say(`${who} is no longer in ${state.circle.name}`)).catch((e) => say(e.message));
+    onRefresh();
+  };
   const leave = async () => { await api(`/api/circles/${state.circle.id}/me`, { method: "DELETE" }); say(`You left ${state.circle.name}`); onLeft(); };
 
   return (
@@ -212,7 +218,17 @@ export function CircleTab({ state, meId, circles, myPos, onRefresh, onSwitch, on
                   <span className="block truncate text-[16.5px] font-semibold">{m.id === meId ? `${m.name} (you)` : m.name}</span>
                   <span className="block text-[13.5px] text-[var(--soft)]">{m.role === "admin" ? "Admin · " : ""}{m.paused ? "Paused" : m.sharing ? (m.location ? "Sharing location" : "Not on the map yet") : "Not sharing"}</span>
                 </span>
-                <span className="h-2.5 w-2.5 flex-none rounded-full" style={{ background: m.sharing && m.location ? "var(--brand)" : "var(--line)" }} />
+                {removing === m.id ? (
+                  <span className="flex flex-none items-center gap-1.5">
+                    <button type="button" onClick={() => setRemoving(null)} className="btn btn-ghost min-h-[36px] px-3 text-[14px]">Keep</button>
+                    <button type="button" onClick={() => removeMember(m.id, m.name.split(" ")[0])} className="btn min-h-[36px] bg-[var(--sos)] px-3 text-[14px] text-white">Remove</button>
+                  </span>
+                ) : (
+                  <>
+                    <span className="h-2.5 w-2.5 flex-none rounded-full" style={{ background: m.sharing && m.location ? "var(--brand)" : "var(--line)" }} />
+                    {admin && m.id !== meId && <button type="button" aria-label={`Remove ${m.name} from the circle`} onClick={() => setRemoving(m.id)} className="press -mr-1 grid h-9 w-9 flex-none place-items-center rounded-full text-[var(--faint)] hover:bg-[var(--sunk)]"><X size={17} /></button>}
+                  </>
+                )}
               </li>
             ))}
           </ul>

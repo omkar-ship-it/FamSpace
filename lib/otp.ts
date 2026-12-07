@@ -22,6 +22,16 @@ export function normalPhone(input: string): string | null {
   return /^[6-9]\d{9}$/.test(d) ? `+91${d}` : null;
 }
 
+/**
+ * The App Store and Play Store reviewers' sign-in: one fixed number whose code
+ * never changes and is never texted. Both are set only in the server's settings.
+ */
+export function reviewLogin(phone: string): string | null {
+  const num = process.env.REVIEW_PHONE ? normalPhone(process.env.REVIEW_PHONE) : null;
+  const code = process.env.REVIEW_CODE ?? "";
+  return num && num === phone && /^\d{6}$/.test(code) ? code : null;
+}
+
 export const smsConfigured = () => Boolean(process.env.MSG91_AUTH_KEY && process.env.MSG91_SMS_TEMPLATE_ID);
 /** Test mode puts the code on screen. Never on once SMS is configured. */
 export const testMode = () => !smsConfigured() && process.env.OTP_TEST_MODE === "on";

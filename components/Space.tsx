@@ -19,6 +19,8 @@ const staticMap = (lat: number, lng: number) =>
 type Feed = { posts: Post[]; prompt: string };
 /** The circle, for @-tags: who can be tagged, and whose names light up in text. */
 const People = createContext<Member[]>([]);
+/** Whether you run this circle, and how to report a post: for the ••• menu on every post. */
+const Mod = createContext<{ admin: boolean; report: (p: Post) => void }>({ admin: false, report: () => {} });
 
 /* ------------------------------------------------------------------ composer */
 
@@ -318,9 +320,13 @@ function Body({ p, me, clamp }: { p: Post; me: Person; clamp: boolean }) {
 
 function Header({ p, me, onDelete }: { p: Post; me: Person; onDelete?: () => void }) {
   const aud = audienceLabel(p, me.id, useContext(People));
+  const { admin, report } = useContext(Mod);
   const [menu, setMenu] = useState(false);
-  const [sure, setSure] = useState(false);
+  const [sure, setSure] = useState<"delete" | "report" | null>(null);
   const mine = p.author.id === me.id;
+  const canDelete = Boolean(onDelete) && (mine || admin);
+  const canReport = !mine && Boolean(onDelete);
+  const item = "block w-full px-4 py-3 text-left text-[15px] font-medium";
   return (
     <header className="flex items-center gap-[11px]">
       <Avatar p={p.author} size={38} />
@@ -328,13 +334,14 @@ function Header({ p, me, onDelete }: { p: Post; me: Person; onDelete?: () => voi
         <span className="block truncate text-[15px] font-semibold tracking-[-0.005em]">{mine ? "You" : p.author.name}</span>
         <span className="flex items-center gap-1.5 text-[12.5px] text-[var(--faint)]">{p.id.startsWith("tmp-") ? "Sending…" : ago(p.createdAt)}{aud && <span className="inline-flex min-w-0 items-center gap-1 truncate"><Lock size={10} />{aud}</span>}</span>
       </p>
-      {mine && onDelete && (
+      {(canDelete || canReport) && (
         <span className="relative">
-          <button type="button" aria-label="More" onClick={(e) => { e.stopPropagation(); setMenu(!menu); setSure(false); }} className="press -mr-1.5 grid h-9 w-9 place-items-center rounded-full text-[var(--faint)] hover:bg-[var(--sunk)]"><MoreHorizontal size={20} /></button>
+          <button type="button" aria-label="More" onClick={(e) => { e.stopPropagation(); setMenu(!menu); setSure(null); }} className="press -mr-1.5 grid h-9 w-9 place-items-center rounded-full text-[var(--faint)] hover:bg-[var(--sunk)]"><MoreHorizontal size={20} /></button>
           <AnimatePresence>
             {menu && (
-              <motion.span initial={{ opacity: 0, scale: 0.94, y: -4 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.94 }} transition={spring} className="absolute right-0 top-10 z-10 w-[190px] origin-top-right overflow-hidden rounded-[16px] bg-white shadow-[0_12px_32px_-8px_rgba(0,0,0,.25)] ring-1 ring-[var(--line)]">
-                <button type="button" onClick={(e) => { e.stopPropagation(); if (sure) { setMenu(false); onDelete(); } else setSure(true); }} className="block w-full px-4 py-3 text-left text-[15px] font-medium text-[var(--sos)]">{sure ? "Tap again to delete" : "Delete post"}</button>
+              <motion.span initial={{ opacity: 0, scale: 0.94, y: -4 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.94 }} transition={spring} className="absolute right-0 top-10 z-10 w-[210px] origin-top-right overflow-hidden rounded-[16px] bg-white shadow-[0_12px_32px_-8px_rgba(0,0,0,.25)] ring-1 ring-[var(--line)]">
+                {canReport && <button type="button" onClick={(e) => { e.stopPropagation(); if (sure === "report") { setMenu(false); report(p); } else setSure("report"); }} className={`${item} text-[var(--ink)]`}>{sure === "report" ? "Tap again to report" : "Report post"}</button>}
+                {canDelete && <button type="button" onClick={(e) => { e.stopPropagation(); if (sure === "delete") { setMenu(false); onDelete!(); } else setSure("delete"); }} className={`${item} text-[var(--sos)] ${canReport ? "border-t border-[var(--line)]" : ""}`}>{sure === "delete" ? "Tap again to delete" : mine ? "Delete post" : "Delete for everyone"}</button>}
               </motion.span>
             )}
           </AnimatePresence>
@@ -691,6 +698,15 @@ export function Space({ state, me, refreshKey, bell, focusPost, onFocused, onChe
     await api(`/api/posts/${p.id}`, { method: "DELETE" }).then(() => say("Deleted")).catch(() => { local.current.gone.delete(p.id); say("Couldn't delete"); refresh(); });
   }, [edit, refresh, say]);
 
+  /** Reporting hides it for you at once; the circle's admins are told. */
+  const report = useCallback(async (p: Post) => {
+    local.current.gone.set(p.id, Date.now() + 30_000);
+    edit(p.id, () => null);
+    setOpen(null);
+    await api(`/api/posts/${p.id}/report`, { body: {} }).then(() => say("Reported. You won't see it again.")).catch(() => { local.current.gone.delete(p.id); say("Couldn't report"); refresh(); });
+  }, [edit, refresh, say]);
+  const mod = useMemo(() => ({ admin: state.role === "admin", report }), [state.role, report]);
+
   /** Text-only updates go straight out from the bar, like a message. */
   const quick = async () => {
     const t = draft.trim();
@@ -769,6 +785,7 @@ export function Space({ state, me, refreshKey, bell, focusPost, onFocused, onChe
 
   return (
     <People.Provider value={state.members}>
+    <Mod.Provider value={mod}>
     <div className="relative h-full">
     <div ref={scroller} className="scroll h-full">
       <header className="sticky top-0 z-20 border-b border-[var(--line)]/70 bg-[var(--bg)]/90 backdrop-blur-md">
@@ -894,6 +911,7 @@ export function Space({ state, me, refreshKey, bell, focusPost, onFocused, onChe
       <Thread p={opened} me={me} onClose={() => setOpen(null)} onReact={(e) => opened && react(opened, e)} onReply={(t, ids) => (opened ? reply(opened, t, ids) : Promise.resolve())} onDelete={() => opened && remove(opened)} />
       <Composer key={compose.n} meId={me.id} open={composing} onClose={() => setComposing(false)} circleId={state.circle.id} prompt={compose.prompt} seedText={compose.text} seedPhoto={compose.photo} start={compose.start ?? null} seedUnlock={compose.unlock ?? null} onPosted={() => { refresh(); scroller.current?.scrollTo({ top: 0, behavior: "smooth" }); }} />
     </div>
+    </Mod.Provider>
     </People.Provider>
   );
 }
