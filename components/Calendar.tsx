@@ -28,6 +28,21 @@ function dayTitle(d: Date, now: Date) {
   if (sameDay(d, new Date(now.getTime() + DAY))) return "Tomorrow";
   return d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" });
 }
+/**
+ * A plan's icon. The 📅 emoji always shows "July 17" (World Emoji Day) on phones and Macs,
+ * so plain plans get a little tile with their real date instead.
+ */
+function PlanMark({ emoji, date, size }: { emoji: string; date: Date; size: number }) {
+  if (emoji !== "📅") return <>{emoji}</>;
+  const w = size * 0.62;
+  return (
+    <span className="block overflow-hidden bg-white text-center" style={{ width: w, borderRadius: w * 0.2, boxShadow: "inset 0 0 0 1px rgba(22,32,27,.08)" }}>
+      <span className="block bg-[#e0453f] font-bold text-white" style={{ fontSize: Math.round(size * 0.15), lineHeight: 1.35, letterSpacing: 0.5 }}>{date.toLocaleDateString("en-IN", { month: "short" }).toUpperCase()}</span>
+      <span className="block font-bold text-[var(--ink)]" style={{ fontSize: Math.round(size * 0.3), lineHeight: `${Math.round(size * 0.38)}px` }}>{date.getDate()}</span>
+    </span>
+  );
+}
+
 const isCelebration = (p: Plan) => p.repeat === "yearly" && (p.emoji === "🎂" || p.emoji === "💍" || /birthday|anniversary|bday/i.test(p.title));
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const hm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -48,7 +63,7 @@ export function TodayStrip({ plans, onOpen }: { plans: Plan[] | null; onOpen: ()
   const next = today.find((o) => o.plan.allDay || o.at.getTime() > now - 3600e3) ?? today[0];
   return (
     <button type="button" onClick={onOpen} className="press mx-2 mb-2 mt-1 flex w-[calc(100%-1rem)] items-center gap-3 rounded-[18px] bg-white p-3 text-left">
-      <span className="grid h-10 w-10 flex-none place-items-center rounded-[12px] bg-[#eef3ff] text-[21px]">{next.plan.emoji}</span>
+      <span className="grid h-10 w-10 flex-none place-items-center rounded-[12px] bg-[#eef3ff] text-[21px]"><PlanMark emoji={next.plan.emoji} date={next.at} size={40} /></span>
       <span className="min-w-0 flex-1">
         <span className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">Today</span>
         <span className="block truncate text-[15px] font-semibold">{next.plan.title}<span className="font-normal text-[var(--soft)]"> · {next.plan.allDay ? "all day" : time(next.at)}</span></span>
@@ -115,7 +130,7 @@ function PlanSheet({ open, onClose, state, me, plan, day, onSaved, preset }: { o
   return (
     <Sheet open={open} onClose={onClose} title={plan ? (mine ? "Edit plan" : "Plan") : "New plan"}>
       <div className="scroll -mx-5 flex gap-1.5 overflow-x-auto px-5 pb-1">
-        {EMOJI.map((e) => <button key={e} type="button" disabled={!mine} aria-label={`Use ${e}`} onClick={() => pickEmoji(e)} className="grid h-11 w-11 flex-none place-items-center rounded-[14px] text-[22px]" style={{ background: e === emoji ? "var(--brand-soft)" : "var(--card)", boxShadow: e === emoji ? "inset 0 0 0 2px var(--brand)" : "none" }}>{e}</button>)}
+        {EMOJI.map((e) => <button key={e} type="button" disabled={!mine} aria-label={`Use ${e}`} onClick={() => pickEmoji(e)} className="grid h-11 w-11 flex-none place-items-center rounded-[14px] text-[22px]" style={{ background: e === emoji ? "var(--brand-soft)" : "var(--card)", boxShadow: e === emoji ? "inset 0 0 0 2px var(--brand)" : "none" }}><PlanMark emoji={e} date={new Date(`${date}T00:00`)} size={44} /></button>)}
       </div>
       <input aria-label="What's the plan?" disabled={!mine} className="field mt-3 text-[18px] font-semibold" placeholder={emoji === "🎂" ? "Riya's birthday" : "Pizza night, PTM, Dadi's check-up…"} value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} />
 
@@ -166,7 +181,7 @@ function PlanCard({ o, state, me, onOpen, onRsvp, onSurprise, now }: { o: Occ; s
   return (
     <motion.article layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: past ? 0.55 : 1, y: 0 }} onClick={onOpen} className="cursor-pointer rounded-[22px] bg-white p-3.5">
       <div className="flex items-start gap-3">
-        <span className="grid h-12 w-12 flex-none place-items-center rounded-[16px] text-[24px]" style={{ background: celebrate ? "linear-gradient(135deg,#ffe1c4,#ffd0dc)" : "#eef3ff" }}>{p.emoji}</span>
+        <span className="grid h-12 w-12 flex-none place-items-center rounded-[16px] text-[24px]" style={{ background: celebrate ? "linear-gradient(135deg,#ffe1c4,#ffd0dc)" : "#eef3ff" }}><PlanMark emoji={p.emoji} date={o.at} size={48} /></span>
         <div className="min-w-0 flex-1">
           <p className="text-[16.5px] font-semibold leading-snug">{p.title}</p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13.5px] text-[var(--soft)]">
