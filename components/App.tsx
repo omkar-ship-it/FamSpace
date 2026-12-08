@@ -46,6 +46,16 @@ function Root({ joinCode }: { joinCode?: string }) {
     api<{ circle: { name: string; emoji: string } }>(`/api/circles/join?code=${c}`).then((r) => setJoining(r.circle)).catch(() => { store.set("sf_join", null); setCode(null); });
   }, [joinCode]);
   useEffect(() => { if (joinCode) window.history.replaceState(null, "", "/"); }, [joinCode]);
+  // An invite for a circle you're already in has done its job: forget it, so it can't
+  // come back as "not valid" later (say, after that circle is deleted).
+  const inAlready = Boolean(joining && data?.circles?.some((c) => c.name === joining.name));
+  useEffect(() => {
+    if (!inAlready) return;
+    store.set("sf_join", null);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setCode(null);
+    setJoining(null);
+  }, [inAlready]);
 
   if (!data) return <div className="grid h-full place-items-center"><Spinner size={28} /></div>;
   if (!data.me) return <Welcome testMode={data.testMode} joining={joining} onDone={load} />;
