@@ -28,6 +28,9 @@ export default function Support() {
       <h2>Reporting a post or removing someone</h2>
       <p>Tap the ••• on any post and choose <b>Report</b>: it disappears for you and the circle&rsquo;s admins are told. Admins can delete any post and remove members from the Circle tab.</p>
 
+      <h2>Deleting a circle</h2>
+      <p>A circle&rsquo;s admin can delete it for everyone from the Circle tab: <b>Delete circle</b>. Its Space, places, plans and invite links are deleted; everyone keeps their account and other circles. To just step out yourself, use <b>Leave circle</b>.</p>
+
       <h2>Deleting your account</h2>
       <p>In the app: <b>You → Delete account</b>. See <a href="/delete-account">account deletion</a>.</p>
     </Doc>

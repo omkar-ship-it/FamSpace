@@ -2,6 +2,8 @@ import { and, eq, sql } from "drizzle-orm";
 import { del } from "@vercel/blob";
 import { db } from "./db";
 import { circles, invites, memberships, otpCodes, places, posts, presence, users } from "./db/schema";
+import { firstName } from "./people";
+import { pushTo } from "./push";
 
 /**
  * Takes someone out of a circle. The last person out takes the circle with
@@ -48,5 +50,22 @@ export async function deleteAccount(userId: string) {
   await db.delete(users).where(eq(users.id, userId));
   // Their uploaded files, last: the account is gone even if storage is slow.
   const urls = [me.photoUrl, ...media.flatMap((m) => [m.photo, m.audio])].filter((u): u is string => Boolean(u && u.includes(".blob.vercel-storage.com")));
+  if (urls.length && process.env.BLOB_READ_WRITE_TOKEN) await del(urls).catch((e) => console.error("blob delete:", e.message));
+}
+
+/**
+ * Deletes a whole circle: its Space (posts, photos, voice notes, replies,
+ * reactions), places, plans, invites and notifications. Everyone else in it
+ * is told quietly. Each person's account and their other circles are untouched.
+ */
+export async function deleteCircle(circleId: string, by: { id: string; name: string | null }) {
+  const [c] = await db.select().from(circles).where(eq(circles.id, circleId)).limit(1);
+  if (!c) return;
+  const others = (await db.select({ id: memberships.userId }).from(memberships).where(eq(memberships.circleId, circleId))).map((m) => m.id).filter((id) => id !== by.id);
+  const media = await db.select({ photo: posts.photoUrl, audio: posts.audioUrl }).from(posts).where(eq(posts.circleId, circleId));
+  // Everything hangs off the circle and goes with it (cascades).
+  await db.delete(circles).where(eq(circles.id, circleId));
+  await pushTo(others, { title: `${c.emoji} ${c.name} was deleted`, body: `${firstName(by.name)} deleted the circle.`, quiet: true, note: { kind: "left", circleId: null, actorId: by.id, text: `deleted ${c.name}` } });
+  const urls = media.flatMap((m) => [m.photo, m.audio]).filter((u): u is string => Boolean(u && u.includes(".blob.vercel-storage.com")));
   if (urls.length && process.env.BLOB_READ_WRITE_TOKEN) await del(urls).catch((e) => console.error("blob delete:", e.message));
 }

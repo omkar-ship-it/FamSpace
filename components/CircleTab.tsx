@@ -2,7 +2,7 @@
 
 import MapGL, { Layer, Source, type MapRef } from "react-map-gl/mapbox";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, ChevronRight, Copy, LocateFixed, LogOut, MapPin, Plus, QrCode, RefreshCw, Search, Share2, X } from "lucide-react";
+import { Check, ChevronRight, Copy, LocateFixed, LogOut, MapPin, Plus, QrCode, RefreshCw, Search, Share2, Trash2, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, searchPlaces, useNow, type CircleState, type CircleSummary, type Found, type PlaceKind } from "./client";
@@ -170,6 +170,8 @@ export function CircleTab({ state, meId, circles, myPos, onRefresh, onSwitch, on
   const [rename, setRename] = useState(false);
   const [name, setName] = useState(state.circle.name);
   const [leaving, setLeaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const me = state.members.find((m) => m.id === meId)!;
   const admin = state.role === "admin";
@@ -184,6 +186,12 @@ export function CircleTab({ state, meId, circles, myPos, onRefresh, onSwitch, on
     setRemoving(null);
     await api(`/api/circles/${state.circle.id}/members/${id}`, { method: "DELETE" }).then(() => say(`${who} is no longer in ${state.circle.name}`)).catch((e) => say(e.message));
     onRefresh();
+  };
+  const deleteCircle = async () => {
+    setBusy(true);
+    await api(`/api/circles/${state.circle.id}`, { method: "DELETE", body: { confirm: "DELETE" } })
+      .then(() => { say(`${state.circle.name} was deleted`); onLeft(); })
+      .catch((e) => { setBusy(false); say(e.message); });
   };
   const leave = async () => { await api(`/api/circles/${state.circle.id}/me`, { method: "DELETE" }); say(`You left ${state.circle.name}`); onLeft(); };
 
@@ -271,6 +279,22 @@ export function CircleTab({ state, meId, circles, myPos, onRefresh, onSwitch, on
                 <button type="button" onClick={() => setLeaving(true)} className="press flex w-full items-center gap-3 px-4 py-4 text-left text-[16px] font-medium text-[var(--sos)]"><LogOut size={19} />Leave circle</button>
               )}
             </div>
+            {admin && (
+              <div className="border-t border-[var(--line)]">
+                {deleting ? (
+                  <div className="bg-[var(--sos-soft)] px-4 py-4">
+                    <p className="text-[16px] font-semibold">Delete {state.circle.name} for everyone?</p>
+                    <p className="mt-1 text-[14px] leading-snug text-[var(--soft)]">Its Space (every post, photo, voice note and reply), places, plans and invite links are deleted for all {state.members.length} {state.members.length === 1 ? "person" : "people"}. Everyone keeps their account and other circles. This can&apos;t be undone.</p>
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      <button type="button" onClick={() => setDeleting(false)} className="btn btn-ghost bg-white text-[15px]">Keep it</button>
+                      <button type="button" disabled={busy} onClick={deleteCircle} className="btn bg-[var(--sos)] text-[15px] text-white">{busy ? "Deleting…" : "Delete circle"}</button>
+                    </div>
+                  </div>
+                ) : (
+                  <button type="button" onClick={() => setDeleting(true)} className="press flex w-full items-center gap-3 px-4 py-4 text-left text-[16px] font-medium text-[var(--sos)]"><Trash2 size={19} />Delete circle</button>
+                )}
+              </div>
+            )}
           </div>
           {!me.sharing && me.paused && <p className="mt-2 px-2 text-[13.5px] text-[var(--soft)]">Your location is paused everywhere. Resume it from your profile.</p>}
         </section>
