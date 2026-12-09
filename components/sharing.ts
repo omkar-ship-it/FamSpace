@@ -19,6 +19,10 @@ type Battery = { level: number; charging: boolean; addEventListener: (e: string,
 export function useSharing(enabled: boolean, fast = false) {
   const [status, setStatus] = useState<ShareStatus>("idle");
   const [pos, setPos] = useState<Pos | null>(null);
+  // Latest position for `now()`, kept in a ref so `now` stays the same function
+  // (if it changed with every fix, the check-in sheet would re-locate forever).
+  const posRef = useRef<Pos | null>(null);
+  useEffect(() => { posRef.current = pos; }, [pos]);
   const last = useRef<{ lat: number; lng: number; at: number } | null>(null);
   const battery = useRef<{ level: number; charging: boolean } | null>(null);
   const watch = useRef<number | null>(null);
@@ -106,14 +110,14 @@ export function useSharing(enabled: boolean, fast = false) {
   const now = useCallback(
     () =>
       new Promise<Pos | null>((ok) => {
-        if (!("geolocation" in navigator)) return ok(pos);
+        if (!("geolocation" in navigator)) return ok(posRef.current);
         navigator.geolocation.getCurrentPosition(
           (p) => { send(p, true); ok({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }); },
-          () => ok(pos),
+          () => ok(posRef.current),
           { enableHighAccuracy: true, maximumAge: 20_000, timeout: 8_000 }
         );
       }),
-    [pos, send]
+    [send]
   );
 
   return { status, pos, start, now };
