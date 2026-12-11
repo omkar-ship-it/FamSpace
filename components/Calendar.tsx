@@ -424,7 +424,7 @@ export function CalendarTab({ state, me, plans, refresh, bell, focusEvent, onFoc
           </div>
         </header>
 
-        <div className="mx-auto max-w-[620px] px-3 pb-32 pt-3">
+        <div className="mx-auto max-w-[620px] px-3 pb-44 pt-3">
           {!plans && <div className="grid place-items-center py-16"><Spinner /></div>}
           {plans && groups.length === 0 && (
             <div className="px-6 pt-10 text-center">
@@ -453,7 +453,7 @@ export function CalendarTab({ state, me, plans, refresh, bell, focusEvent, onFoc
       </div>
 
       <AnimatePresence>
-        <motion.div key="add" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={spring} className="absolute bottom-5 right-5 z-20 flex items-center gap-2.5">
+        <motion.div key="add" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={spring} className="absolute bottom-5 right-5 z-20 flex flex-col items-end gap-2.5">
           <button type="button" aria-label="New ritual" onClick={() => setLibrary(true)} className="press flex min-h-[54px] items-center gap-2 rounded-full bg-white pl-4 pr-5 text-[16px] font-semibold text-[var(--brand-ink)] shadow-[0_14px_30px_-14px_rgba(0,0,0,.45)] ring-[1.5px] ring-[var(--brand-soft)]"><Sparkles size={19} className="text-[var(--brand)]" />Ritual</button>
           <button type="button" aria-label="New plan" onClick={() => setEdit({ plan: null, n: Date.now() })} className="press flex min-h-[54px] items-center gap-2 rounded-full bg-[var(--brand)] pl-4 pr-5 text-[16px] font-semibold text-white shadow-[0_14px_30px_-12px_rgba(29,90,69,.8)]"><Plus size={21} />Plan</button>
         </motion.div>
