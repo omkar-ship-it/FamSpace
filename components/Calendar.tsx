@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { Bell, ChevronLeft, ChevronRight, Lock, MapPin, Plus, Repeat as RepeatIcon, Trash2, Users } from "lucide-react";
+import { Bell, ChevronLeft, ChevronRight, Lock, MapPin, Plus, Repeat as RepeatIcon, Sparkles, Trash2, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api, first, useNow, type CircleState, type Person } from "./client";
 import { occurrences, type Repeat } from "@/lib/occur";
@@ -396,7 +396,7 @@ export function CalendarTab({ state, me, plans, refresh, bell, focusEvent, onFoc
               <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.03em]">Calendar</h1>
               <p className="truncate text-[13.5px] text-[var(--soft)]">{state.circle.emoji} {state.circle.name} · plans, rituals, birthdays</p>
             </div>
-            <button type="button" aria-label="New ritual" onClick={() => setLibrary(true)} className="press flex min-h-[44px] flex-none items-center gap-1.5 rounded-full bg-[linear-gradient(135deg,#f6a55c,#e2673a)] pl-3 pr-4 text-[15px] font-semibold text-white shadow-[0_10px_22px_-10px_rgba(226,103,58,.9)]"><Plus size={17} strokeWidth={2.6} />Ritual</button>
+            <button type="button" aria-label="Rituals" onClick={() => setLibrary(true)} className="press flex min-h-[44px] flex-none items-center gap-1.5 rounded-full bg-[var(--brand)] pl-3 pr-4 text-[15px] font-semibold text-white shadow-[0_10px_22px_-10px_rgba(29,90,69,.8)]"><Sparkles size={16} />Rituals</button>
             {bell}
           </div>
           {/* the week */}
