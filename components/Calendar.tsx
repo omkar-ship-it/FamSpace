@@ -80,7 +80,7 @@ const REMIND_TIMED = [{ v: null, l: "None" }, { v: 0, l: "At the time" }, { v: 1
 const REMIND_DAY = [{ v: null, l: "None" }, { v: -480, l: "Morning of, 8 am" }, { v: 360, l: "Day before, 6 pm" }];
 const REPEATS: { v: Repeat; l: string }[] = [{ v: "none", l: "Once" }, { v: "daily", l: "Every day" }, { v: "weekly", l: "Every week" }, { v: "monthly", l: "Every month" }, { v: "yearly", l: "Every year" }];
 
-function PlanSheet({ open, onClose, state, me, plan, day, onSaved, preset, ritual }: { open: boolean; onClose: () => void; state: CircleState; me: Person; plan: Plan | null; day: Date; onSaved: () => void; preset?: string | null; ritual?: Ritual | null }) {
+function PlanSheet({ open, onClose, state, me, plan, day, onSaved, preset, ritual, own }: { open: boolean; onClose: () => void; state: CircleState; me: Person; plan: Plan | null; day: Date; onSaved: () => void; preset?: string | null; ritual?: Ritual | null; own?: boolean }) {
   const say = useToast();
   const seed = !plan && ritual ? ritualStart(ritual) : null;
   const start = plan ? new Date(plan.startsAt) : seed ? seed.date : (() => { const d = new Date(day); const n = new Date(); d.setHours(Math.min(20, n.getHours() + 1), 0, 0, 0); return d; })();
@@ -90,7 +90,7 @@ function PlanSheet({ open, onClose, state, me, plan, day, onSaved, preset, ritua
   const [allDay, setAllDay] = useState(plan?.allDay ?? (seed ? seed.allDay : birthday));
   const [date, setDate] = useState(ymd(start));
   const [at, setAt] = useState(hm(start));
-  const [repeat, setRepeat] = useState<Repeat>(plan?.repeat ?? (seed ? ritual!.repeat : birthday ? "yearly" : "none"));
+  const [repeat, setRepeat] = useState<Repeat>(plan?.repeat ?? (seed ? ritual!.repeat : own ? "weekly" : birthday ? "yearly" : "none"));
   const [where, setWhere] = useState(plan?.placeName ?? "");
   const [who, setWho] = useState<string[] | null>(plan?.audience ?? null);
   const [remind, setRemind] = useState<number | null>(plan ? plan.remindMinutes : seed ? ritual!.remind : birthday ? -480 : 60);
@@ -98,15 +98,6 @@ function PlanSheet({ open, onClose, state, me, plan, day, onSaved, preset, ritua
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [sure, setSure] = useState(false);
-  const [picked, setPicked] = useState<Ritual | null>(seed ? ritual! : null);
-  const [group, setGroup] = useState<RitualGroup>(ritual?.repeat ?? "weekly");
-  // Picking a ritual fills in the whole form; everything stays editable.
-  const applyRitual = (r: Ritual) => {
-    const { date: s, allDay: ad } = ritualStart(r);
-    setPicked(r); setGroup(r.repeat);
-    setEmoji(r.emoji); setTitle(r.title); setAllDay(ad); setDate(ymd(s)); setAt(hm(s));
-    setRepeat(r.repeat); setRemind(r.remind); setNotes(r.how);
-  };
   const emojis = EMOJI.includes(emoji) ? EMOJI : [emoji, ...EMOJI];
   const others = state.members.filter((m) => m.id !== me.id);
   const mine = !plan || plan.createdBy.id === me.id || state.role === "admin";
@@ -140,21 +131,13 @@ function PlanSheet({ open, onClose, state, me, plan, day, onSaved, preset, ritua
   const chip = (on: boolean) => ({ background: on ? "var(--brand)" : "var(--card)", color: on ? "#fff" : "var(--ink)" });
 
   return (
-    <Sheet open={open} onClose={onClose} title={plan ? (mine ? "Edit plan" : "Plan") : "New plan"}>
-      {!plan && (
-        <div className="mb-4 rounded-[20px] bg-[var(--brand-soft)] p-3">
-          <p className="flex items-center gap-1.5 px-1 text-[14px] font-semibold text-[var(--brand-ink)]"><Sparkles size={15} />Start a family ritual</p>
-          <div className="scroll -mx-3 mt-2 flex gap-1.5 overflow-x-auto px-3">{RITUAL_GROUPS.map((g) => <button key={g.v} type="button" onClick={() => setGroup(g.v)} className="press flex-none rounded-full px-3 py-1.5 text-[13px] font-semibold" style={{ background: group === g.v ? "var(--brand)" : "#fff", color: group === g.v ? "#fff" : "var(--ink)" }}>{g.l}</button>)}</div>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {RITUALS.filter((r) => r.repeat === group).map((r) => <button key={r.id} type="button" onClick={() => applyRitual(r)} aria-pressed={picked?.id === r.id} className="press rounded-full px-3 py-2 text-left text-[13.5px] font-medium" style={{ background: picked?.id === r.id ? "var(--brand)" : "#fff", color: picked?.id === r.id ? "#fff" : "var(--ink)" }}>{r.emoji} {r.title}</button>)}
-          </div>
-          {picked && <p className="mt-2.5 px-1 text-[13.5px] leading-snug text-[var(--brand-ink)]">{picked.why} Change anything below to make it yours.</p>}
-        </div>
-      )}
+    <Sheet open={open} onClose={onClose} title={plan ? (mine ? "Edit plan" : "Plan") : seed || own ? "New ritual" : "New plan"}>
+      {seed && <p className="mb-3 rounded-[16px] bg-[var(--brand-soft)] px-3.5 py-2.5 text-[14px] leading-snug text-[var(--brand-ink)]"><b>{ritual!.why}</b> Change anything below to make it yours.</p>}
+      {own && <p className="mb-3 rounded-[16px] bg-[var(--brand-soft)] px-3.5 py-2.5 text-[14px] leading-snug text-[var(--brand-ink)]"><b>Your own ritual.</b> Give it a name, a day and a time. It repeats every week unless you change it.</p>}
       <div className="scroll -mx-5 flex gap-1.5 overflow-x-auto px-5 pb-1">
         {emojis.map((e) => <button key={e} type="button" disabled={!mine} aria-label={`Use ${e}`} onClick={() => pickEmoji(e)} className="grid h-11 w-11 flex-none place-items-center rounded-[14px] text-[22px]" style={{ background: e === emoji ? "var(--brand-soft)" : "var(--card)", boxShadow: e === emoji ? "inset 0 0 0 2px var(--brand)" : "none" }}><PlanMark emoji={e} date={new Date(`${date}T00:00`)} size={44} /></button>)}
       </div>
-      <input aria-label="What's the plan?" disabled={!mine} className="field mt-3 text-[18px] font-semibold" placeholder={emoji === "🎂" ? "Riya's birthday" : "Pizza night, PTM, Dadi's check-up…"} value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} />
+      <input aria-label="What's the plan?" disabled={!mine} className="field mt-3 text-[18px] font-semibold" placeholder={own ? "Sunday chai with Nani, Friday prayers…" : emoji === "🎂" ? "Riya's birthday" : "Pizza night, PTM, Dadi's check-up…"} value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} />
 
       <div className="mt-3 grid grid-cols-2 gap-2">
         <label className="block"><span className="mb-1 block px-1 text-[12.5px] font-semibold text-[var(--faint)]">Date</span><input type="date" aria-label="Date" disabled={!mine} value={date} onChange={(e) => setDate(e.target.value)} className="field min-h-[48px] px-3 text-[16px]" /></label>
@@ -184,9 +167,55 @@ function PlanSheet({ open, onClose, state, me, plan, day, onSaved, preset, ritua
 
       <textarea aria-label="Notes" disabled={!mine} rows={2} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notes (optional): bring the gift, carpool with Ravi…" className="mt-4 w-full resize-none rounded-[16px] border-[1.5px] border-[var(--line)] bg-white p-3.5 text-[15.5px] outline-none focus:border-[var(--brand)]" />
       {err && <p className="mt-2 text-[14px] text-[var(--sos)]">{err}</p>}
-      {mine && <button type="button" disabled={!title.trim() || busy} onClick={save} className="btn btn-primary mt-4 w-full">{busy ? <Spinner size={18} light /> : plan ? "Save changes" : "Add to calendar"}</button>}
+      {mine && <button type="button" disabled={!title.trim() || busy} onClick={save} className="btn btn-primary mt-4 w-full">{busy ? <Spinner size={18} light /> : plan ? "Save changes" : seed || own ? "Add ritual" : "Add to calendar"}</button>}
       {plan && mine && <button type="button" onClick={del} className="btn mt-2 w-full text-[var(--sos)]"><Trash2 size={17} />{sure ? "Tap again to delete" : "Delete plan"}</button>}
       {plan && !mine && <p className="mt-4 text-center text-[13.5px] text-[var(--faint)]">Added by {plan.createdBy.name}. Only they can change it.</p>}
+    </Sheet>
+  );
+}
+
+/* ---------------------------------------------------------------- rituals: the full list */
+
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+function ritualWhen(r: Ritual) {
+  const t = r.time ? new Date(`2000-01-01T${r.time}`).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "all day";
+  if (r.repeat === "daily") return `Every day · ${t}`;
+  if (r.repeat === "weekly") return `Every ${DAYS[r.weekday ?? 0]} · ${t}`;
+  if (r.repeat === "monthly") return `Once a month, on a ${DAYS[r.weekday ?? 0]} · ${t}`;
+  return `Every year, ${new Date(2000, (r.month ?? 1) - 1, r.day ?? 1).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · ${t}`;
+}
+
+function RitualLibrary({ open, onClose, onPick, onOwn }: { open: boolean; onClose: () => void; onPick: (r: Ritual) => void; onOwn: () => void }) {
+  const [group, setGroup] = useState<RitualGroup | "all">("all");
+  const groups = RITUAL_GROUPS.filter((g) => group === "all" || g.v === group);
+  return (
+    <Sheet open={open} onClose={onClose} title="Family rituals">
+      <p className="-mt-1 px-1 text-[14.5px] leading-snug text-[var(--soft)]">Small things your family does together, again and again. Pick one and make it yours.</p>
+      <div className="scroll -mx-5 mt-3 flex gap-1.5 overflow-x-auto px-5 pb-1">
+        {[{ v: "all" as const, l: "All" }, ...RITUAL_GROUPS].map((g) => <button key={g.v} type="button" onClick={() => setGroup(g.v)} className="press flex-none rounded-full px-3.5 py-2 text-[14px] font-medium" style={{ background: group === g.v ? "var(--brand)" : "var(--card)", color: group === g.v ? "#fff" : "var(--ink)" }}>{g.l}</button>)}
+      </div>
+      <button type="button" onClick={onOwn} className="press mt-3 flex w-full items-center gap-3 rounded-[18px] border-[1.5px] border-dashed border-[var(--brand)] bg-white p-3 text-left">
+        <span className="grid h-11 w-11 flex-none place-items-center rounded-[14px] bg-[var(--brand-soft)] text-[var(--brand)]"><Plus size={20} /></span>
+        <span><b className="block text-[15.5px]">Make your own ritual</b><span className="text-[13.5px] text-[var(--soft)]">Something only your family does</span></span>
+      </button>
+      {groups.map((g) => (
+        <section key={g.v} className="mt-4">
+          <h3 className="mb-2 px-1 text-[13px] font-semibold text-[var(--faint)]">{g.l}</h3>
+          <div className="space-y-2">
+            {RITUALS.filter((r) => r.repeat === g.v).map((r) => (
+              <button key={r.id} type="button" onClick={() => onPick(r)} className="press flex w-full items-start gap-3 rounded-[18px] bg-white p-3 text-left">
+                <span className="grid h-11 w-11 flex-none place-items-center rounded-[14px] bg-[#eef3ff] text-[22px]">{r.emoji}</span>
+                <span className="min-w-0 flex-1">
+                  <b className="block text-[15.5px] leading-tight">{r.title}</b>
+                  <span className="mt-0.5 block text-[13.5px] leading-snug text-[var(--soft)]">{r.why}</span>
+                  <span className="mt-1 flex items-center gap-1 text-[12.5px] font-medium text-[var(--brand)]"><RepeatIcon size={12} />{ritualWhen(r)}</span>
+                </span>
+                <Plus size={18} className="mt-3 flex-none text-[var(--faint)]" />
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
     </Sheet>
   );
 }
@@ -214,7 +243,7 @@ function RitualTour({ open, onClose, onPick }: { open: boolean; onClose: () => v
               <h3 className="text-center text-[21px] font-semibold tracking-[-0.02em]">FamCircle keeps them going</h3>
               <ol className="mt-4 space-y-3">
                 {[
-                  { e: "✨", t: "Pick a ritual", d: "Choose from 27 ideas or make your own." },
+                  { e: "✨", t: "Tap + Ritual", d: "Choose from 27 ideas or make your own." },
                   { e: "🕖", t: "Make it yours", d: "Change the name, day, time and who it's for." },
                   { e: "🔔", t: "We'll remind everyone", d: "It sits in the calendar with your other plans. Tap \"I'm in\" each time." },
                 ].map((x, i) => (
@@ -309,7 +338,8 @@ export function CalendarTab({ state, me, plans, refresh, bell, focusEvent, onFoc
   const today = startOfDay(new Date(now));
   const [week, setWeek] = useState(() => startOfWeek(new Date()));
   const [day, setDay] = useState<Date>(() => startOfDay(new Date()));
-  const [edit, setEdit] = useState<{ plan: Plan | null; n: number; preset?: string; ritual?: Ritual | null } | null>(null);
+  const [edit, setEdit] = useState<{ plan: Plan | null; n: number; preset?: string; ritual?: Ritual | null; own?: boolean } | null>(null);
+  const [library, setLibrary] = useState(false);
   const say = useToast();
 
   // The first time someone opens the calendar, show what rituals are.
@@ -321,7 +351,9 @@ export function CalendarTab({ state, me, plans, refresh, bell, focusEvent, onFoc
     if (!seen) setTour(Date.now());
   }, []);
   const closeTour = () => { setTour(null); try { localStorage.setItem(TOUR_KEY, "1"); } catch {} };
-  const pickRitual = (r: Ritual | null) => { closeTour(); setTimeout(() => setEdit({ plan: null, n: Date.now(), ritual: r }), 250); };
+  // From the tour: a starter opens ready to add; "see all" opens the full list.
+  const pickRitual = (r: Ritual | null) => { closeTour(); setTimeout(() => (r ? setEdit({ plan: null, n: Date.now(), ritual: r }) : setLibrary(true)), 250); };
+  const fromLibrary = (e: { ritual?: Ritual; own?: boolean }) => { setLibrary(false); setTimeout(() => setEdit({ plan: null, n: Date.now(), ...e }), 250); };
 
   // Opened from a notification: show that plan.
   const [handled, setHandled] = useState<string | null>(null);
@@ -364,7 +396,6 @@ export function CalendarTab({ state, me, plans, refresh, bell, focusEvent, onFoc
               <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.03em]">Calendar</h1>
               <p className="truncate text-[13.5px] text-[var(--soft)]">{state.circle.emoji} {state.circle.name} · plans, rituals, birthdays</p>
             </div>
-            <button type="button" onClick={() => setTour(Date.now())} className="press flex min-h-[40px] items-center gap-1.5 rounded-full bg-[var(--brand-soft)] px-3.5 text-[14px] font-semibold text-[var(--brand-ink)]"><Sparkles size={15} />Rituals</button>
             {bell}
           </div>
           {/* the week */}
@@ -401,7 +432,7 @@ export function CalendarTab({ state, me, plans, refresh, bell, focusEvent, onFoc
               <p className="mt-2 text-[17px] font-semibold">Nothing planned yet</p>
               <p className="mt-1 text-[14.5px] leading-snug text-[var(--soft)]">Birthdays, school events, family rituals, doctor visits. Everyone sees them and gets a reminder.</p>
               <div className="mt-5 flex flex-wrap justify-center gap-2">
-                <button type="button" onClick={() => setTour(Date.now())} className="press rounded-full bg-[var(--brand)] px-4 py-2.5 text-[14.5px] font-medium text-white">🪔 Start a family ritual</button>
+                <button type="button" onClick={() => setLibrary(true)} className="press rounded-full bg-[var(--brand)] px-4 py-2.5 text-[14.5px] font-medium text-white">🪔 Start a family ritual</button>
                 {[{ e: "🎂", t: "Add a birthday" }, { e: "🏫", t: "School event" }].map((x) => (
                   <button key={x.t} type="button" onClick={() => setEdit({ plan: null, n: now, preset: x.e })} className="press rounded-full bg-white px-4 py-2.5 text-[14.5px] font-medium">{x.e} {x.t}</button>
                 ))}
@@ -422,10 +453,14 @@ export function CalendarTab({ state, me, plans, refresh, bell, focusEvent, onFoc
       </div>
 
       <AnimatePresence>
-        <motion.button key="add" type="button" aria-label="New plan" onClick={() => setEdit({ plan: null, n: Date.now() })} initial={{ scale: 0 }} animate={{ scale: 1 }} transition={spring} className="absolute bottom-5 right-5 z-20 flex min-h-[54px] items-center gap-2 rounded-full bg-[var(--brand)] pl-4 pr-5 text-[16px] font-semibold text-white shadow-[0_14px_30px_-12px_rgba(29,90,69,.8)]"><Plus size={21} />Plan</motion.button>
+        <motion.div key="add" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={spring} className="absolute bottom-5 right-5 z-20 flex items-center gap-2.5">
+          <button type="button" aria-label="New ritual" onClick={() => setLibrary(true)} className="press flex min-h-[54px] items-center gap-2 rounded-full bg-white pl-4 pr-5 text-[16px] font-semibold text-[var(--brand-ink)] shadow-[0_14px_30px_-14px_rgba(0,0,0,.45)] ring-[1.5px] ring-[var(--brand-soft)]"><Sparkles size={19} className="text-[var(--brand)]" />Ritual</button>
+          <button type="button" aria-label="New plan" onClick={() => setEdit({ plan: null, n: Date.now() })} className="press flex min-h-[54px] items-center gap-2 rounded-full bg-[var(--brand)] pl-4 pr-5 text-[16px] font-semibold text-white shadow-[0_14px_30px_-12px_rgba(29,90,69,.8)]"><Plus size={21} />Plan</button>
+        </motion.div>
       </AnimatePresence>
 
-      <PlanSheet key={edit?.n ?? 0} open={Boolean(edit)} onClose={() => setEdit(null)} state={state} me={me} plan={edit?.plan ?? null} day={day} onSaved={refresh} preset={edit?.preset ?? null} ritual={edit?.ritual ?? null} />
+      <PlanSheet key={edit?.n ?? 0} open={Boolean(edit)} onClose={() => setEdit(null)} state={state} me={me} plan={edit?.plan ?? null} day={day} onSaved={refresh} preset={edit?.preset ?? null} ritual={edit?.ritual ?? null} own={edit?.own} />
+      <RitualLibrary open={library} onClose={() => setLibrary(false)} onPick={(r) => fromLibrary({ ritual: r })} onOwn={() => fromLibrary({ own: true })} />
       <RitualTour key={tour ?? 0} open={tour !== null} onClose={closeTour} onPick={pickRitual} />
     </div>
   );
