@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { Bell, ChevronLeft, ChevronRight, Lock, MapPin, Plus, Repeat as RepeatIcon, Sparkles, Trash2, Users } from "lucide-react";
+import { Bell, ChevronLeft, ChevronRight, Lock, MapPin, Plus, Repeat as RepeatIcon, Trash2, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api, first, useNow, type CircleState, type Person } from "./client";
 import { occurrences, type Repeat } from "@/lib/occur";
@@ -396,6 +396,7 @@ export function CalendarTab({ state, me, plans, refresh, bell, focusEvent, onFoc
               <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.03em]">Calendar</h1>
               <p className="truncate text-[13.5px] text-[var(--soft)]">{state.circle.emoji} {state.circle.name} · plans, rituals, birthdays</p>
             </div>
+            <button type="button" aria-label="New ritual" onClick={() => setLibrary(true)} className="press flex min-h-[44px] flex-none items-center gap-1.5 rounded-full bg-[linear-gradient(135deg,#f6a55c,#e2673a)] pl-3 pr-4 text-[15px] font-semibold text-white shadow-[0_10px_22px_-10px_rgba(226,103,58,.9)]"><Plus size={17} strokeWidth={2.6} />Ritual</button>
             {bell}
           </div>
           {/* the week */}
@@ -424,7 +425,7 @@ export function CalendarTab({ state, me, plans, refresh, bell, focusEvent, onFoc
           </div>
         </header>
 
-        <div className="mx-auto max-w-[620px] px-3 pb-44 pt-3">
+        <div className="mx-auto max-w-[620px] px-3 pb-32 pt-3">
           {!plans && <div className="grid place-items-center py-16"><Spinner /></div>}
           {plans && groups.length === 0 && (
             <div className="px-6 pt-10 text-center">
@@ -453,8 +454,7 @@ export function CalendarTab({ state, me, plans, refresh, bell, focusEvent, onFoc
       </div>
 
       <AnimatePresence>
-        <motion.div key="add" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={spring} className="absolute bottom-5 right-5 z-20 flex flex-col items-end gap-2.5">
-          <button type="button" aria-label="New ritual" onClick={() => setLibrary(true)} className="press flex min-h-[54px] items-center gap-2 rounded-full bg-white pl-4 pr-5 text-[16px] font-semibold text-[var(--brand-ink)] shadow-[0_14px_30px_-14px_rgba(0,0,0,.45)] ring-[1.5px] ring-[var(--brand-soft)]"><Sparkles size={19} className="text-[var(--brand)]" />Ritual</button>
+        <motion.div key="add" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={spring} className="absolute bottom-5 right-5 z-20">
           <button type="button" aria-label="New plan" onClick={() => setEdit({ plan: null, n: Date.now() })} className="press flex min-h-[54px] items-center gap-2 rounded-full bg-[var(--brand)] pl-4 pr-5 text-[16px] font-semibold text-white shadow-[0_14px_30px_-12px_rgba(29,90,69,.8)]"><Plus size={21} />Plan</button>
         </motion.div>
       </AnimatePresence>
