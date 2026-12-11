@@ -8,7 +8,7 @@ import { firstName } from "./people";
 import { num, str } from "./http";
 import { validMentions } from "./mentions";
 
-export const REPEATS = ["none", "weekly", "monthly", "yearly"] as const;
+export const REPEATS = ["none", "daily", "weekly", "monthly", "yearly"] as const;
 
 /** When to remind next: the next start that's still ahead, minus the lead time. */
 export function nextRemind(startsAt: Date, repeat: Repeat, remindMinutes: number | null, after = new Date()) {

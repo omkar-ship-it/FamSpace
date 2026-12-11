@@ -234,7 +234,7 @@ export const events = pgTable(
     startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
     endsAt: timestamp("ends_at", { withTimezone: true }),
     allDay: boolean("all_day").notNull().default(false),
-    repeat: text("repeat", { enum: ["none", "weekly", "monthly", "yearly"] }).notNull().default("none"),
+    repeat: text("repeat", { enum: ["none", "daily", "weekly", "monthly", "yearly"] }).notNull().default("none"),
     placeName: text("place_name"),
     notes: text("notes"),
     /** Who it's for. Null means the whole circle; the creator always sees it. */
