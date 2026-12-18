@@ -122,17 +122,20 @@ function Bars({ bars, usual, selected, onPick }: { bars: { day: string; m: numbe
   );
 }
 
+/** The top three categories as soft pills in one row; the rest is in the app list. */
 function CatBar({ cats }: { cats: { k: string; m: number }[] }) {
-  const sum = cats.reduce((s, c) => s + c.m, 0) || 1;
+  const top = cats.filter((c) => c.m > 0).slice(0, 3);
+  if (!top.length) return null;
   return (
-    <>
-      <div className="mt-4 flex h-2.5 gap-[3px] overflow-hidden rounded-full">
-        {cats.map((c, i) => <motion.span key={c.k} className="h-full rounded-full" initial={{ width: 0 }} animate={{ width: `${(c.m / sum) * 100}%` }} transition={{ duration: 0.6, ease, delay: 0.05 * i }} style={{ background: catInfo(c.k).color }} />)}
-      </div>
-      <p className="mt-2.5 flex flex-wrap gap-x-3.5 gap-y-1.5 text-[12.5px] text-[var(--soft)]">
-        {cats.slice(0, 5).map((c) => <span key={c.k} className="inline-flex items-center gap-1.5"><CatIcon k={c.k} />{catInfo(c.k).label} <b className="num font-semibold text-[var(--ink)]">{hm(c.m)}</b></span>)}
-      </p>
-    </>
+    <div className="mt-4 flex gap-1.5 overflow-hidden">
+      {top.map((c, i) => (
+        <motion.span key={c.k} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, delay: 0.04 * i }} className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap rounded-full py-1 pl-2 pr-2.5 text-[12.5px]" style={{ background: `${catInfo(c.k).color}17` }}>
+          <CatIcon k={c.k} size={13} />
+          <span className="truncate text-[var(--soft)]">{catInfo(c.k).label}</span>
+          <b className="num font-semibold text-[var(--ink)]">{hm(c.m)}</b>
+        </motion.span>
+      ))}
+    </div>
   );
 }
 
@@ -144,13 +147,16 @@ function Apps({ apps }: { apps: { n: string; c: string; m: number }[] }) {
         <li key={a.n} className="flex items-center gap-3 text-[14px]">
           <AppIcon name={a.n} cat={a.c} />
           <span className="w-[104px] truncate font-medium">{a.n}</span>
-          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--sunk)]"><motion.span className="block h-full rounded-full" initial={{ width: 0 }} animate={{ width: `${(a.m / max) * 100}%` }} transition={{ duration: 0.6, ease, delay: 0.04 * i }} style={{ background: catInfo(a.c).color }} /></span>
+          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--sunk)]"><motion.span className="block h-full rounded-full" initial={{ width: 0 }} animate={{ width: `${(a.m / max) * 100}%` }} transition={{ duration: 0.6, ease, delay: 0.04 * i }} style={{ background: barColor(a.n, a.c) }} /></span>
           <span className="num w-[54px] text-right text-[13px] font-medium text-[var(--soft)]">{hm(a.m)}</span>
         </li>
       ))}
     </ul>
   );
 }
+
+/** An app's strip in its own colour (near-black brands in the brand green). */
+const barColor = (n: string, c: string) => { const col = appLook(n, c).color; return isDark(col) ? "#1d5a45" : col; };
 
 /** Opened profiles show at once; the numbers refresh behind them. */
 const cache = new Map<string, Data>();
