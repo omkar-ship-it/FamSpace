@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, lt, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { screenTime, users } from "@/lib/db/schema";
 import { body, fail, json, signedIn } from "@/lib/http";
@@ -32,6 +32,8 @@ export async function POST(req: Request) {
         updatedAt: sql`now()`,
       },
     });
+  // Only the last two weeks are kept (as the privacy policy says).
+  await db.delete(screenTime).where(and(eq(screenTime.userId, me.id), lt(screenTime.day, new Date(Date.now() - 15 * 864e5).toISOString().slice(0, 10))));
   return json({ ok: true, saved: days.length });
 }
 
