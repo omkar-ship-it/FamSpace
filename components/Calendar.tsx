@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Bell, ChevronLeft, ChevronRight, Lock, MapPin, Plus, Repeat as RepeatIcon, Sparkles, Trash2, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api, first, useNow, type CircleState, type Person } from "./client";
-import { occurrences, type Repeat } from "@/lib/occur";
+import { nextOccurrence, occurrences, type Repeat } from "@/lib/occur";
 import { RITUAL_GROUPS, RITUALS, ritualStart, STARTER_RITUALS, type Ritual, type RitualGroup } from "@/lib/rituals";
 import { Avatar, PLACE_ICON, Sheet, Spinner, spring, useToast } from "./ui";
 
@@ -57,6 +57,66 @@ export function occurrencesIn(plans: Plan[], from: Date, to: Date): Occ[] {
 /* ---------------------------------------------------------------- today, on the map */
 
 /** A slim line on the map: what the family has on today. */
+/** Everyone's special days (birthdays, anniversaries, anything every year), soonest first. */
+function familyDates(plans: Plan[], members: CircleState["members"], now: number) {
+  const from = startOfDay(new Date(now));
+  return plans
+    .filter((p) => p.repeat === "yearly")
+    .map((p) => {
+      const at = nextOccurrence(new Date(p.startsAt), "yearly", from);
+      // "Riya's birthday" shows Riya's face.
+      const who = members.find((m) => [m.nickname, first(m.name)].some((n) => n && n.length > 1 && new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(p.title)));
+      return at ? { plan: p, at, who: who ?? null, days: Math.round((startOfDay(at).getTime() - from.getTime()) / DAY) } : null;
+    })
+    .filter((x): x is NonNullable<typeof x> => Boolean(x))
+    .sort((a, b) => a.at.getTime() - b.at.getTime());
+}
+
+function FamilyDates({ plans, state, now, onOpen, onAdd }: { plans: Plan[]; state: CircleState; now: number; onOpen: (p: Plan) => void; onAdd: (emoji: string) => void }) {
+  const dates = useMemo(() => familyDates(plans, state.members, now), [plans, state.members, now]);
+  return (
+    <section className="mb-2 mt-1">
+      <div className="flex items-baseline justify-between px-2">
+        <h2 className="text-[13px] font-semibold text-[var(--faint)]">Family dates</h2>
+        {dates.length > 0 && <span className="text-[12.5px] text-[var(--faint)]">{dates.length} {dates.length === 1 ? "date" : "dates"} a year</span>}
+      </div>
+      <div className="scroll -mx-3 mt-2 flex snap-x scroll-px-3 gap-2.5 overflow-x-auto px-3 pb-1">
+        {dates.map(({ plan, at, who, days }, i) => {
+          const soon = days <= 7;
+          return (
+            <motion.button
+              key={plan.id}
+              type="button"
+              onClick={() => onOpen(plan)}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ ...spring, delay: Math.min(i, 6) * 0.03 }}
+              className="press relative flex w-[128px] flex-none snap-start flex-col items-start rounded-[20px] bg-white p-3 text-left ring-1 ring-[rgba(22,32,27,.06)]"
+              style={days === 0 ? { background: "linear-gradient(160deg,#fff1f4,#ffe0e8)", boxShadow: "0 0 0 1.5px #f3a3b6" } : undefined}
+            >
+              <span className="relative">
+                {who ? <Avatar p={who} size={38} /> : <span className="grid h-[38px] w-[38px] place-items-center rounded-full bg-[var(--sunk)] text-[20px]">{plan.emoji}</span>}
+                {who && <span className="absolute -bottom-1 -right-1.5 text-[16px] leading-none">{plan.emoji}</span>}
+              </span>
+              <span className="mt-2 line-clamp-2 min-h-[36px] text-[14px] font-semibold leading-[18px]">{plan.title}</span>
+              <span className="mt-1 text-[12.5px] text-[var(--soft)]">{at.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
+              <span className="mt-1.5 rounded-full px-2 py-0.5 text-[11.5px] font-semibold" style={{ background: days === 0 ? "#e0577a" : soon ? "#fff1e0" : "var(--sunk)", color: days === 0 ? "#fff" : soon ? "#b45309" : "var(--soft)" }}>
+                {days === 0 ? "Today 🎉" : days === 1 ? "Tomorrow" : days < 60 ? `in ${days} days` : `in ${Math.round(days / 30)} months`}
+              </span>
+            </motion.button>
+          );
+        })}
+        {[{ e: "🎂", t: "Birthday" }, { e: "💍", t: "Anniversary" }].map((x) => (
+          <button key={x.t} type="button" onClick={() => onAdd(x.e)} className="press flex w-[104px] flex-none snap-start flex-col items-center justify-center gap-1.5 rounded-[20px] border-[1.5px] border-dashed border-[var(--line)] p-3 text-center">
+            <span className="text-[22px]">{x.e}</span>
+            <span className="flex items-center gap-1 text-[13px] font-semibold text-[var(--soft)]"><Plus size={14} />{x.t}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function TodayStrip({ plans, onOpen }: { plans: Plan[] | null; onOpen: () => void }) {
   const now = useNow(60_000);
   const today = useMemo(() => (plans ? occurrencesIn(plans, startOfDay(new Date(now)), new Date(startOfDay(new Date(now)).getTime() + DAY - 1)) : []), [plans, now]);
@@ -84,7 +144,7 @@ function PlanSheet({ open, onClose, state, me, plan, day, onSaved, preset, ritua
   const say = useToast();
   const seed = !plan && ritual ? ritualStart(ritual) : null;
   const start = plan ? new Date(plan.startsAt) : seed ? seed.date : (() => { const d = new Date(day); const n = new Date(); d.setHours(Math.min(20, n.getHours() + 1), 0, 0, 0); return d; })();
-  const birthday = !plan && preset === "🎂";
+  const birthday = !plan && (preset === "🎂" || preset === "💍");
   const [emoji, setEmoji] = useState(plan?.emoji ?? (seed ? ritual!.emoji : preset) ?? "📅");
   const [title, setTitle] = useState(plan?.title ?? (seed ? ritual!.title : ""));
   const [allDay, setAllDay] = useState(plan?.allDay ?? (seed ? seed.allDay : birthday));
@@ -137,7 +197,7 @@ function PlanSheet({ open, onClose, state, me, plan, day, onSaved, preset, ritua
       <div className="scroll -mx-5 flex gap-1.5 overflow-x-auto px-5 pb-1">
         {emojis.map((e) => <button key={e} type="button" disabled={!mine} aria-label={`Use ${e}`} onClick={() => pickEmoji(e)} className="grid h-11 w-11 flex-none place-items-center rounded-[14px] text-[22px]" style={{ background: e === emoji ? "var(--brand-soft)" : "var(--card)", boxShadow: e === emoji ? "inset 0 0 0 2px var(--brand)" : "none" }}><PlanMark emoji={e} date={new Date(`${date}T00:00`)} size={44} /></button>)}
       </div>
-      <input aria-label="What's the plan?" disabled={!mine} className="field mt-3 text-[18px] font-semibold" placeholder={own ? "Sunday chai with Nani, Friday prayers…" : emoji === "🎂" ? "Riya's birthday" : "Pizza night, PTM, Dadi's check-up…"} value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} />
+      <input aria-label="What's the plan?" disabled={!mine} className="field mt-3 text-[18px] font-semibold" placeholder={own ? "Sunday chai with Nani, Friday prayers…" : emoji === "🎂" ? "Riya's birthday" : emoji === "💍" ? "Amma & Nanna's anniversary" : "Pizza night, PTM, Dadi's check-up…"} value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} />
 
       <div className="mt-3 grid grid-cols-2 gap-2">
         <label className="block"><span className="mb-1 block px-1 text-[12.5px] font-semibold text-[var(--faint)]">Date</span><input type="date" aria-label="Date" disabled={!mine} value={date} onChange={(e) => setDate(e.target.value)} className="field min-h-[48px] px-3 text-[16px]" /></label>
@@ -427,6 +487,7 @@ export function CalendarTab({ state, me, plans, refresh, bell, focusEvent, onFoc
 
         <div className="mx-auto max-w-[620px] px-3 pb-32 pt-3">
           {!plans && <div className="grid place-items-center py-16"><Spinner /></div>}
+          {plans && <FamilyDates plans={plans} state={state} now={now} onOpen={(p) => setEdit({ plan: p, n: Date.now() })} onAdd={(e) => setEdit({ plan: null, n: Date.now(), preset: e })} />}
           {plans && groups.length === 0 && (
             <div className="px-6 pt-10 text-center">
               <p className="text-[40px]">🗓️</p>
