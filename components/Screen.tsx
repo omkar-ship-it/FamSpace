@@ -106,7 +106,7 @@ export function ScreenCard({ m, mine, circleId }: { m: Member; mine: boolean; ci
     return (
       <div className="mt-6 flex items-center gap-3 rounded-[22px] border border-dashed border-[var(--line)] px-4 py-4 text-left">
         <Smartphone size={22} className="flex-none text-[var(--faint)]" />
-        <p className="text-[14px] leading-snug text-[var(--soft)]">{mine ? "Turn on screen time in the FamCircle app on your phone, and your family sees your day here." : `${first(m.name)} hasn't shared screen time yet.`}</p>
+        <p className="text-[14px] leading-snug text-[var(--soft)]">{mine ? "Turn on screen time in the FamCircle app on your phone. You choose whether your family sees it." : `${first(m.name)} hasn't shared screen time yet.`}</p>
       </div>
     );
   }
@@ -127,8 +127,8 @@ export function ScreenCard({ m, mine, circleId }: { m: Member; mine: boolean; ci
       {facts.length > 0 && <p className="mt-3 border-t border-[var(--line)] pt-2.5 text-[12.5px] text-[var(--soft)]">{facts.join(" · ")}</p>}
       {mine && (
         <label className="mt-3 flex items-center justify-between gap-3 border-t border-[var(--line)] pt-3 text-[14px]">
-          <span><span className="block font-medium">Family can see this</span><span className="block text-[12.5px] text-[var(--faint)]">Everyone in your circles sees your ring and this card</span></span>
-          <input type="checkbox" className="h-5 w-5 accent-[var(--brand)]" checked={data.share !== false} onChange={async (e) => { const share = e.target.checked; setData({ ...data, share }); await api("/api/me", { method: "PATCH", body: { screenShare: share } }).catch(() => setData({ ...data })); }} />
+          <span><span className="block font-medium">Show to my family</span><span className="block text-[12.5px] text-[var(--faint)]">{data.share ? "Everyone in your circles sees your ring and this card" : "Only you can see this. Turn on to share it."}</span></span>
+          <input type="checkbox" className="h-5 w-5 accent-[var(--brand)]" checked={data.share === true} onChange={async (e) => { const share = e.target.checked; setData({ ...data, share }); await api("/api/me", { method: "PATCH", body: { screenShare: share } }).catch(() => setData({ ...data })); }} />
         </label>
       )}
       {mine && <button type="button" onClick={() => setSharing("open")} className="press mt-3 flex w-full items-center justify-center gap-2 rounded-[14px] bg-[var(--brand-soft)] py-2.5 text-[14.5px] font-semibold text-[var(--brand-ink)]"><Share2 size={16} />Share to Space</button>}

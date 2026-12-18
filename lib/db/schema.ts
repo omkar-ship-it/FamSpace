@@ -11,8 +11,8 @@ export const users = pgTable("users", {
   hue: integer("hue").notNull().default(160),
   /** Location sharing paused everywhere until this moment. */
   pausedUntil: timestamp("paused_until", { withTimezone: true }),
-  /** Whether their circles can see their screen time. */
-  screenShare: boolean("screen_share").notNull().default(true),
+  /** Whether their circles can see their screen time. Off until they turn it on. */
+  screenShare: boolean("screen_share").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

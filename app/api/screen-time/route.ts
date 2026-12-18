@@ -45,5 +45,5 @@ export async function GET(req: Request) {
   if (!/^[0-9a-f-]{36}$/i.test(user)) return fail("Not found.", 404);
   if (!(await canSee(me.id, user))) return json({ shared: false, days: [] });
   const [u] = await db.select({ share: users.screenShare }).from(users).where(eq(users.id, user)).limit(1);
-  return json({ shared: true, share: u?.share ?? true, days: await recentDays(user) });
+  return json({ shared: true, share: u?.share ?? false, days: await recentDays(user) });
 }
