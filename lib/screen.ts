@@ -5,7 +5,7 @@
 import { and, desc, eq, gte, inArray } from "drizzle-orm";
 import { db } from "./db";
 import { memberships, screenTime, users } from "./db/schema";
-import { CATS, type ScreenDay } from "./screenKinds";
+import { CATS, fixDay, type ScreenDay } from "./screenKinds";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const mins = (v: unknown, max = 1440) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(max, Math.round(v))) : null);
@@ -30,7 +30,7 @@ export function cleanDay(raw: unknown): Omit<ScreenDay, "updatedAt"> | null {
         })
         .filter((a) => a.n && a.m > 0)
     : null;
-  return {
+  return fixDay({
     day: d.day,
     total,
     cats: cats?.length ? cats : null,
@@ -39,7 +39,7 @@ export function cleanDay(raw: unknown): Omit<ScreenDay, "updatedAt"> | null {
     longest: mins(d.longest),
     late: mins(d.late, 600),
     approx: d.approx === true,
-  };
+  });
 }
 
 /** Whether `viewer` may see `target`'s screen time: themselves, or someone sharing in a circle they're both in. */

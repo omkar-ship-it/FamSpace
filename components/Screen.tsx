@@ -2,36 +2,78 @@
 
 /**
  * Screen time on the website: the ring around someone's face, the card on
- * their profile, the snapshot posted in Space, and the sheet to share one.
- * The website only shows it; phones running the app collect it.
+ * their profile (tap a day to see it), the snapshot posted in Space, and the
+ * sheet to share one. The website only shows it; phones running the app collect it.
  */
+import { AnimatePresence, motion } from "framer-motion";
+import { BookOpen, Calculator, Camera, ChevronLeft, ChevronRight, Clock, Contact, Folder, Gamepad2, Globe, Heart, Image as ImageIcon, LayoutGrid, MessageCircle, Music, Phone, Play, Settings, Share2, Smartphone, Users, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Share2, Smartphone } from "lucide-react";
 import { api, first, type Member, type Post } from "./client";
-import { Sheet } from "./ui";
-import { catInfo, hm, localDay, ringFill, ZONES, zone, type ScreenDay } from "@/lib/screenKinds";
+import { Sheet, spring } from "./ui";
+import { appLook, catInfo, fixDay, hm, isDark, localDay, ringFill, ZONES, zone, type ScreenDay } from "@/lib/screenKinds";
 import type { Snapshot } from "@/lib/screen";
 
 type Latest = { day: string; total: number; approx: boolean } | null | undefined;
+type Data = { shared: boolean; share?: boolean; days: ScreenDay[] };
+
+const ICONS: Record<string, LucideIcon> = { Users, Play, Gamepad2, MessageCircle, Music, Globe, BookOpen, LayoutGrid, Phone, Contact, Camera, Image: ImageIcon, Settings, Clock, Calculator, Folder, Heart };
+const ease = [0.22, 1, 0.36, 1] as const;
 
 /** Today's numbers, or nothing if the latest day isn't today on this device. */
 export const today = (s: Latest) => (s && s.day === localDay() ? s : null);
 
-/** A coloured ring around a face. Green under 2 h, amber to 4 h, red beyond; full at 6 h. */
-export function UsageRing({ screen, size, width = 3, gap = 2, children }: { screen: Latest; size: number; width?: number; gap?: number; children: React.ReactNode }) {
+/** "1h 48m" → "1h48" for the small badge under a face. */
+const short = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}` : `${m}m`);
+
+/**
+ * A coloured ring around a face that draws itself in. Green under 2 h, amber
+ * to 4 h, red beyond; full at 6 h. `badge` adds today's time under the face.
+ */
+export function UsageRing({ screen, size, width = 3, gap = 2, badge = false, children }: { screen: Latest; size: number; width?: number; gap?: number; badge?: boolean; children: React.ReactNode }) {
   const t = today(screen);
   if (!t) return <>{children}</>;
   const outer = size + 2 * (width + gap);
   const r = (outer - width) / 2, c = 2 * Math.PI * r;
+  const color = ZONES[zone(t.total)];
   return (
     <span className="relative inline-grid flex-none place-items-center" style={{ width: outer, height: outer }} aria-label={`Screen time today ${hm(t.total, t.approx)}`}>
       <svg width={outer} height={outer} className="absolute inset-0 -rotate-90" aria-hidden="true">
-        <circle cx={outer / 2} cy={outer / 2} r={r} fill="none" stroke="rgba(22,32,27,.09)" strokeWidth={width} />
-        <circle cx={outer / 2} cy={outer / 2} r={r} fill="none" stroke={ZONES[zone(t.total)]} strokeWidth={width} strokeLinecap="round" strokeDasharray={`${c * ringFill(t.total)} ${c}`} />
+        <circle cx={outer / 2} cy={outer / 2} r={r} fill="none" stroke="rgba(22,32,27,.08)" strokeWidth={width} />
+        <motion.circle cx={outer / 2} cy={outer / 2} r={r} fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" initial={{ strokeDasharray: `0 ${c}` }} animate={{ strokeDasharray: `${c * ringFill(t.total)} ${c}` }} transition={{ duration: 0.9, ease }} />
       </svg>
       {children}
+      {badge && (
+        <span className="num absolute -bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-white px-1.5 py-[1px] text-[10.5px] font-bold leading-[14px] shadow-[0_1px_4px_rgba(0,0,0,.14)]" style={{ color }}>
+          {t.approx ? "~" : ""}{short(t.total)}
+        </span>
+      )}
     </span>
   );
+}
+
+/** An app's own mark (Chrome, WhatsApp…), a system icon (Phone, Camera…), or a coloured initial. */
+export function AppIcon({ name, cat, size = 30 }: { name: string; cat: string; size?: number }) {
+  const look = appLook(name, cat);
+  const dark = isDark(look.color);
+  const fg = dark ? "#16201b" : look.color;
+  const Icon = look.icon ? ICONS[look.icon] : null;
+  return (
+    <span className="grid flex-none place-items-center rounded-[9px]" style={{ width: size, height: size, background: dark ? "var(--sunk)" : `${look.color}1c` }} aria-hidden="true">
+      {look.brand ? (
+        <svg viewBox="0 0 24 24" width={size * 0.56} height={size * 0.56} fill={fg}><path d={look.brand.p} /></svg>
+      ) : Icon ? (
+        <Icon size={size * 0.56} color={fg} strokeWidth={2.2} />
+      ) : (
+        <span className="text-[13px] font-bold" style={{ color: fg }}>{look.letter}</span>
+      )}
+    </span>
+  );
+}
+
+function CatIcon({ k, size = 13 }: { k: string; size?: number }) {
+  const info = catInfo(k);
+  const Icon = ICONS[info.icon] ?? LayoutGrid;
+  return <Icon size={size} color={info.color} strokeWidth={2.4} aria-hidden="true" />;
 }
 
 const usualOf = (days: ScreenDay[], day: string) => {
@@ -42,21 +84,40 @@ const usualOf = (days: ScreenDay[], day: string) => {
 function Diff({ total, usual }: { total: number; usual: number | null }) {
   if (usual == null || Math.abs(total - usual) < 10) return null;
   const up = total > usual;
-  return <span className="text-[13px] font-medium" style={{ color: up ? "#b4532a" : "var(--brand)" }}>{up ? "↑" : "↓"} {hm(Math.abs(total - usual))} vs usual</span>;
+  return <span className="whitespace-nowrap rounded-full px-2 py-0.5 text-[12.5px] font-semibold" style={{ color: up ? "#c2410c" : "var(--brand)", background: up ? "#fff1e8" : "var(--brand-soft)" }}>{up ? "↑" : "↓"} {hm(Math.abs(total - usual))} vs usual</span>;
 }
 
-/** Seven bars, the last one darker, with a dashed line at the usual day. */
-function Bars({ bars, usual }: { bars: { day: string; m: number }[]; usual: number | null }) {
+const dayName = (d: string) => {
+  if (d === localDay()) return "Today";
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  if (d === localDay(y)) return "Yesterday";
+  return new Date(d + "T00:00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+};
+
+/** Seven bars that grow in; tap one to see that day. A dashed line marks the usual day. */
+function Bars({ bars, usual, selected, onPick }: { bars: { day: string; m: number }[]; usual: number | null; selected?: string; onPick?: (day: string) => void }) {
   const max = Math.max(60, usual ?? 0, ...bars.map((b) => b.m));
+  const H = 64;
   return (
-    <div className="relative mt-1 flex h-[76px] items-end gap-[7px]">
-      {usual != null && <span className="absolute inset-x-0 border-t border-dashed border-[var(--faint)]/60" style={{ bottom: `${(usual / max) * 100}%` }} aria-hidden="true" />}
-      {bars.map((b, i) => (
-        <span key={b.day} className="flex flex-1 flex-col items-center gap-1">
-          <span className="w-full rounded-[6px]" style={{ height: `${Math.max(3, (b.m / max) * 62)}px`, background: i === bars.length - 1 ? ZONES[zone(b.m)] : "rgba(22,32,27,.14)" }} title={`${b.day}: ${hm(b.m)}`} />
-          <span className="text-[10.5px] text-[var(--faint)]">{"SMTWTFS"[new Date(b.day + "T00:00:00").getDay()]}</span>
-        </span>
-      ))}
+    <div className="relative mt-2 flex h-[86px] items-end gap-[6px]">
+      {usual != null && <span className="pointer-events-none absolute inset-x-0 border-t border-dashed border-[var(--faint)]/50" style={{ bottom: 22 + (usual / max) * H }} aria-hidden="true" />}
+      {bars.map((b, i) => {
+        const on = selected ? b.day === selected : i === bars.length - 1;
+        const color = ZONES[zone(b.m)];
+        const Tag = onPick ? "button" : "span";
+        return (
+          <Tag key={b.day} {...(onPick ? { type: "button" as const, onClick: () => b.m > 0 && onPick(b.day), "aria-label": `${dayName(b.day)}: ${hm(b.m)}`, "aria-pressed": on } : {})} className={`flex flex-1 flex-col items-center gap-1.5 ${onPick && b.m > 0 ? "cursor-pointer" : ""}`}>
+            <motion.span
+              className="block w-full rounded-[7px]"
+              initial={{ height: 3 }}
+              animate={{ height: b.m ? Math.max(4, (b.m / max) * H) : 3, opacity: on ? 1 : b.m ? 0.42 : 1 }}
+              transition={{ duration: 0.55, ease, delay: i * 0.03 }}
+              style={{ background: b.m ? color : "rgba(22,32,27,.08)" }}
+            />
+            <span className={`text-[10.5px] ${on ? "font-bold text-[var(--ink)]" : "text-[var(--faint)]"}`}>{"SMTWTFS"[new Date(b.day + "T00:00:00").getDay()]}</span>
+          </Tag>
+        );
+      })}
     </div>
   );
 }
@@ -65,11 +126,11 @@ function CatBar({ cats }: { cats: { k: string; m: number }[] }) {
   const sum = cats.reduce((s, c) => s + c.m, 0) || 1;
   return (
     <>
-      <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-[var(--sunk)]">
-        {cats.map((c) => <span key={c.k} style={{ width: `${(c.m / sum) * 100}%`, background: catInfo(c.k).color }} />)}
+      <div className="mt-4 flex h-2.5 gap-[3px] overflow-hidden rounded-full">
+        {cats.map((c, i) => <motion.span key={c.k} className="h-full rounded-full" initial={{ width: 0 }} animate={{ width: `${(c.m / sum) * 100}%` }} transition={{ duration: 0.6, ease, delay: 0.05 * i }} style={{ background: catInfo(c.k).color }} />)}
       </div>
-      <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[12.5px] text-[var(--soft)]">
-        {cats.slice(0, 4).map((c) => <span key={c.k} className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ background: catInfo(c.k).color }} />{catInfo(c.k).label} {hm(c.m)}</span>)}
+      <p className="mt-2.5 flex flex-wrap gap-x-3.5 gap-y-1.5 text-[12.5px] text-[var(--soft)]">
+        {cats.slice(0, 5).map((c) => <span key={c.k} className="inline-flex items-center gap-1.5"><CatIcon k={c.k} />{catInfo(c.k).label} <b className="num font-semibold text-[var(--ink)]">{hm(c.m)}</b></span>)}
       </p>
     </>
   );
@@ -78,30 +139,36 @@ function CatBar({ cats }: { cats: { k: string; m: number }[] }) {
 function Apps({ apps }: { apps: { n: string; c: string; m: number }[] }) {
   const max = apps[0]?.m || 1;
   return (
-    <ul className="mt-3 space-y-2">
-      {apps.slice(0, 5).map((a) => (
-        <li key={a.n} className="flex items-center gap-2.5 text-[14px]">
-          <span className="grid h-7 w-7 flex-none place-items-center rounded-[9px] text-[14px]" style={{ background: catInfo(a.c).color + "22" }}>{catInfo(a.c).emoji}</span>
-          <span className="w-[110px] truncate font-medium">{a.n}</span>
-          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--sunk)]"><span className="block h-full rounded-full" style={{ width: `${(a.m / max) * 100}%`, background: catInfo(a.c).color }} /></span>
-          <span className="num w-[58px] text-right text-[13px] text-[var(--soft)]">{hm(a.m)}</span>
+    <ul className="mt-4 space-y-2.5">
+      {apps.slice(0, 5).map((a, i) => (
+        <li key={a.n} className="flex items-center gap-3 text-[14px]">
+          <AppIcon name={a.n} cat={a.c} />
+          <span className="w-[104px] truncate font-medium">{a.n}</span>
+          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--sunk)]"><motion.span className="block h-full rounded-full" initial={{ width: 0 }} animate={{ width: `${(a.m / max) * 100}%` }} transition={{ duration: 0.6, ease, delay: 0.04 * i }} style={{ background: catInfo(a.c).color }} /></span>
+          <span className="num w-[54px] text-right text-[13px] font-medium text-[var(--soft)]">{hm(a.m)}</span>
         </li>
       ))}
     </ul>
   );
 }
 
-/** The screen-time card on someone's profile. */
+/** Opened profiles show at once; the numbers refresh behind them. */
+const cache = new Map<string, Data>();
+
+/** The screen-time card on someone's profile. Tap a bar for that day; ‹ for the week before. */
 export function ScreenCard({ m, mine, circleId }: { m: Member; mine: boolean; circleId: string }) {
-  const [data, setData] = useState<{ shared: boolean; share?: boolean; days: ScreenDay[] } | null>(null);
-  const [sharing, setSharing] = useState<"open" | null>(null);
+  const [data, setData] = useState<Data | null>(() => cache.get(m.id) ?? null);
+  const [sharing, setSharing] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [weekBack, setWeekBack] = useState(0);
   useEffect(() => {
     let live = true;
-    api<{ shared: boolean; share?: boolean; days: ScreenDay[] }>(`/api/screen-time?user=${m.id}`).then((d) => live && setData(d)).catch(() => live && setData({ shared: false, days: [] }));
+    api<Data>(`/api/screen-time?user=${m.id}`)
+      .then((d) => { cache.set(m.id, d); if (live) setData(d); })
+      .catch(() => live && setData((x) => x ?? { shared: false, days: [] }));
     return () => { live = false; };
   }, [m.id]);
-  if (!data) return <div className="mt-6 h-[120px] animate-pulse rounded-[22px] bg-white/70" />;
-  const t = data.days.find((d) => d.day === localDay());
+  if (!data) return <div className="mt-6 h-[150px] animate-pulse rounded-[22px] bg-white/70" />;
   if (!data.shared || !data.days.length) {
     return (
       <div className="mt-6 flex items-center gap-3 rounded-[22px] border border-dashed border-[var(--line)] px-4 py-4 text-left">
@@ -110,30 +177,65 @@ export function ScreenCard({ m, mine, circleId }: { m: Member; mine: boolean; ci
       </div>
     );
   }
-  const shown = t ?? data.days[0];
-  const week = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); const k = localDay(d); return { day: k, m: data.days.find((x) => x.day === k)?.total ?? 0 }; });
-  const usual = usualOf(data.days, shown.day);
-  const facts = [shown.longest ? `Longest stretch ${hm(shown.longest)}` : null, shown.pickups ? `${shown.pickups} pickups` : null, shown.late ? `${hm(shown.late)} after 11 pm` : null].filter(Boolean);
+  const days = data.days.map(fixDay);
+  const by = new Map(days.map((d) => [d.day, d]));
+  const end = new Date(); end.setDate(end.getDate() - 7 * weekBack);
+  const week = Array.from({ length: 7 }, (_, i) => { const d = new Date(end); d.setDate(d.getDate() - 6 + i); const k = localDay(d); return { day: k, m: by.get(k)?.total ?? 0 }; });
+  const fallback = [...week].reverse().find((b) => b.m > 0)?.day;
+  const sel = picked && week.some((b) => b.day === picked && b.m > 0) ? picked : fallback;
+  const shown = sel ? by.get(sel)! : null;
+  const usual = shown ? usualOf(days, shown.day) : null;
+  const facts = shown ? [shown.longest ? `Longest stretch ${hm(shown.longest)}` : null, shown.pickups ? `${shown.pickups} pickups` : null, shown.late ? `${hm(shown.late)} after 11 pm` : null].filter(Boolean) : [];
+  const older = days.some((d) => d.day < week[0].day);
+  const weekTotal = week.reduce((s, b) => s + b.m, 0), weekDays = week.filter((b) => b.m > 0).length;
   return (
     <section className="mt-6 rounded-[22px] bg-white p-4 text-left ring-1 ring-[rgba(22,32,27,.06)]">
-      <header className="flex items-baseline justify-between">
+      <header className="flex items-center justify-between gap-2">
         <h3 className="text-[15px] font-semibold">Screen time</h3>
-        <span className="text-[12.5px] text-[var(--faint)]">{t ? "Today" : "Latest"}{shown.approx ? " · iPhone, approximate" : ""}</span>
+        <span className="flex items-center gap-0.5 text-[12.5px] text-[var(--faint)]">
+          <button type="button" aria-label="Week before" disabled={!older} onClick={() => { setWeekBack(weekBack + 1); setPicked(null); }} className="press grid h-7 w-7 place-items-center rounded-full hover:bg-[var(--sunk)] disabled:opacity-25"><ChevronLeft size={17} /></button>
+          <span className="min-w-[62px] text-center font-medium">{weekBack ? "Last week" : "This week"}</span>
+          <button type="button" aria-label="Week after" disabled={!weekBack} onClick={() => { setWeekBack(weekBack - 1); setPicked(null); }} className="press grid h-7 w-7 place-items-center rounded-full hover:bg-[var(--sunk)] disabled:opacity-25"><ChevronRight size={17} /></button>
+        </span>
       </header>
-      <p className="mt-1 flex items-baseline gap-2"><span className="num text-[26px] font-bold tracking-[-0.02em]" style={{ color: ZONES[zone(shown.total)] }}>{hm(shown.total, shown.approx)}</span><Diff total={shown.total} usual={usual} /></p>
-      <Bars bars={week} usual={usual} />
-      {shown.cats && <CatBar cats={shown.cats} />}
-      {shown.apps ? <Apps apps={shown.apps} /> : shown.approx ? <p className="mt-3 text-[12.5px] text-[var(--faint)]">App details stay on {mine ? "your" : `${first(m.name)}'s`} iPhone. Apple doesn&apos;t let apps share them.</p> : null}
-      {facts.length > 0 && <p className="mt-3 border-t border-[var(--line)] pt-2.5 text-[12.5px] text-[var(--soft)]">{facts.join(" · ")}</p>}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={shown?.day ?? "none"} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.18 }}>
+          {shown ? (
+            <>
+              <p className="mt-1 text-[12.5px] font-medium text-[var(--faint)]">{dayName(shown.day)}{shown.approx ? " · iPhone, approximate" : ""}</p>
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="num text-[28px] font-bold tracking-[-0.02em]" style={{ color: ZONES[zone(shown.total)] }}>{hm(shown.total, shown.approx)}</span><Diff total={shown.total} usual={usual} /></p>
+            </>
+          ) : (
+            <p className="mt-2 text-[14px] text-[var(--soft)]">Nothing recorded this week.</p>
+          )}
+        </motion.div>
+      </AnimatePresence>
+      <Bars bars={week} usual={usual} selected={sel} onPick={setPicked} />
+      {weekDays > 1 && <p className="mt-1 text-center text-[11.5px] text-[var(--faint)]">{hm(Math.round(weekTotal / weekDays))} a day on average · tap a day</p>}
+      {shown && (
+        <div key={shown.day}>
+          {shown.cats && <CatBar cats={shown.cats} />}
+          {shown.apps ? <Apps apps={shown.apps} /> : shown.approx ? <p className="mt-3 text-[12.5px] text-[var(--faint)]">App details stay on {mine ? "your" : `${first(m.name)}'s`} iPhone. Apple doesn&apos;t let apps share them.</p> : null}
+          {facts.length > 0 && <p className="mt-3.5 border-t border-[var(--line)] pt-2.5 text-[12.5px] text-[var(--soft)]">{facts.join(" · ")}</p>}
+        </div>
+      )}
       {mine && (
-        <label className="mt-3 flex items-center justify-between gap-3 border-t border-[var(--line)] pt-3 text-[14px]">
+        <label className="mt-3 flex cursor-pointer items-center justify-between gap-3 border-t border-[var(--line)] pt-3 text-[14px]">
           <span><span className="block font-medium">Show to my family</span><span className="block text-[12.5px] text-[var(--faint)]">{data.share ? "Everyone in your circles sees your ring and this card" : "Only you can see this. Turn on to share it."}</span></span>
-          <input type="checkbox" className="h-5 w-5 accent-[var(--brand)]" checked={data.share === true} onChange={async (e) => { const share = e.target.checked; setData({ ...data, share }); await api("/api/me", { method: "PATCH", body: { screenShare: share } }).catch(() => setData({ ...data })); }} />
+          <Toggle on={data.share === true} onChange={async (share) => { const next = { ...data, share }; setData(next); cache.set(m.id, next); await api("/api/me", { method: "PATCH", body: { screenShare: share } }).catch(() => setData(data)); }} />
         </label>
       )}
-      {mine && <button type="button" onClick={() => setSharing("open")} className="press mt-3 flex w-full items-center justify-center gap-2 rounded-[14px] bg-[var(--brand-soft)] py-2.5 text-[14.5px] font-semibold text-[var(--brand-ink)]"><Share2 size={16} />Share to Space</button>}
-      {mine && <ShareScreenSheet open={sharing === "open"} onClose={() => setSharing(null)} circleId={circleId} days={data.days} />}
+      {mine && <button type="button" onClick={() => setSharing(true)} className="press mt-3 flex w-full items-center justify-center gap-2 rounded-[14px] bg-[var(--brand-soft)] py-2.5 text-[14.5px] font-semibold text-[var(--brand-ink)]"><Share2 size={16} />Share to Space</button>}
+      {mine && <ShareScreenSheet open={sharing} onClose={() => setSharing(false)} circleId={circleId} days={days} />}
     </section>
+  );
+}
+
+function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)} className="relative h-[30px] w-[50px] flex-none rounded-full transition-colors" style={{ background: on ? "var(--brand)" : "var(--line)" }}>
+      <motion.span className="absolute top-[3px] h-6 w-6 rounded-full bg-white shadow" animate={{ left: on ? 23 : 3 }} transition={spring} />
+    </button>
   );
 }
 
@@ -156,7 +258,7 @@ export function ShareScreenSheet({ open, onClose, circleId, days, onPosted }: { 
       <div className="px-5 pb-5">
         <div className="flex gap-2">
           {(["today", "yesterday", "week"] as const).map((r) => (
-            <button key={r} type="button" onClick={() => setRange(r)} className="press flex-1 rounded-full py-2 text-[14px] font-semibold" style={{ background: range === r ? "var(--brand)" : "var(--sunk)", color: range === r ? "#fff" : "var(--ink)" }}>{r === "today" ? "Today so far" : r === "yesterday" ? "Yesterday" : "This week"}</button>
+            <button key={r} type="button" onClick={() => setRange(r)} className="press flex-1 rounded-full py-2 text-[14px] font-semibold transition-colors" style={{ background: range === r ? "var(--brand)" : "var(--sunk)", color: range === r ? "#fff" : "var(--ink)" }}>{r === "today" ? "Today so far" : r === "yesterday" ? "Yesterday" : "This week"}</button>
           ))}
         </div>
         <div className="mt-4">{snap ? <SnapshotCard s={snap} /> : <p className="rounded-[18px] bg-white p-4 text-[14px] text-[var(--soft)]">Nothing for {range === "week" ? "this week" : range} yet.</p>}</div>
@@ -186,15 +288,16 @@ function preview(days: ScreenDay[], range: "today" | "yesterday" | "week"): Snap
 }
 
 /** The snapshot itself, in a post or a preview. */
-export function SnapshotCard({ s }: { s: Snapshot }) {
+export function SnapshotCard({ s: raw }: { s: Snapshot }) {
+  const s = fixDay(raw);
   const shown = s.range === "week" ? s.avg ?? s.total : s.total;
   const r = 15, c = 2 * Math.PI * r;
   return (
     <div className="mt-3 rounded-[18px] bg-[var(--sunk)] p-3.5">
       <div className="flex items-center gap-3">
-        <svg width="40" height="40" className="-rotate-90 flex-none" aria-hidden="true">
+        <svg width="40" height="40" className="flex-none -rotate-90" aria-hidden="true">
           <circle cx="20" cy="20" r={r} fill="none" stroke="rgba(22,32,27,.1)" strokeWidth="4.5" />
-          <circle cx="20" cy="20" r={r} fill="none" stroke={ZONES[zone(shown)]} strokeWidth="4.5" strokeLinecap="round" strokeDasharray={`${c * ringFill(shown)} ${c}`} />
+          <motion.circle cx="20" cy="20" r={r} fill="none" stroke={ZONES[zone(shown)]} strokeWidth="4.5" strokeLinecap="round" initial={{ strokeDasharray: `0 ${c}` }} animate={{ strokeDasharray: `${c * ringFill(shown)} ${c}` }} transition={{ duration: 0.9, ease }} />
         </svg>
         <div className="min-w-0 flex-1">
           <p className="num text-[21px] font-bold leading-tight tracking-[-0.02em]">{hm(s.total, s.approx)}</p>
@@ -203,7 +306,11 @@ export function SnapshotCard({ s }: { s: Snapshot }) {
         {s.usual != null && s.range !== "week" && <Diff total={s.total} usual={s.usual} />}
       </div>
       {s.cats && <CatBar cats={s.cats} />}
-      {s.apps && <p className="mt-2 text-[13px] text-[var(--soft)]">{s.apps.slice(0, 3).map((a) => `${catInfo(a.c).emoji} ${a.n} ${hm(a.m)}`).join(" · ")}</p>}
+      {s.apps && (
+        <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1.5 text-[13px] text-[var(--soft)]">
+          {s.apps.slice(0, 3).map((a) => <span key={a.n} className="inline-flex items-center gap-1.5"><AppIcon name={a.n} cat={a.c} size={20} />{a.n} <b className="num font-semibold text-[var(--ink)]">{hm(a.m)}</b></span>)}
+        </p>
+      )}
       <Bars bars={s.bars} usual={null} />
     </div>
   );

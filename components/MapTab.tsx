@@ -55,7 +55,7 @@ function MemberRow({ m, meId, myPos, onPick, now, sos, onBuzz, onLove }: { m: Me
     <button type="button" onClick={() => onPick(m)} {...(m.id === meId ? {} : hold.handlers)} className="press flex min-w-0 flex-1 select-none items-center gap-3.5 px-2 py-2.5 text-left">
       <span className="relative">
         <FloatHeart show={sent} />
-        <UsageRing screen={m.screen} size={50} width={2.5} gap={2}><Avatar p={m} size={50} /></UsageRing>
+        <UsageRing screen={m.screen} size={50} width={2.5} gap={2} badge><Avatar p={m} size={50} /></UsageRing>
         {sos && <span className="sos-pulse absolute inset-0 rounded-full" />}
       </span>
       <span className="min-w-0 flex-1">
