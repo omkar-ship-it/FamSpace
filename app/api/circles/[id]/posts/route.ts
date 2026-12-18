@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { memberships, posts } from "@/lib/db/schema";
-import { body, fail, inCircle, json, num, str } from "@/lib/http";
+import { fail, inCircle, json, num, str } from "@/lib/http";
 import { feed } from "@/lib/feed";
 import { todaysPrompt } from "@/lib/prompts";
 import { pushCircle, pushTo } from "@/lib/push";
@@ -9,6 +9,8 @@ import { validMentions } from "@/lib/mentions";
 import { opensLabel } from "@/lib/drops";
 import { unfurl } from "@/lib/unfurl";
 import { firstName } from "@/lib/people";
+import { recentDays, snapshot } from "@/lib/screen";
+import { hm } from "@/lib/screenKinds";
 
 export const dynamic = "force-dynamic";
 type P = { params: Promise<{ id: string }> };
@@ -29,7 +31,9 @@ export async function POST(req: Request, { params }: P) {
   const { id } = await params;
   const r = await inCircle(id);
   if ("error" in r) return r.error;
-  const b = await body<{ link: string; audience: string[] | null; unlockAt: string | null; mentions: string[]; kind: string; text: string; photoUrl: string; audioUrl: string; audioSeconds: number; audioPeaks: string; lat: number; lng: number; placeName: string }>(req);
+  const raw = await req.json().catch(() => null);
+  if (raw?.kind === "screen") return shareScreen(id, r, raw);
+  const b = ((raw ?? {}) as Partial<{ link: string; audience: string[] | null; unlockAt: string | null; mentions: string[]; kind: string; text: string; photoUrl: string; audioUrl: string; audioSeconds: number; audioPeaks: string; lat: number; lng: number; placeName: string }>);
   const kind = b.kind === "answer" ? "answer" : b.kind === "checkin" ? "checkin" : "moment";
   const text = str(b.text, 1000), photoUrl = str(b.photoUrl, 600), audioUrl = str(b.audioUrl, 600);
   const link = b.link ? await unfurl(String(b.link).slice(0, 600)) : null;
@@ -110,5 +114,20 @@ export async function POST(req: Request, { params }: P) {
   const mentioned = (await validMentions(id, b.mentions, r.me.id)).filter((m) => !chosen || chosen.includes(m));
   await tell({ title, body: msg, url, tag: `post-${p.id}`, note: { kind: kindOf, circleId: id, actorId: r.me.id, postId: p.id, text: line } }, mentioned);
   if (mentioned.length) await pushTo(mentioned, { title: `${who} mentioned you`, body: text ? text.slice(0, 140) : msg, url, tag: `mention-${p.id}`, note: { kind: "mention", circleId: id, actorId: r.me.id, postId: p.id, text: `mentioned you${text ? `: “${text.slice(0, 100)}”` : ""}` } });
+  return json({ id: p.id });
+}
+
+/** A screen-time snapshot: the numbers frozen now, from what the phone has already sent. */
+async function shareScreen(id: string, r: { me: { id: string; name: string | null }; circleName: string | null }, b: { range?: unknown; today?: unknown; text?: unknown }) {
+  const range = b.range === "yesterday" || b.range === "week" ? b.range : "today";
+  const today = typeof b.today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.today) ? b.today : new Date().toISOString().slice(0, 10);
+  const snap = snapshot(await recentDays(r.me.id), range, today);
+  if (!snap) return fail("No screen time to share yet. Open the app on your phone first.");
+  const text = str(b.text, 300);
+  const [p] = await db.insert(posts).values({ circleId: id, authorId: r.me.id, kind: "screen", text: text || null, data: snap }).returning();
+  const who = firstName(r.me.name);
+  const when = range === "week" ? "this week" : range;
+  const line = `shared screen time: ${hm(snap.total, snap.approx)} ${when}`;
+  await pushCircle(id, r.me.id, { title: `${who} · ${r.circleName ?? "FamCircle"}`, body: `📱 ${hm(snap.total, snap.approx)} of screen time ${when}${text ? ` · “${text.slice(0, 80)}”` : ""}`, url: `/?c=${id}&tab=space&post=${p.id}`, tag: `post-${p.id}`, note: { kind: "post", circleId: id, actorId: r.me.id, postId: p.id, text: line } });
   return json({ id: p.id });
 }

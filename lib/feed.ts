@@ -40,6 +40,7 @@ export async function feed(circleId: string, meId: string, before?: Date, limit 
       lat: locked ? null : p.lat,
       lng: locked ? null : p.lng,
       resolvedAt: p.resolvedAt,
+      data: locked ? null : p.data,
       createdAt: p.createdAt,
       unlockAt: p.unlockAt,
       link: locked || !p.linkUrl ? null : { url: p.linkUrl, title: p.linkTitle, image: p.linkImage, site: p.linkSite },

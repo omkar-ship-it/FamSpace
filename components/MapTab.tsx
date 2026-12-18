@@ -8,6 +8,8 @@ import { ago, away, clock, first, metres, useAreaName, useNow, type CircleState,
 import type { Pos, ShareStatus } from "./sharing";
 import { Avatar, PLACE_ICON, Sheet, spring } from "./ui";
 import { FloatHeart, HoldHeart, useHold } from "./Delight";
+import { ScreenCard, today, UsageRing } from "./Screen";
+import { hm } from "@/lib/screenKinds";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
 const STALE = 30 * 60_000;
@@ -53,7 +55,7 @@ function MemberRow({ m, meId, myPos, onPick, now, sos, onBuzz, onLove }: { m: Me
     <button type="button" onClick={() => onPick(m)} {...(m.id === meId ? {} : hold.handlers)} className="press flex min-w-0 flex-1 select-none items-center gap-3.5 px-2 py-2.5 text-left">
       <span className="relative">
         <FloatHeart show={sent} />
-        <Avatar p={m} size={50} />
+        <UsageRing screen={m.screen} size={50} width={2.5} gap={2}><Avatar p={m} size={50} /></UsageRing>
         {sos && <span className="sos-pulse absolute inset-0 rounded-full" />}
       </span>
       <span className="min-w-0 flex-1">
@@ -89,10 +91,11 @@ function Pin({ m, me, sos, onClick, now, onBuzz }: { m: Member; me: boolean; sos
   );
 }
 
-export function MemberSheet({ m, meId, open, onClose, myPos, onNudge, onCheckin, now, onBuzz, onLove }: { m: Member | null; meId: string; open: boolean; onClose: () => void; myPos: Pos | null; onNudge: (m: Member) => void; onCheckin: () => void; now: number; onBuzz: (m: Member) => void; onLove: (m: Member) => void }) {
+export function MemberSheet({ circleId, m, meId, open, onClose, myPos, onNudge, onCheckin, now, onBuzz, onLove }: { circleId: string; m: Member | null; meId: string; open: boolean; onClose: () => void; myPos: Pos | null; onNudge: (m: Member) => void; onCheckin: () => void; now: number; onBuzz: (m: Member) => void; onLove: (m: Member) => void }) {
   return (
     <Sheet open={open} onClose={onClose}>
       {m && <MemberBody m={m} meId={meId} myPos={myPos} onNudge={onNudge} onCheckin={onCheckin} now={now} />}
+      {m && <ScreenCard key={m.id} m={m} mine={m.id === meId} circleId={circleId} />}
       {m && m.id !== meId && <HoldHeart name={first(m.name)} onSend={() => onBuzz(m)} onNote={() => { onClose(); onLove(m); }} />}
     </Sheet>
   );
@@ -104,7 +107,8 @@ function MemberBody({ m, meId, myPos, onNudge, onCheckin, now }: { m: Member; me
   const [asked, setAsked] = useState(false);
   return (
     <div className="pb-2 pt-3 text-center">
-      <Avatar p={m} size={92} className="mx-auto" />
+      <div className="flex justify-center"><UsageRing screen={m.screen} size={92} width={5} gap={4}><Avatar p={m} size={92} /></UsageRing></div>
+      {today(m.screen) && <p className="num mt-1.5 text-[14px] font-semibold text-[var(--soft)]">{hm(today(m.screen)!.total, today(m.screen)!.approx)} today</p>}
       <h2 className="mt-3 text-[24px] font-semibold tracking-[-0.02em]">{mine ? "You" : m.name}</h2>
       {m.nickname && !mine && <p className="text-[14px] text-[var(--faint)]">{m.nickname}</p>}
       <p className="mt-1.5 text-[16px]" style={{ color: w.tone === "brand" ? "var(--brand)" : "var(--soft)", fontWeight: w.tone === "brand" ? 600 : 400 }}>{w.line}</p>
@@ -311,7 +315,7 @@ export function MapTab({ state, meId, myPos, share, onShare, onCheckin, onSos, o
         </div>
       </motion.section>
 
-      <MemberSheet m={live} meId={meId} open={open} onClose={() => setOpen(false)} myPos={myPos} onNudge={onNudge} onCheckin={() => { setOpen(false); onCheckin(); }} now={now} onBuzz={onBuzz} onLove={onLove} />
+      <MemberSheet circleId={state.circle.id} m={live} meId={meId} open={open} onClose={() => setOpen(false)} myPos={myPos} onNudge={onNudge} onCheckin={() => { setOpen(false); onCheckin(); }} now={now} onBuzz={onBuzz} onLove={onLove} />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { randomInt } from "crypto";
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { db } from "./db";
 import { circles, invites, locations, memberships, places, posts, presence, users } from "./db/schema";
+import { latestFor } from "./screen";
 
 /** Six characters, no look-alikes (no 0/O, 1/I/L), easy to read out over a call. */
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -45,6 +46,7 @@ export async function circleState(circleId: string, meId: string) {
       .orderBy(desc(posts.createdAt))
       .limit(1),
   ]);
+  const screens = await latestFor(rows.filter(({ u }) => u.screenShare || u.id === meId).map(({ u }) => u.id));
   const now = new Date();
   const members = rows.map(({ m, u, loc }) => {
     const paused = Boolean(u.pausedUntil && u.pausedUntil > now);
@@ -64,6 +66,8 @@ export async function circleState(circleId: string, meId: string) {
       pausedUntil: paused ? u.pausedUntil : null,
       location: visible && loc ? { lat: loc.lat, lng: loc.lng, accuracy: loc.accuracy, speed: loc.speed, battery: loc.battery, charging: loc.charging, updatedAt: loc.updatedAt } : null,
       place: visible && place ? { id: place.id, name: place.name, kind: place.kind, since: at!.since } : null,
+      /** Their latest day of screen time, if they share it: the ring around their face. */
+      screen: screens.get(u.id) ?? null,
     };
   });
   const me = rows.find((r) => r.u.id === meId)!.m;

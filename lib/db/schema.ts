@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, doublePrecision, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 /** One person, known by their phone number. */
 export const users = pgTable("users", {
@@ -11,6 +11,8 @@ export const users = pgTable("users", {
   hue: integer("hue").notNull().default(160),
   /** Location sharing paused everywhere until this moment. */
   pausedUntil: timestamp("paused_until", { withTimezone: true }),
+  /** Whether their circles can see their screen time. */
+  screenShare: boolean("screen_share").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -117,7 +119,7 @@ export const posts = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     circleId: uuid("circle_id").notNull().references(() => circles.id, { onDelete: "cascade" }),
     authorId: uuid("author_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-    kind: text("kind", { enum: ["moment", "answer", "checkin", "arrived", "left", "sos", "joined"] }).notNull(),
+    kind: text("kind", { enum: ["moment", "answer", "checkin", "arrived", "left", "sos", "joined", "screen"] }).notNull(),
     text: text("text"),
     photoUrl: text("photo_url"),
     /** A voice note: the file, its length, and a small waveform to draw. */
@@ -142,6 +144,8 @@ export const posts = pgTable(
     lat: doublePrecision("lat"),
     lng: doublePrecision("lng"),
     resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    /** Structured content for special posts, e.g. a screen-time snapshot. */
+    data: jsonb("data"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("posts_circle_idx").on(t.circleId, t.createdAt)]
@@ -268,4 +272,28 @@ export const reports = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("reports_post_reporter_idx").on(t.postId, t.reporterId)]
+);
+
+/**
+ * Screen time: one row per person per day (the phone's own calendar day).
+ * Android sends exact minutes with an app breakdown; iPhone sends an
+ * approximate total, because Apple keeps app details on the phone.
+ */
+export const screenTime = pgTable(
+  "screen_time",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    day: text("day").notNull(),
+    /** Minutes. */
+    total: integer("total").notNull(),
+    cats: jsonb("cats").$type<{ k: string; m: number }[]>(),
+    apps: jsonb("apps").$type<{ n: string; c: string; m: number }[]>(),
+    pickups: integer("pickups"),
+    longest: integer("longest"),
+    late: integer("late"),
+    approx: boolean("approx").notNull().default(false),
+    platform: text("platform").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.day] })]
 );

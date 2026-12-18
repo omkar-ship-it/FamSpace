@@ -6,6 +6,7 @@ import { MentionList, Rich, useMentions } from "./Mentions";
 import { Burst, DropBanner, SealedDrop, audienceLabel, opensAt } from "./Delight";
 import { LiveBars, VoiceNote, canRecord, mmss, useRecorder, MAX_SECONDS } from "./Voice";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { SnapshotCard, screenSnap } from "./Screen";
 import { ago, api, clock, dayLabel, first, upload, useNow, usePoll, type CircleState, type Member, type Person, type Post } from "./client";
 import { Avatar, Sheet, Spinner, spring, useToast } from "./ui";
 
@@ -310,6 +311,7 @@ function Body({ p, me, clamp }: { p: Post; me: Person; clamp: boolean }) {
         </p>
       )}
       {contents}
+      {screenSnap(p) && <SnapshotCard s={screenSnap(p)!} />}
       {p.kind === "checkin" && !p.photoUrl && p.lat != null && p.lng != null && TOKEN && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={staticMap(p.lat, p.lng)} alt="Where they checked in" loading="lazy" className="mt-3 h-[130px] w-full rounded-[16px] bg-[var(--sunk)] object-cover" />

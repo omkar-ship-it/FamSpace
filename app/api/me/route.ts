@@ -27,13 +27,13 @@ export async function GET() {
     .where(eq(memberships.userId, me.id))
     .orderBy(memberships.joinedAt);
   const withUnread = mine;
-  return json({ me: { id: me.id, phone: me.phone, name: me.name, photoUrl: me.photoUrl, hue: me.hue, pausedUntil: me.pausedUntil }, circles: withUnread, testMode: testMode() });
+  return json({ me: { id: me.id, phone: me.phone, name: me.name, photoUrl: me.photoUrl, hue: me.hue, pausedUntil: me.pausedUntil, screenShare: me.screenShare }, circles: withUnread, testMode: testMode() });
 }
 
 export async function PATCH(req: Request) {
   const me = await signedIn();
   if (me instanceof Response) return me;
-  const b = await body<{ name: string; photoUrl: string | null; pauseMinutes: number | null }>(req);
+  const b = await body<{ name: string; photoUrl: string | null; pauseMinutes: number | null; screenShare: boolean }>(req);
   const set: Partial<typeof users.$inferInsert> = {};
   if (b.name !== undefined) {
     const name = str(b.name, 40);
@@ -42,6 +42,7 @@ export async function PATCH(req: Request) {
   }
   if (b.photoUrl !== undefined) set.photoUrl = b.photoUrl ? str(b.photoUrl, 600) : null;
   if (b.pauseMinutes !== undefined) set.pausedUntil = b.pauseMinutes ? new Date(Date.now() + Math.min(b.pauseMinutes, 1440) * 60e3) : null;
+  if (typeof b.screenShare === "boolean") set.screenShare = b.screenShare;
   if (Object.keys(set).length) await db.update(users).set(set).where(eq(users.id, me.id));
   return json({ ok: true });
 }
