@@ -10,7 +10,7 @@ import { BookOpen, Calculator, Camera, ChevronLeft, ChevronRight, Clock, Contact
 import { useEffect, useState } from "react";
 import { api, first, type Member, type Post } from "./client";
 import { Sheet, spring } from "./ui";
-import { appLook, catInfo, fixDay, hm, isDark, localDay, ringFill, ZONES, zone, type ScreenDay } from "@/lib/screenKinds";
+import { appLook, fixDay, hm, isDark, localDay, ringFill, ZONES, zone, type ScreenDay } from "@/lib/screenKinds";
 import type { Snapshot } from "@/lib/screen";
 
 type Latest = { day: string; total: number; approx: boolean } | null | undefined;
@@ -70,12 +70,6 @@ export function AppIcon({ name, cat, size = 30 }: { name: string; cat: string; s
   );
 }
 
-function CatIcon({ k, size = 13 }: { k: string; size?: number }) {
-  const info = catInfo(k);
-  const Icon = ICONS[info.icon] ?? LayoutGrid;
-  return <Icon size={size} color={info.color} strokeWidth={2.4} aria-hidden="true" />;
-}
-
 const usualOf = (days: ScreenDay[], day: string) => {
   const before = days.filter((d) => d.day < day).slice(0, 7);
   return before.length >= 3 ? Math.round(before.reduce((s, d) => s + d.total, 0) / before.length) : null;
@@ -118,23 +112,6 @@ function Bars({ bars, usual, selected, onPick }: { bars: { day: string; m: numbe
           </Tag>
         );
       })}
-    </div>
-  );
-}
-
-/** The top three categories as soft pills in one row; the rest is in the app list. */
-function CatBar({ cats }: { cats: { k: string; m: number }[] }) {
-  const top = cats.filter((c) => c.m > 0).slice(0, 3);
-  if (!top.length) return null;
-  return (
-    <div className="mt-4 flex gap-1.5 overflow-hidden">
-      {top.map((c, i) => (
-        <motion.span key={c.k} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, delay: 0.04 * i }} className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap rounded-full py-1 pl-2 pr-2.5 text-[12.5px]" style={{ background: `${catInfo(c.k).color}17` }}>
-          <CatIcon k={c.k} size={13} />
-          <span className="truncate text-[var(--soft)]">{catInfo(c.k).label}</span>
-          <b className="num font-semibold text-[var(--ink)]">{hm(c.m)}</b>
-        </motion.span>
-      ))}
     </div>
   );
 }
@@ -220,8 +197,7 @@ export function ScreenCard({ m, mine, circleId }: { m: Member; mine: boolean; ci
       {weekDays > 1 && <p className="mt-1 text-center text-[11.5px] text-[var(--faint)]">{hm(Math.round(weekTotal / weekDays))} a day on average · tap a day</p>}
       {shown && (
         <div key={shown.day}>
-          {shown.cats && <CatBar cats={shown.cats} />}
-          {shown.apps ? <Apps apps={shown.apps} /> : shown.approx ? <p className="mt-3 text-[12.5px] text-[var(--faint)]">App details stay on {mine ? "your" : `${first(m.name)}'s`} iPhone. Apple doesn&apos;t let apps share them.</p> : null}
+                    {shown.apps ? <Apps apps={shown.apps} /> : shown.approx ? <p className="mt-3 text-[12.5px] text-[var(--faint)]">App details stay on {mine ? "your" : `${first(m.name)}'s`} iPhone. Apple doesn&apos;t let apps share them.</p> : null}
           {facts.length > 0 && <p className="mt-3.5 border-t border-[var(--line)] pt-2.5 text-[12.5px] text-[var(--soft)]">{facts.join(" · ")}</p>}
         </div>
       )}
@@ -311,8 +287,7 @@ export function SnapshotCard({ s: raw }: { s: Snapshot }) {
         </div>
         {s.usual != null && s.range !== "week" && <Diff total={s.total} usual={s.usual} />}
       </div>
-      {s.cats && <CatBar cats={s.cats} />}
-      {s.apps && (
+            {s.apps && (
         <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1.5 text-[13px] text-[var(--soft)]">
           {s.apps.slice(0, 3).map((a) => <span key={a.n} className="inline-flex items-center gap-1.5"><AppIcon name={a.n} cat={a.c} size={20} />{a.n} <b className="num font-semibold text-[var(--ink)]">{hm(a.m)}</b></span>)}
         </p>
