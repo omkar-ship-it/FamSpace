@@ -5,7 +5,7 @@
 import { and, desc, eq, gte, inArray } from "drizzle-orm";
 import { db } from "./db";
 import { memberships, screenTime, users } from "./db/schema";
-import { CATS, fixDay, type ScreenDay } from "./screenKinds";
+import { CATS, fixDay, PKG, type ScreenDay } from "./screenKinds";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const mins = (v: unknown, max = 1440) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(max, Math.round(v))) : null);
@@ -25,8 +25,9 @@ export function cleanDay(raw: unknown): Omit<ScreenDay, "updatedAt"> | null {
     ? d.apps
         .slice(0, 12)
         .map((a) => {
-          const x = a as { n?: unknown; c?: unknown; m?: unknown };
-          return { n: typeof x.n === "string" ? x.n.trim().slice(0, 40) : "", c: cat(x.c), m: mins(x.m) ?? 0 };
+          const x = a as { n?: unknown; c?: unknown; m?: unknown; p?: unknown };
+          const p = typeof x.p === "string" && x.p.length <= 150 && PKG.test(x.p) ? x.p : undefined;
+          return { n: typeof x.n === "string" ? x.n.trim().slice(0, 40) : "", c: cat(x.c), m: mins(x.m) ?? 0, ...(p ? { p } : {}) };
         })
         .filter((a) => a.n && a.m > 0)
     : null;
@@ -75,6 +76,8 @@ export async function latestFor(userIds: string[]) {
 }
 
 export type Snapshot = {
+  /** When the numbers were last sent by the phone. */
+  updatedAt?: string;
   range: "today" | "yesterday" | "week";
   /** The phone's own date (today/yesterday) or the last day of the week. */
   day: string;
@@ -84,7 +87,7 @@ export type Snapshot = {
   /** The person's usual day (average of the days before), for "↓ 1h vs usual". */
   usual: number | null;
   cats: { k: string; m: number }[] | null;
-  apps: { n: string; c: string; m: number }[] | null;
+  apps: { n: string; c: string; m: number; p?: string }[] | null;
   bars: { day: string; m: number }[];
   pickups: number | null;
   longest: number | null;
@@ -129,5 +132,5 @@ export function snapshot(days: ScreenDay[], range: Snapshot["range"], today: str
   }
   const d = by.get(target);
   if (!d) return null;
-  return { range, day: target, total: d.total, avg: null, usual, cats: d.cats, apps: d.apps?.slice(0, 5) ?? null, bars, pickups: d.pickups, longest: d.longest, approx: d.approx };
+  return { range, day: target, total: d.total, avg: null, usual, cats: d.cats, apps: d.apps?.slice(0, 5) ?? null, bars, pickups: d.pickups, longest: d.longest, approx: d.approx, updatedAt: d.updatedAt };
 }

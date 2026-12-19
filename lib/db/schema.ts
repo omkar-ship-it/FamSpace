@@ -287,7 +287,7 @@ export const screenTime = pgTable(
     /** Minutes. */
     total: integer("total").notNull(),
     cats: jsonb("cats").$type<{ k: string; m: number }[]>(),
-    apps: jsonb("apps").$type<{ n: string; c: string; m: number }[]>(),
+    apps: jsonb("apps").$type<{ n: string; c: string; m: number; p?: string }[]>(),
     pickups: integer("pickups"),
     longest: integer("longest"),
     late: integer("late"),
@@ -297,3 +297,14 @@ export const screenTime = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.day] })]
 );
+
+/**
+ * App icons as phones show them (Android package name → small PNG, base64),
+ * so the screen-time card shows each app's real icon. Shared by everyone:
+ * an app's icon isn't personal.
+ */
+export const appIcons = pgTable("app_icons", {
+  pkg: text("pkg").primaryKey(),
+  png: text("png").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

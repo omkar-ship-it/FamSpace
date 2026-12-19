@@ -8,7 +8,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { BookOpen, Calculator, Camera, ChevronLeft, ChevronRight, Clock, Contact, Folder, Gamepad2, Globe, Heart, Image as ImageIcon, LayoutGrid, MessageCircle, Music, Phone, Play, Settings, Share2, Smartphone, Users, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, first, type Member, type Post } from "./client";
+import { ago, api, first, type Member, type Post } from "./client";
 import { Sheet, spring } from "./ui";
 import { appLook, fixDay, hm, isDark, localDay, ringFill, ZONES, zone, type ScreenDay } from "@/lib/screenKinds";
 import type { Snapshot } from "@/lib/screen";
@@ -52,7 +52,13 @@ export function UsageRing({ screen, size, width = 3, gap = 2, badge = false, chi
 }
 
 /** An app's own mark (Chrome, WhatsApp…), a system icon (Phone, Camera…), or a coloured initial. */
-export function AppIcon({ name, cat, size = 30 }: { name: string; cat: string; size?: number }) {
+export function AppIcon({ name, cat, pkg, size = 30 }: { name: string; cat: string; pkg?: string; size?: number }) {
+  // The real icon, as sent by an Android phone, when we have it.
+  const [real, setReal] = useState(Boolean(pkg));
+  if (pkg && real) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={`/api/app-icons/${pkg}`} alt="" width={size} height={size} loading="lazy" onError={() => setReal(false)} className="flex-none rounded-[9px] object-contain" style={{ width: size, height: size }} />;
+  }
   const look = appLook(name, cat);
   const dark = isDark(look.color);
   const fg = dark ? "#16201b" : look.color;
@@ -116,13 +122,13 @@ function Bars({ bars, usual, selected, onPick }: { bars: { day: string; m: numbe
   );
 }
 
-function Apps({ apps }: { apps: { n: string; c: string; m: number }[] }) {
+function Apps({ apps }: { apps: { n: string; c: string; m: number; p?: string }[] }) {
   const max = apps[0]?.m || 1;
   return (
     <ul className="mt-4 space-y-2.5">
       {apps.slice(0, 5).map((a, i) => (
         <li key={a.n} className="flex items-center gap-3 text-[14px]">
-          <AppIcon name={a.n} cat={a.c} />
+          <AppIcon name={a.n} cat={a.c} pkg={a.p} />
           <span className="w-[104px] truncate font-medium">{a.n}</span>
           <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--sunk)]"><motion.span className="block h-full rounded-full" initial={{ width: 0 }} animate={{ width: `${(a.m / max) * 100}%` }} transition={{ duration: 0.6, ease, delay: 0.04 * i }} style={{ background: barColor(a.n, a.c) }} /></span>
           <span className="num w-[54px] text-right text-[13px] font-medium text-[var(--soft)]">{hm(a.m)}</span>
@@ -185,7 +191,7 @@ export function ScreenCard({ m, mine, circleId }: { m: Member; mine: boolean; ci
         <motion.div key={shown?.day ?? "none"} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.18 }}>
           {shown ? (
             <>
-              <p className="mt-1 text-[12.5px] font-medium text-[var(--faint)]">{dayName(shown.day)}{shown.approx ? " · iPhone, approximate" : ""}</p>
+              <p className="mt-1 text-[12.5px] font-medium text-[var(--faint)]">{dayName(shown.day)}{shown.approx ? " · iPhone, approximate" : ""}{shown.day === localDay() && shown.updatedAt ? ` · updated ${ago(shown.updatedAt)}` : ""}</p>
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="num text-[28px] font-bold tracking-[-0.02em]" style={{ color: ZONES[zone(shown.total)] }}>{hm(shown.total, shown.approx)}</span><Diff total={shown.total} usual={usual} /></p>
             </>
           ) : (
@@ -289,7 +295,7 @@ export function SnapshotCard({ s: raw }: { s: Snapshot }) {
       </div>
             {s.apps && (
         <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1.5 text-[13px] text-[var(--soft)]">
-          {s.apps.slice(0, 3).map((a) => <span key={a.n} className="inline-flex items-center gap-1.5"><AppIcon name={a.n} cat={a.c} size={20} />{a.n} <b className="num font-semibold text-[var(--ink)]">{hm(a.m)}</b></span>)}
+          {s.apps.slice(0, 3).map((a) => <span key={a.n} className="inline-flex items-center gap-1.5"><AppIcon name={a.n} cat={a.c} pkg={a.p} size={20} />{a.n} <b className="num font-semibold text-[var(--ink)]">{hm(a.m)}</b></span>)}
         </p>
       )}
       <Bars bars={s.bars} usual={null} />
