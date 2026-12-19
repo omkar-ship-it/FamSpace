@@ -272,7 +272,7 @@ function preview(days: ScreenDay[], range: "today" | "yesterday" | "week"): Snap
     return { range, day: target, total, avg: Math.round(total / inWeek.length), usual: null, cats: null, apps: null, bars, pickups: null, longest: null, approx: inWeek.some((d) => d.approx) };
   }
   const d = by.get(target);
-  return d ? { range, day: target, total: d.total, avg: null, usual: usualOf(days, target), cats: d.cats, apps: d.apps?.slice(0, 3) ?? null, bars, pickups: d.pickups, longest: d.longest, approx: d.approx } : null;
+  return d ? { range, day: target, total: d.total, avg: null, usual: usualOf(days, target), cats: d.cats, apps: d.apps?.slice(0, 5) ?? null, bars, pickups: d.pickups, longest: d.longest, approx: d.approx } : null;
 }
 
 /** The snapshot itself, in a post or a preview. */
@@ -293,12 +293,9 @@ export function SnapshotCard({ s: raw }: { s: Snapshot }) {
         </div>
         {s.usual != null && s.range !== "week" && <Diff total={s.total} usual={s.usual} />}
       </div>
-            {s.apps && (
-        <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1.5 text-[13px] text-[var(--soft)]">
-          {s.apps.slice(0, 3).map((a) => <span key={a.n} className="inline-flex items-center gap-1.5"><AppIcon name={a.n} cat={a.c} pkg={a.p} size={20} />{a.n} <b className="num font-semibold text-[var(--ink)]">{hm(a.m)}</b></span>)}
-        </p>
-      )}
-      <Bars bars={s.bars} usual={null} />
+            <Bars bars={s.bars} usual={null} />
+      {s.apps ? <Apps apps={s.apps} /> : s.approx ? <p className="mt-3 text-[12.5px] text-[var(--faint)]">App details stay on the iPhone.</p> : null}
+      {(s.longest || s.pickups) ? <p className="mt-3.5 border-t border-[rgba(22,32,27,.08)] pt-2.5 text-[12.5px] text-[var(--soft)]">{[s.longest ? `Longest stretch ${hm(s.longest)}` : null, s.pickups ? `${s.pickups} pickups` : null].filter(Boolean).join(" · ")}</p> : null}
     </div>
   );
 }
