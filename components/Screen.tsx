@@ -44,7 +44,7 @@ export function UsageRing({ screen, size, width = 3, gap = 2, badge = false, chi
       {children}
       {badge && (
         <span className="num absolute -bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-white px-1.5 py-[1px] text-[10.5px] font-bold leading-[14px] shadow-[0_1px_4px_rgba(0,0,0,.14)]" style={{ color }}>
-          {t.approx ? "~" : ""}{short(t.total)}
+          {short(t.total)}{t.approx ? "+" : ""}
         </span>
       )}
     </span>
@@ -199,7 +199,7 @@ export function ScreenCard({ m, mine, circleId, circleName }: { m: Member; mine:
         <motion.div key={shown?.day ?? "none"} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.18 }}>
           {shown ? (
             <>
-              <p className="mt-1 text-[12.5px] font-medium text-[var(--faint)]">{dayName(shown.day)}{shown.approx ? " · iPhone, approximate" : ""}{shown.day === localDay() && shown.updatedAt ? ` · updated ${ago(shown.updatedAt)}` : ""}</p>
+              <p className="mt-1 text-[12.5px] font-medium text-[var(--faint)]">{dayName(shown.day)}{shown.approx ? " · iPhone, at least" : ""}{shown.day === localDay() && shown.updatedAt ? ` · updated ${ago(shown.updatedAt)}` : ""}</p>
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="num text-[28px] font-bold tracking-[-0.02em]" style={{ color: ZONES[zone(shown.total)] }}>{hm(shown.total, shown.approx)}</span><Diff total={shown.total} usual={usual} /></p>
             </>
           ) : (
