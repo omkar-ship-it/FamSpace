@@ -42,6 +42,8 @@ export const circles = pgTable("circles", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   emoji: text("emoji").notNull().default("🏡"),
+  /** Tell the circle when someone sharing drives goes faster than this (km/h). Null: off. */
+  speedAlert: integer("speed_alert"),
   createdBy: uuid("created_by").notNull().references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -56,6 +58,8 @@ export const memberships = pgTable(
     sharing: boolean("sharing").notNull().default(true),
     /** Whether this circle can see your screen time. Off until you turn it on, circle by circle. */
     screenShare: boolean("screen_share").notNull().default(false),
+    /** Whether this circle can see your drives. Off until you turn it on. */
+    driveShare: boolean("drive_share").notNull().default(false),
     /** What they call you here: "Amma", "Dad". Optional. */
     nickname: text("nickname"),
     lastSeenSpaceAt: timestamp("last_seen_space_at", { withTimezone: true }).notNull().defaultNow(),
@@ -312,3 +316,35 @@ export const appIcons = pgTable("app_icons", {
   png: text("png").notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Drives: recorded by the phone when it goes faster than about 25 km/h, kept two
+ * weeks, seen only by circles the driver shares drives with. `points` is the
+ * simplified route: [lat, lng, km/h, seconds from start].
+ */
+export const trips = pgTable(
+  "trips",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }).notNull(),
+    startLat: doublePrecision("start_lat").notNull(),
+    startLng: doublePrecision("start_lng").notNull(),
+    endLat: doublePrecision("end_lat").notNull(),
+    endLng: doublePrecision("end_lng").notNull(),
+    startLabel: text("start_label"),
+    endLabel: text("end_label"),
+    endPlaceId: uuid("end_place_id").references(() => places.id, { onDelete: "set null" }),
+    /** Metres. */
+    distance: integer("distance").notNull(),
+    /** Seconds. */
+    duration: integer("duration").notNull(),
+    /** km/h. */
+    topSpeed: integer("top_speed").notNull(),
+    points: jsonb("points").$type<[number, number, number, number][]>().notNull(),
+    passenger: boolean("passenger").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("trips_user_idx").on(t.userId, t.startedAt)]
+);

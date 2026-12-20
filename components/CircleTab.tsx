@@ -192,6 +192,10 @@ export function CircleTab({ state, meId, circles, myPos, onRefresh, onSwitch, on
     await api(`/api/circles/${state.circle.id}/me`, { method: "PATCH", body: { sharing: v } });
     onRefresh(); say(v ? `Sharing with ${state.circle.name}` : `${state.circle.name} can't see you now`);
   };
+  const setSpeedAlert = async (v: number | null) => {
+    await api(`/api/circles/${state.circle.id}`, { method: "PATCH", body: { speedAlert: v } }).catch(() => {});
+    onRefresh(); say(v ? `Alerts above ${v} km/h` : "Driving alerts off");
+  };
   const saveName = async () => { await api(`/api/circles/${state.circle.id}`, { method: "PATCH", body: { name } }).catch(() => {}); setRename(false); onRefresh(); };
   const removeMember = async (id: string, who: string) => {
     setRemoving(null);
@@ -272,6 +276,20 @@ export function CircleTab({ state, meId, circles, myPos, onRefresh, onSwitch, on
               </button>
             </li>
           </ul>
+        </section>
+
+        <section>
+          <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">Driving alerts</h2>
+          <div className="rounded-[24px] bg-white p-4">
+            <p className="text-[14px] leading-snug text-[var(--soft)]">Tell {state.circle.name} when someone who shares their drives goes faster than:</p>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {([null, 80, 100, 120] as const).map((v) => {
+                const on = (state.circle.speedAlert ?? null) === v;
+                return <button key={String(v)} type="button" aria-pressed={on} onClick={() => setSpeedAlert(v)} className="press num rounded-full px-4 py-2 text-[14px] font-medium" style={{ background: on ? "var(--brand)" : "var(--sunk)", color: on ? "#fff" : "var(--ink)" }}>{v === null ? "Off" : `${v} km/h`}</button>;
+              })}
+            </div>
+            <p className="mt-2 text-[12px] text-[var(--faint)]">One alert per drive, after it ends. Drives marked “I was a passenger” never alert.</p>
+          </div>
         </section>
 
         <section>

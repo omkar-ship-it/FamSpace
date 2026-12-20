@@ -24,8 +24,15 @@ export async function PATCH(req: Request, { params }: P) {
   const { id } = await params;
   const r = await inCircle(id);
   if ("error" in r) return r.error;
+  const b = await body<{ name: string; emoji: string; speedAlert: number | null }>(req);
+  // Driving alerts: anyone in the circle can set the speed (or turn them off).
+  if (b.speedAlert !== undefined) {
+    const v = b.speedAlert === null ? null : Math.max(40, Math.min(200, Math.round(Number(b.speedAlert))));
+    if (v !== null && !Number.isFinite(v)) return fail("Pick a speed.");
+    await db.update(circles).set({ speedAlert: v }).where(eq(circles.id, id));
+    if (b.name === undefined && b.emoji === undefined) return json({ ok: true });
+  }
   if (r.membership.role !== "admin") return fail("Only an admin can rename the circle.", 403);
-  const b = await body<{ name: string; emoji: string }>(req);
   const name = str(b.name, 40), emoji = str(b.emoji, 8);
   await db.update(circles).set({ ...(name ? { name } : {}), ...(emoji ? { emoji } : {}) }).where(eq(circles.id, id));
   return json({ ok: true });

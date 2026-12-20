@@ -11,12 +11,13 @@ export async function PATCH(req: Request, { params }: P) {
   const { id } = await params;
   const r = await inCircle(id);
   if ("error" in r) return r.error;
-  const b = await body<{ sharing: boolean; screenShare: boolean; nickname: string; seen: boolean }>(req);
+  const b = await body<{ sharing: boolean; screenShare: boolean; driveShare: boolean; nickname: string; seen: boolean }>(req);
   await db
     .update(memberships)
     .set({
       ...(typeof b.sharing === "boolean" ? { sharing: b.sharing } : {}),
       ...(typeof b.screenShare === "boolean" ? { screenShare: b.screenShare } : {}),
+      ...(typeof b.driveShare === "boolean" ? { driveShare: b.driveShare } : {}),
       ...(b.nickname !== undefined ? { nickname: str(b.nickname, 24) || null } : {}),
       ...(b.seen ? { lastSeenSpaceAt: new Date() } : {}),
     })

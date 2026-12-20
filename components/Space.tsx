@@ -13,6 +13,8 @@ import { Avatar, Sheet, Spinner, spring, useToast } from "./ui";
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
 const EMOJI = ["❤️", "😂", "😮", "🙏", "🔥"];
 const ACTIVITY = new Set<Post["kind"]>(["arrived", "left", "joined", "sos"]);
+/** An arrival that ended a drive carries its minutes and kilometres. */
+const driveOf = (p: Post) => ((p.data as { drive?: { min: number; km: number } } | null)?.drive ?? null);
 
 const staticMap = (lat: number, lng: number) =>
   `https://api.mapbox.com/styles/v1/mapbox/light-v11/static/pin-l+1d5a45(${lng},${lat})/${lng},${lat},14.5,0/640x260@2x?access_token=${TOKEN}`;
@@ -497,7 +499,7 @@ function Activity({ items, me }: { items: Post[]; me: Person }) {
         const who = p.author.id === me.id ? "You" : first(p.author.name);
         const e = EVENT[p.kind] ?? EVENT.joined;
         const line =
-          p.kind === "arrived" ? <>arrived at <b className="font-semibold text-[var(--brand)]">{p.placeName}</b></>
+          p.kind === "arrived" ? <>arrived at <b className="font-semibold text-[var(--brand)]">{p.placeName}</b>{driveOf(p) ? <span className="text-[var(--soft)]"> · {driveOf(p)!.min} min drive</span> : null}</>
           : p.kind === "left" ? <>left <b className="font-semibold text-[var(--ink)]">{p.placeName}</b></>
           : p.kind === "joined" ? <>{p.text ?? "joined"}</>
           : <>sent an SOS{p.placeName ? ` near ${p.placeName}` : ""}</>;

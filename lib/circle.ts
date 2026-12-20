@@ -73,10 +73,11 @@ export async function circleState(circleId: string, meId: string) {
   });
   const me = rows.find((r) => r.u.id === meId)!.m;
   return {
-    circle: { id: circle.id, name: circle.name, emoji: circle.emoji },
+    circle: { id: circle.id, name: circle.name, emoji: circle.emoji, speedAlert: circle.speedAlert },
     role: me.role,
     sharing: me.sharing,
     screenShare: me.screenShare,
+    driveShare: me.driveShare,
     members,
     places: placeRows.map((p) => ({ id: p.id, name: p.name, kind: p.kind, lat: p.lat, lng: p.lng, radius: p.radius })),
     sos: sos ? { id: sos.p.id, by: sos.u.id, name: sos.u.name, lat: sos.p.lat, lng: sos.p.lng, at: sos.p.createdAt } : null,

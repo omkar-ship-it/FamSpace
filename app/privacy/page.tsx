@@ -12,8 +12,9 @@ export default function Privacy() {
       <ul>
         <li><b>Your phone number</b>, to sign you in with a one-time code.</li>
         <li><b>Your name and photo</b>, so your family recognises you.</li>
-        <li><b>Your location</b>, only while location sharing is on. With your permission this includes when the app is closed (&ldquo;background location&rdquo;), so your circle can see you got home and get arrival and departure alerts for places like Home or School. We keep your latest position, not a history of everywhere you&rsquo;ve been. You can pause sharing or turn it off for any circle at any time.</li>
+        <li><b>Your location</b>, only while location sharing is on. With your permission this includes when the app is closed (&ldquo;background location&rdquo;), so your circle can see you got home and get arrival and departure alerts for places like Home or School. We keep your latest position, not a history of everywhere you&rsquo;ve been (drives, below, are the one exception, kept two weeks). You can pause sharing or turn it off for any circle at any time.</li>
         <li><b>Battery level and whether your phone is charging</b>, shown next to your name so family know why you might be unreachable.</li>
+        <li><b>Drives</b>, only while you&rsquo;re moving faster than about 25 km/h with location sharing on. For each drive we keep where it started and ended, a simplified route, how long it took, the distance and the top speed, for <b>two weeks</b>, then delete it. Your circles see your drives only if you turn on &ldquo;Show my drives&rdquo; for that circle; you can mark a drive &ldquo;I was a passenger&rdquo; or delete it. Drives are never sold or shared with anyone outside your circles, such as insurers or advertisers.</li>
         <li><b>Screen time</b>, only if you turn it on in the app. On Android, with the &ldquo;Usage access&rdquo; permission you grant, we read how long you used each app each day, its category, how often you picked up your phone, your longest stretch of use and time used late at night. On iPhone, Apple&rsquo;s Screen Time tells the app roughly how long you used the apps you choose, in 15-minute steps; app names never leave your iPhone. We never see what you do inside an app. Only you see it until you choose &ldquo;Show to my family&rdquo;; then your circles see your daily total as a ring and on your profile. You can hide it again, or turn screen time off, at any time. We keep the last two weeks.</li>
         <li><b>What you post</b>: messages, photos, voice notes, links, replies, reactions, check-ins, SOS alerts, surprises, places and calendar plans.</li>
         <li><b>A notification token</b> for your device, so we can send you alerts.</li>
@@ -38,7 +39,7 @@ export default function Privacy() {
       <p>When you share a link, our server fetches that page to show a preview.</p>
 
       <h2>How long we keep it</h2>
-      <p>For as long as you have an account. When you delete a post, it&rsquo;s gone. When you delete your account, your profile, posts, photos, voice notes, replies, reactions, plans, location, screen time, devices and sign-ins are deleted straight away; copies in our database backups are overwritten within 30 days. Circles you shared carry on for the other members, without you.</p>
+      <p>For as long as you have an account. When you delete a post, it&rsquo;s gone. When you delete your account, your profile, posts, photos, voice notes, replies, reactions, plans, location, drives, screen time, devices and sign-ins are deleted straight away; copies in our database backups are overwritten within 30 days. Circles you shared carry on for the other members, without you.</p>
 
       <h2>Deleting your account</h2>
       <p>In the app, open <b>You → Delete account</b>. There&rsquo;s more on our <a href="/delete-account">account deletion page</a>, including how to ask us to do it for you.</p>
