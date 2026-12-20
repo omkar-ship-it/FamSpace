@@ -105,6 +105,8 @@ export const presence = pgTable(
     placeId: uuid("place_id").notNull().references(() => places.id, { onDelete: "cascade" }),
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     since: timestamp("since", { withTimezone: true }).notNull().defaultNow(),
+    /** First fix seen outside the place; "left" is announced only if they're still outside a few minutes later. */
+    outsideSince: timestamp("outside_since", { withTimezone: true }),
   },
   (t) => [primaryKey({ columns: [t.placeId, t.userId] })]
 );

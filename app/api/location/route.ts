@@ -12,6 +12,12 @@ import { remindDue } from "@/lib/plans";
 const HYSTERESIS = 60;
 /** Fixes vaguer than this don't move anyone in or out of a place. */
 const TRUST = 200;
+/** Phones drift 20–50 m indoors, so no place acts smaller than this. */
+const MIN_RADIUS = 50;
+/** Seen outside, then still outside this much later: only then has someone left. One stray fix can't. */
+const CONFIRM_LEFT = 3 * 60_000;
+/** A jump faster than this (about 250 km/h) from the last fix, within a few minutes, is a bad fix, not a journey. */
+const MAX_SPEED = 70;
 
 export async function POST(req: Request) {
   const me = await signedIn();
@@ -28,6 +34,17 @@ export async function POST(req: Request) {
     charging: typeof b.charging === "boolean" ? b.charging : null,
     updatedAt: new Date(),
   };
+  // A phone sometimes reports a wild position (a Wi-Fi or cell-tower guess kilometres away) and then
+  // snaps back. If this fix means moving impossibly fast since the last one, drop it: it would put
+  // them in the wrong place on the map and announce a departure that never happened.
+  const [prev] = await db.select().from(locations).where(eq(locations.userId, me.id)).limit(1);
+  if (prev) {
+    const secs = (v.updatedAt.getTime() - prev.updatedAt.getTime()) / 1000;
+    const moved = distance(prev, v);
+    // Only a vague fix is doubted: a sharp GPS fix (say, the one that brings them back home) is always believed.
+    const vague = v.accuracy === null || v.accuracy > 50 || v.accuracy > (prev.accuracy ?? 0) * 2;
+    if (secs > 0 && secs < 15 * 60 && moved > 500 && moved / secs > MAX_SPEED && vague) return json({ ok: true, ignored: "jump" });
+  }
   await db.insert(locations).values({ userId: me.id, ...v }).onConflictDoUpdate({ target: locations.userId, set: v });
   releaseDue();
   remindDue();
@@ -41,6 +58,7 @@ export async function POST(req: Request) {
   const all = await db.select().from(places).where(inArray(places.circleId, mine.map((m) => m.circleId)));
   if (!all.length) return json({ ok: true });
   const inside = await db.select().from(presence).where(and(eq(presence.userId, me.id), inArray(presence.placeId, all.map((p) => p.id))));
+  const now = new Date();
   const who = firstName(me.name);
 
   // A phone's position wobbles by a few metres. For small places, give arrivals some of that
@@ -48,13 +66,25 @@ export async function POST(req: Request) {
   const slack = Math.min(25, (v.accuracy ?? 15) * 0.5);
   for (const p of all) {
     const d = distance(v, p);
-    const was = inside.some((x) => x.placeId === p.id);
+    const r = Math.max(p.radius, MIN_RADIUS);
+    const here = inside.find((x) => x.placeId === p.id);
+    const was = Boolean(here);
     const circleName = mine.find((m) => m.circleId === p.circleId)!.name;
-    if (!was && d <= p.radius + (p.radius < 100 ? slack : 0)) {
+    // Back inside (or never really out): forget any half-seen departure.
+    if (here?.outsideSince && d <= r + HYSTERESIS) {
+      await db.update(presence).set({ outsideSince: null }).where(and(eq(presence.placeId, p.id), eq(presence.userId, me.id)));
+      continue;
+    }
+    // Outside for the first time: wait for a second look before telling anyone.
+    if (here && !here.outsideSince && d > r + HYSTERESIS) {
+      await db.update(presence).set({ outsideSince: now }).where(and(eq(presence.placeId, p.id), eq(presence.userId, me.id)));
+      continue;
+    }
+    if (!was && d <= r + (r < 100 ? slack : 0)) {
       await db.insert(presence).values({ placeId: p.id, userId: me.id }).onConflictDoNothing();
       await db.insert(posts).values({ circleId: p.circleId, authorId: me.id, kind: "arrived", placeId: p.id, placeName: p.name, lat, lng });
       await pushCircle(p.circleId, me.id, { title: `📍 ${who} arrived at ${p.name}`, body: circleName, url: `/?c=${p.circleId}`, tag: `place-${me.id}`, note: { kind: "arrived", circleId: p.circleId, actorId: me.id, text: `arrived at ${p.name}` } });
-    } else if (was && d > p.radius + HYSTERESIS) {
+    } else if (here?.outsideSince && d > r + HYSTERESIS && now.getTime() - here.outsideSince.getTime() >= CONFIRM_LEFT) {
       await db.delete(presence).where(and(eq(presence.placeId, p.id), eq(presence.userId, me.id)));
       await db.insert(posts).values({ circleId: p.circleId, authorId: me.id, kind: "left", placeId: p.id, placeName: p.name, lat, lng });
       await pushCircle(p.circleId, me.id, { title: `${who} left ${p.name}`, body: circleName, quiet: true, url: `/?c=${p.circleId}`, tag: `place-${me.id}`, note: { kind: "left", circleId: p.circleId, actorId: me.id, text: `left ${p.name}` } });

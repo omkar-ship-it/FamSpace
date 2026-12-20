@@ -5,12 +5,12 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronRight, Copy, LocateFixed, LogOut, MapPin, Plus, QrCode, RefreshCw, Search, Share2, Trash2, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, searchPlaces, useNow, type CircleState, type CircleSummary, type Found, type PlaceKind } from "./client";
+import { api, searchPlaces, useNow, type CircleState, type CircleSummary, type Found, type Place, type PlaceKind } from "./client";
 import type { Pos } from "./sharing";
 import { Avatar, PLACE_ICON, Sheet, Spinner, Toggle, useToast } from "./ui";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
-const SIZES = [20, 50, 100, 150, 250, 400, 600];
+const SIZES = [50, 100, 150, 250, 400, 600];
 /** Close enough to see the whole ring with a little room around it. */
 const zoomFor = (r: number) => Math.max(13.5, Math.min(19, 16.3 - Math.log2(r / 100)));
 const KINDS: { k: PlaceKind; label: string }[] = [{ k: "home", label: "Home" }, { k: "school", label: "School" }, { k: "work", label: "Work" }, { k: "gym", label: "Gym" }, { k: "other", label: "Other" }];
@@ -21,12 +21,13 @@ function ring(lat: number, lng: number, r: number) {
   return pts;
 }
 
-function PlaceSheet({ open, onClose, circleId, myPos, onSaved }: { open: boolean; onClose: () => void; circleId: string; myPos: Pos | null; onSaved: () => void }) {
+function PlaceSheet({ open, onClose, circleId, myPos, onSaved, place }: { open: boolean; onClose: () => void; circleId: string; myPos: Pos | null; onSaved: () => void; place?: Place | null }) {
   const map = useRef<MapRef>(null);
-  const [center, setCenter] = useState<{ lat: number; lng: number }>(() => myPos ?? { lat: 12.9716, lng: 77.5946 });
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState<PlaceKind>("home");
-  const [radius, setRadius] = useState(150);
+  const [center, setCenter] = useState<{ lat: number; lng: number }>(() => (place ? { lat: place.lat, lng: place.lng } : myPos ?? { lat: 12.9716, lng: 77.5946 }));
+  const [name, setName] = useState(place?.name ?? "");
+  const [kind, setKind] = useState<PlaceKind>(place?.kind ?? "home");
+  const [radius, setRadius] = useState(place ? Math.max(50, place.radius) : 150);
+  const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const say = useToast();
@@ -50,15 +51,24 @@ function PlaceSheet({ open, onClose, circleId, myPos, onSaved }: { open: boolean
     setQ(""); setFound([]);
   };
   const geo = useMemo(() => ({ type: "Feature" as const, properties: {}, geometry: { type: "Polygon" as const, coordinates: [ring(center.lat, center.lng, radius)] } }), [center, radius]);
+  const remove = async () => {
+    if (!place) return;
+    if (!sure) { setSure(true); return; }
+    setBusy(true);
+    await api(`/api/places/${place.id}`, { method: "DELETE" }).catch(() => {});
+    say("Place removed"); setBusy(false); onSaved(); onClose();
+  };
   const save = async () => {
     setBusy(true); setErr(null);
     try {
-      await api(`/api/circles/${circleId}/places`, { body: { name: name || KINDS.find((x) => x.k === kind)!.label, kind, lat: center.lat, lng: center.lng, radius } });
+      const b = { name: name || KINDS.find((x) => x.k === kind)!.label, kind, lat: center.lat, lng: center.lng, radius };
+      if (place) await api(`/api/places/${place.id}`, { method: "PATCH", body: b });
+      else await api(`/api/circles/${circleId}/places`, { body: b });
       say("Place saved"); setName(""); setBusy(false); onSaved(); onClose();
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   };
   return (
-    <Sheet open={open} onClose={onClose} title="Add a place" wide>
+    <Sheet open={open} onClose={onClose} title={place ? "Edit place" : "Add a place"} wide>
       <label className="mb-2.5 flex items-center gap-2 rounded-[16px] bg-white px-3 ring-1 ring-[var(--line)] focus-within:ring-2 focus-within:ring-[var(--brand)]">
         <Search size={18} className="flex-none text-[var(--soft)]" />
         <input aria-label="Search an address or place" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search an address or place" autoComplete="off" className="min-h-[48px] min-w-0 flex-1 bg-transparent text-[16px] outline-none" />
@@ -78,7 +88,7 @@ function PlaceSheet({ open, onClose, circleId, myPos, onSaved }: { open: boolean
       ) : q.trim().length >= 2 && !searching ? <p className="mb-2.5 px-1 text-[13px] text-[var(--faint)]">No matches. Try a shorter name, or move the map.</p> : null}
       <div className="relative h-[300px] overflow-hidden rounded-[22px] bg-[var(--sunk)]">
         {TOKEN && (
-          <MapGL ref={map} mapboxAccessToken={TOKEN} initialViewState={{ longitude: center.lng, latitude: center.lat, zoom: zoomFor(150) }} mapStyle="mapbox://styles/mapbox/light-v11" style={{ width: "100%", height: "100%" }} attributionControl={false} dragRotate={false} onMove={(e) => setCenter({ lat: e.viewState.latitude, lng: e.viewState.longitude })} onClick={(e) => map.current?.easeTo({ center: [e.lngLat.lng, e.lngLat.lat], duration: 350 })} cursor="crosshair">
+          <MapGL ref={map} mapboxAccessToken={TOKEN} initialViewState={{ longitude: center.lng, latitude: center.lat, zoom: zoomFor(radius) }} mapStyle="mapbox://styles/mapbox/light-v11" style={{ width: "100%", height: "100%" }} attributionControl={false} dragRotate={false} onMove={(e) => setCenter({ lat: e.viewState.latitude, lng: e.viewState.longitude })} onClick={(e) => map.current?.easeTo({ center: [e.lngLat.lng, e.lngLat.lat], duration: 350 })} cursor="crosshair">
             <Source id="pick" type="geojson" data={geo}>
               <Layer id="pick-fill" type="fill" paint={{ "fill-color": "#1d5a45", "fill-opacity": 0.12 }} />
               <Layer id="pick-line" type="line" paint={{ "line-color": "#1d5a45", "line-width": 2 }} />
@@ -107,10 +117,11 @@ function PlaceSheet({ open, onClose, circleId, myPos, onSaved }: { open: boolean
             <button key={s} type="button" aria-pressed={radius === s} onClick={() => { setRadius(s); map.current?.easeTo({ zoom: zoomFor(s), duration: 400 }); }} className="press num min-w-[64px] rounded-full px-3 py-2 text-[14px] font-medium" style={{ background: radius === s ? "var(--brand)" : "var(--card)", color: radius === s ? "#fff" : "var(--ink)" }}>{s} m</button>
           ))}
         </div>
-        <p className="mt-1.5 px-0.5 text-[12px] text-[var(--faint)]">{radius <= 50 ? "Small places work best when the phone has a clear view of the sky." : "Arrivals count anywhere inside the ring."}</p>
+        <p className="mt-1.5 px-0.5 text-[12px] text-[var(--faint)]">{radius <= 50 ? "50 m fits a house or flat. Phones drift a little indoors, so smaller rings would flicker." : "Arrivals count anywhere inside the ring."}</p>
       </div>
       {err && <p className="mt-2 text-[14px] text-[var(--sos)]">{err}</p>}
-      <button type="button" disabled={busy} onClick={save} className="btn btn-primary mt-4 w-full">{busy ? <Spinner light /> : "Save place"}</button>
+      <button type="button" disabled={busy} onClick={save} className="btn btn-primary mt-4 w-full">{busy ? <Spinner light /> : place ? "Save changes" : "Save place"}</button>
+      {place && <button type="button" disabled={busy} onClick={remove} className="press mt-2 flex w-full items-center justify-center gap-2 rounded-full py-3 text-[15px] font-semibold text-[var(--sos)]"><Trash2 size={17} />{sure ? "Tap again to remove" : "Remove place"}</button>}
       <p className="mt-3 text-center text-[13px] leading-snug text-[var(--faint)]">Everyone in the circle sees arrivals and departures here.</p>
     </Sheet>
   );
@@ -167,6 +178,7 @@ export function CircleTab({ state, meId, circles, myPos, onRefresh, onSwitch, on
 }) {
   const say = useToast();
   const [placeOpen, setPlaceOpen] = useState(false);
+  const [editPlace, setEditPlace] = useState<Place | null>(null);
   const [rename, setRename] = useState(false);
   const [name, setName] = useState(state.circle.name);
   const [leaving, setLeaving] = useState(false);
@@ -180,7 +192,6 @@ export function CircleTab({ state, meId, circles, myPos, onRefresh, onSwitch, on
     await api(`/api/circles/${state.circle.id}/me`, { method: "PATCH", body: { sharing: v } });
     onRefresh(); say(v ? `Sharing with ${state.circle.name}` : `${state.circle.name} can't see you now`);
   };
-  const removePlace = async (id: string) => { await api(`/api/places/${id}`, { method: "DELETE" }).catch(() => {}); onRefresh(); };
   const saveName = async () => { await api(`/api/circles/${state.circle.id}`, { method: "PATCH", body: { name } }).catch(() => {}); setRename(false); onRefresh(); };
   const removeMember = async (id: string, who: string) => {
     setRemoving(null);
@@ -246,10 +257,12 @@ export function CircleTab({ state, meId, circles, myPos, onRefresh, onSwitch, on
           <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">Places</h2>
           <ul className="overflow-hidden rounded-[24px] bg-white">
             {state.places.map((p, i) => (
-              <li key={p.id} className={`flex items-center gap-3.5 px-4 py-3 ${i ? "border-t border-[var(--line)]" : ""}`}>
-                <span className="grid h-11 w-11 flex-none place-items-center rounded-[14px] bg-[var(--brand-soft)] text-[21px]">{PLACE_ICON[p.kind]}</span>
-                <span className="min-w-0 flex-1"><span className="block truncate text-[16.5px] font-semibold">{p.name}</span><span className="num text-[13.5px] text-[var(--soft)]">{p.radius} m around</span></span>
-                <button type="button" aria-label={`Remove ${p.name}`} onClick={() => removePlace(p.id)} className="press grid h-9 w-9 place-items-center rounded-full text-[var(--faint)] hover:bg-[var(--sunk)]"><X size={17} /></button>
+              <li key={p.id} className={i ? "border-t border-[var(--line)]" : ""}>
+                <button type="button" aria-label={`Edit ${p.name}`} onClick={() => setEditPlace(p)} className="press flex w-full items-center gap-3.5 px-4 py-3 text-left hover:bg-[var(--sunk)]">
+                  <span className="grid h-11 w-11 flex-none place-items-center rounded-[14px] bg-[var(--brand-soft)] text-[21px]">{PLACE_ICON[p.kind]}</span>
+                  <span className="min-w-0 flex-1"><span className="block truncate text-[16.5px] font-semibold">{p.name}</span><span className="num text-[13.5px] text-[var(--soft)]">{Math.max(50, p.radius)} m around</span></span>
+                  <ChevronRight size={18} className="flex-none text-[var(--faint)]" />
+                </button>
               </li>
             ))}
             <li className={state.places.length ? "border-t border-[var(--line)]" : ""}>
@@ -321,6 +334,7 @@ export function CircleTab({ state, meId, circles, myPos, onRefresh, onSwitch, on
         </section>
       </div>
       <PlaceSheet key={placeOpen ? "o" : "c"} open={placeOpen} onClose={() => setPlaceOpen(false)} circleId={state.circle.id} myPos={myPos} onSaved={onRefresh} />
+      <PlaceSheet key={editPlace?.id ?? "none"} open={Boolean(editPlace)} onClose={() => setEditPlace(null)} circleId={state.circle.id} myPos={myPos} onSaved={onRefresh} place={editPlace} />
     </div>
   );
 }
