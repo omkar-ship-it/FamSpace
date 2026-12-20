@@ -1,8 +1,8 @@
 import { and, eq, lt, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { memberships, screenTime } from "@/lib/db/schema";
-import { body, fail, json, signedIn } from "@/lib/http";
-import { canSee, cleanDay, recentDays, sharesWith } from "@/lib/screen";
+import { body, fail, inCircle, json, signedIn } from "@/lib/http";
+import { canSee, circleDays, cleanDay, recentDays, sharesWith } from "@/lib/screen";
 
 export const dynamic = "force-dynamic";
 
@@ -39,9 +39,15 @@ export async function POST(req: Request) {
 
 /** Someone's recent days, for their profile. Only for themselves, or family they share with. */
 export async function GET(req: Request) {
+  const q = new URL(req.url).searchParams;
+  // Everyone in a circle at once: ?circle=…&all=1.
+  if (q.get("all") && q.get("circle")) {
+    const r = await inCircle(q.get("circle")!);
+    if ("error" in r) return r.error;
+    return json({ people: await circleDays(q.get("circle")!, r.me.id) });
+  }
   const me = await signedIn();
   if (me instanceof Response) return me;
-  const q = new URL(req.url).searchParams;
   const user = q.get("user") ?? me.id;
   const circle = q.get("circle");
   if (!/^[0-9a-f-]{36}$/i.test(user) || (circle && !/^[0-9a-f-]{36}$/i.test(circle))) return fail("Not found.", 404);

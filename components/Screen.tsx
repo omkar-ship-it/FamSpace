@@ -145,6 +145,13 @@ const barColor = (n: string, c: string) => { const col = appLook(n, c).color; re
 const cache = new Map<string, Data>();
 const key = (user: string, circle: string) => `${user}:${circle}`;
 
+/** Load everyone's screen time in this circle in one go, so tapping a person shows their card at once. */
+export async function prefetchScreen(circleId: string) {
+  const r = await api<{ people: Record<string, Data> }>(`/api/screen-time?circle=${circleId}&all=1`).catch(() => null);
+  if (!r) return;
+  for (const [id, d] of Object.entries(r.people)) cache.set(key(id, circleId), d);
+}
+
 /** The screen-time card on someone's profile. Tap a bar for that day; ‹ for the week before. */
 export function ScreenCard({ m, mine, circleId, circleName }: { m: Member; mine: boolean; circleId: string; circleName: string }) {
   const [data, setData] = useState<Data | null>(() => cache.get(key(m.id, circleId)) ?? null);

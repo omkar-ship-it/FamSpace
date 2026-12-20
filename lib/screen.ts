@@ -146,3 +146,20 @@ export function snapshot(days: ScreenDay[], range: Snapshot["range"], today: str
   if (!d) return null;
   return { range, day: target, total: d.total, avg: null, usual, cats: d.cats, apps: d.apps?.slice(0, 5) ?? null, bars, pickups: d.pickups, longest: d.longest, approx: d.approx, updatedAt: d.updatedAt };
 }
+
+/**
+ * Everyone in a circle whose screen time `viewer` may see there (those sharing with
+ * this circle, and the viewer), last two weeks each, in one query. Lets the app show
+ * a card the moment someone is tapped.
+ */
+export async function circleDays(circleId: string, viewer: string) {
+  const ms = await db.select({ userId: memberships.userId, share: memberships.screenShare }).from(memberships).where(eq(memberships.circleId, circleId));
+  const ids = ms.filter((m) => m.share || m.userId === viewer).map((m) => m.userId);
+  const out: Record<string, { shared: true; share?: boolean; days: ScreenDay[] }> = {};
+  for (const id of ids) out[id] = { shared: true, days: [], ...(id === viewer ? { share: ms.find((m) => m.userId === viewer)?.share ?? false } : {}) };
+  if (!ids.length) return out;
+  const since = new Date(Date.now() - 15 * 864e5).toISOString().slice(0, 10);
+  const rows = await db.select().from(screenTime).where(and(inArray(screenTime.userId, ids), gte(screenTime.day, since))).orderBy(desc(screenTime.day));
+  for (const r of rows) out[r.userId].days.push({ day: r.day, total: r.total, cats: r.cats, apps: r.apps, pickups: r.pickups, longest: r.longest, late: r.late, approx: r.approx, updatedAt: r.updatedAt.toISOString(), platform: r.platform });
+  return out;
+}

@@ -8,7 +8,7 @@ import { ago, away, clock, first, metres, useAreaName, useNow, type CircleState,
 import type { Pos, ShareStatus } from "./sharing";
 import { Avatar, PLACE_ICON, Sheet, spring } from "./ui";
 import { FloatHeart, HoldHeart, useHold } from "./Delight";
-import { ScreenCard, today, UsageRing } from "./Screen";
+import { prefetchScreen, ScreenCard, today, UsageRing } from "./Screen";
 import { hm } from "@/lib/screenKinds";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
@@ -193,10 +193,20 @@ function SosButton({ onFire }: { onFire: () => void }) {
   );
 }
 
+/** Keep this circle's screen time warm: on open, then every minute. */
+function useScreenPrefetch(circleId: string) {
+  useEffect(() => {
+    prefetchScreen(circleId);
+    const t = window.setInterval(() => prefetchScreen(circleId), 60_000);
+    return () => window.clearInterval(t);
+  }, [circleId]);
+}
+
 export function MapTab({ state, meId, myPos, share, onShare, onCheckin, onSos, onNudge, focus, onFocused, onSwitch, notice, onBuzz, onLove, onSharing }: {
   state: CircleState; meId: string; myPos: Pos | null; share: ShareStatus; onShare: () => void; onSharing: (on: boolean) => Promise<void>;
   onCheckin: () => void; onSos: () => void; onNudge: (m: Member) => void; focus: string | null; onFocused: () => void; onSwitch: () => void; notice?: React.ReactNode; onBuzz: (m: Member) => void; onLove: (m: Member) => void;
 }) {
+  useScreenPrefetch(state.circle.id);
   const map = useRef<MapRef>(null);
   const now = useNow(20_000);
   const [picked, setPicked] = useState<Member | null>(null);
