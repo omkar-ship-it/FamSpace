@@ -46,7 +46,8 @@ export async function circleState(circleId: string, meId: string) {
       .orderBy(desc(posts.createdAt))
       .limit(1),
   ]);
-  const screens = await latestFor(rows.filter(({ u }) => u.screenShare || u.id === meId).map(({ u }) => u.id));
+  // Screen time shows only for people who share it with this circle (and always your own).
+  const screens = await latestFor(rows.filter(({ m, u }) => m.screenShare || u.id === meId).map(({ u }) => u.id));
   const now = new Date();
   const members = rows.map(({ m, u, loc }) => {
     const paused = Boolean(u.pausedUntil && u.pausedUntil > now);
@@ -75,6 +76,7 @@ export async function circleState(circleId: string, meId: string) {
     circle: { id: circle.id, name: circle.name, emoji: circle.emoji },
     role: me.role,
     sharing: me.sharing,
+    screenShare: me.screenShare,
     members,
     places: placeRows.map((p) => ({ id: p.id, name: p.name, kind: p.kind, lat: p.lat, lng: p.lng, radius: p.radius })),
     sos: sos ? { id: sos.p.id, by: sos.u.id, name: sos.u.name, lat: sos.p.lat, lng: sos.p.lng, at: sos.p.createdAt } : null,

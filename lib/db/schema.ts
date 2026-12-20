@@ -54,6 +54,8 @@ export const memberships = pgTable(
     role: text("role", { enum: ["admin", "member"] }).notNull().default("member"),
     /** Whether this circle can see where you are. */
     sharing: boolean("sharing").notNull().default(true),
+    /** Whether this circle can see your screen time. Off until you turn it on, circle by circle. */
+    screenShare: boolean("screen_share").notNull().default(false),
     /** What they call you here: "Amma", "Dad". Optional. */
     nickname: text("nickname"),
     lastSeenSpaceAt: timestamp("last_seen_space_at", { withTimezone: true }).notNull().defaultNow(),

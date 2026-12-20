@@ -143,26 +143,27 @@ const barColor = (n: string, c: string) => { const col = appLook(n, c).color; re
 
 /** Opened profiles show at once; the numbers refresh behind them. */
 const cache = new Map<string, Data>();
+const key = (user: string, circle: string) => `${user}:${circle}`;
 
 /** The screen-time card on someone's profile. Tap a bar for that day; ‹ for the week before. */
-export function ScreenCard({ m, mine, circleId }: { m: Member; mine: boolean; circleId: string }) {
-  const [data, setData] = useState<Data | null>(() => cache.get(m.id) ?? null);
+export function ScreenCard({ m, mine, circleId, circleName }: { m: Member; mine: boolean; circleId: string; circleName: string }) {
+  const [data, setData] = useState<Data | null>(() => cache.get(key(m.id, circleId)) ?? null);
   const [sharing, setSharing] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const [weekBack, setWeekBack] = useState(0);
   useEffect(() => {
     let live = true;
-    api<Data>(`/api/screen-time?user=${m.id}`)
-      .then((d) => { cache.set(m.id, d); if (live) setData(d); })
+    api<Data>(`/api/screen-time?user=${m.id}&circle=${circleId}`)
+      .then((d) => { cache.set(key(m.id, circleId), d); if (live) setData(d); })
       .catch(() => live && setData((x) => x ?? { shared: false, days: [] }));
     return () => { live = false; };
-  }, [m.id]);
+  }, [m.id, circleId]);
   if (!data) return <div className="mt-6 h-[150px] animate-pulse rounded-[22px] bg-white/70" />;
   if (!data.shared || !data.days.length) {
     return (
       <div className="mt-6 flex items-center gap-3 rounded-[22px] border border-dashed border-[var(--line)] px-4 py-4 text-left">
         <Smartphone size={22} className="flex-none text-[var(--faint)]" />
-        <p className="text-[14px] leading-snug text-[var(--soft)]">{mine ? "Turn on screen time in the FamCircle app on your phone. You choose whether your family sees it." : data.shared ? `Waiting for ${first(m.name)}'s phone to send its first numbers.` : `${first(m.name)} hasn't shared screen time yet.`}</p>
+        <p className="text-[14px] leading-snug text-[var(--soft)]">{mine ? "Turn on screen time in the FamCircle app on your phone. You choose which circles see it." : data.shared ? `Waiting for ${first(m.name)}'s phone to send its first numbers.` : `${first(m.name)} hasn't shared screen time yet.`}</p>
       </div>
     );
   }
@@ -209,8 +210,8 @@ export function ScreenCard({ m, mine, circleId }: { m: Member; mine: boolean; ci
       )}
       {mine && (
         <label className="mt-3 flex cursor-pointer items-center justify-between gap-3 border-t border-[var(--line)] pt-3 text-[14px]">
-          <span><span className="block font-medium">Show to my family</span><span className="block text-[12.5px] text-[var(--faint)]">{data.share ? "Everyone in your circles sees your ring and this card" : "Only you can see this. Turn on to share it."}</span></span>
-          <Toggle on={data.share === true} onChange={async (share) => { const next = { ...data, share }; setData(next); cache.set(m.id, next); await api("/api/me", { method: "PATCH", body: { screenShare: share } }).catch(() => setData(data)); }} />
+          <span><span className="block font-medium">Show to {circleName}</span><span className="block text-[12.5px] text-[var(--faint)]">{data.share ? `Everyone in ${circleName} sees your ring and this card` : `Hidden from ${circleName}. Your other circles have their own switch.`}</span></span>
+          <Toggle on={data.share === true} onChange={async (share) => { const next = { ...data, share }; setData(next); cache.set(key(m.id, circleId), next); await api(`/api/circles/${circleId}/me`, { method: "PATCH", body: { screenShare: share } }).catch(() => setData(data)); }} />
         </label>
       )}
       {mine && <button type="button" onClick={() => setSharing(true)} className="press mt-3 flex w-full items-center justify-center gap-2 rounded-[14px] bg-[var(--brand-soft)] py-2.5 text-[14.5px] font-semibold text-[var(--brand-ink)]"><Share2 size={16} />Share to Space</button>}

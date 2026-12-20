@@ -91,11 +91,11 @@ function Pin({ m, me, sos, onClick, now, onBuzz }: { m: Member; me: boolean; sos
   );
 }
 
-export function MemberSheet({ circleId, m, meId, open, onClose, myPos, onNudge, onCheckin, now, onBuzz, onLove }: { circleId: string; m: Member | null; meId: string; open: boolean; onClose: () => void; myPos: Pos | null; onNudge: (m: Member) => void; onCheckin: () => void; now: number; onBuzz: (m: Member) => void; onLove: (m: Member) => void }) {
+export function MemberSheet({ circleId, circleName, m, meId, open, onClose, myPos, onNudge, onCheckin, now, onBuzz, onLove }: { circleId: string; circleName: string; m: Member | null; meId: string; open: boolean; onClose: () => void; myPos: Pos | null; onNudge: (m: Member) => void; onCheckin: () => void; now: number; onBuzz: (m: Member) => void; onLove: (m: Member) => void }) {
   return (
     <Sheet open={open} onClose={onClose}>
       {m && <MemberBody m={m} meId={meId} myPos={myPos} onNudge={onNudge} onCheckin={onCheckin} now={now} />}
-      {m && <ScreenCard key={m.id} m={m} mine={m.id === meId} circleId={circleId} />}
+      {m && <ScreenCard key={m.id} m={m} mine={m.id === meId} circleId={circleId} circleName={circleName} />}
       {m && m.id !== meId && <HoldHeart name={first(m.name)} onSend={() => onBuzz(m)} onNote={() => { onClose(); onLove(m); }} />}
     </Sheet>
   );
@@ -132,6 +132,18 @@ function MemberBody({ m, meId, myPos, onNudge, onCheckin, now }: { m: Member; me
       )}
       {!mine && <p className="mt-4 text-[13px] leading-snug text-[var(--faint)]">&ldquo;You okay?&rdquo; sends {first(m.name)} a gentle notification. One tap lets you know they&apos;re fine.</p>}
     </div>
+  );
+}
+
+function LocSwitch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => Promise<void>; label: string }) {
+  const [v, setV] = useState(on);
+  const [busy, setBusy] = useState(false);
+  // Follow the server when it changes elsewhere (another device, the Circle tab).
+  if (!busy && v !== on) setV(on);
+  return (
+    <button type="button" role="switch" aria-checked={v} aria-label={label} disabled={busy} onClick={async () => { const next = !v; setV(next); setBusy(true); await onChange(next).catch(() => setV(!next)); setBusy(false); }} className="relative h-[26px] w-[44px] flex-none rounded-full transition-colors" style={{ background: v ? "var(--brand)" : "var(--line)" }}>
+      <motion.span className="absolute top-[3px] h-5 w-5 rounded-full bg-white shadow" animate={{ left: v ? 21 : 3 }} transition={spring} />
+    </button>
   );
 }
 
@@ -174,8 +186,8 @@ function SosButton({ onFire }: { onFire: () => void }) {
   );
 }
 
-export function MapTab({ state, meId, myPos, share, onShare, onCheckin, onSos, onNudge, focus, onFocused, onSwitch, notice, onBuzz, onLove }: {
-  state: CircleState; meId: string; myPos: Pos | null; share: ShareStatus; onShare: () => void;
+export function MapTab({ state, meId, myPos, share, onShare, onCheckin, onSos, onNudge, focus, onFocused, onSwitch, notice, onBuzz, onLove, onSharing }: {
+  state: CircleState; meId: string; myPos: Pos | null; share: ShareStatus; onShare: () => void; onSharing: (on: boolean) => Promise<void>;
   onCheckin: () => void; onSos: () => void; onNudge: (m: Member) => void; focus: string | null; onFocused: () => void; onSwitch: () => void; notice?: React.ReactNode; onBuzz: (m: Member) => void; onLove: (m: Member) => void;
 }) {
   const map = useRef<MapRef>(null);
@@ -293,6 +305,12 @@ export function MapTab({ state, meId, myPos, share, onShare, onCheckin, onSos, o
           <button type="button" onClick={onSwitch} className="press flex min-w-0 items-center gap-1.5 text-left"><h2 className="truncate text-[19px] font-semibold tracking-[-0.01em]">{state.circle.emoji} {state.circle.name}</h2><ChevronDown size={17} className="hidden flex-none text-[var(--soft)]" /></button>
           <button type="button" onClick={() => setTall(!tall)} className="press flex items-center gap-1 text-[14px] font-medium text-[var(--soft)]">{members.length} {members.length === 1 ? "person" : "people"}<motion.span animate={{ rotate: tall ? 180 : 0 }}><ChevronUp size={17} /></motion.span></button>
         </div>
+        {/* Location for this circle only: one switch, always in reach. */}
+        <div className="flex flex-none items-center gap-2.5 px-5 pb-2 pt-1">
+          <MapPin size={15} className="flex-none" style={{ color: state.sharing ? "var(--brand)" : "var(--faint)" }} />
+          <span className="min-w-0 flex-1 truncate text-[13.5px] text-[var(--soft)]">{state.sharing ? <>Sharing my location with <b className="font-semibold text-[var(--ink)]">{state.circle.name}</b></> : <>My location is hidden from <b className="font-semibold text-[var(--ink)]">{state.circle.name}</b></>}</span>
+          <LocSwitch on={state.sharing} onChange={onSharing} label={`Share my location with ${state.circle.name}`} />
+        </div>
         <div className="scroll min-h-0 flex-1 px-3 pb-3">
           {notice}
           {share !== "live" && state.sharing && (
@@ -315,7 +333,7 @@ export function MapTab({ state, meId, myPos, share, onShare, onCheckin, onSos, o
         </div>
       </motion.section>
 
-      <MemberSheet circleId={state.circle.id} m={live} meId={meId} open={open} onClose={() => setOpen(false)} myPos={myPos} onNudge={onNudge} onCheckin={() => { setOpen(false); onCheckin(); }} now={now} onBuzz={onBuzz} onLove={onLove} />
+      <MemberSheet circleId={state.circle.id} circleName={state.circle.name} m={live} meId={meId} open={open} onClose={() => setOpen(false)} myPos={myPos} onNudge={onNudge} onCheckin={() => { setOpen(false); onCheckin(); }} now={now} onBuzz={onBuzz} onLove={onLove} />
     </div>
   );
 }

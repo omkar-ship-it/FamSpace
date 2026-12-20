@@ -1,8 +1,8 @@
 import { and, eq, lt, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { screenTime, users } from "@/lib/db/schema";
+import { memberships, screenTime } from "@/lib/db/schema";
 import { body, fail, json, signedIn } from "@/lib/http";
-import { canSee, cleanDay, recentDays } from "@/lib/screen";
+import { canSee, cleanDay, recentDays, sharesWith } from "@/lib/screen";
 
 export const dynamic = "force-dynamic";
 
@@ -41,9 +41,12 @@ export async function POST(req: Request) {
 export async function GET(req: Request) {
   const me = await signedIn();
   if (me instanceof Response) return me;
-  const user = new URL(req.url).searchParams.get("user") ?? me.id;
-  if (!/^[0-9a-f-]{36}$/i.test(user)) return fail("Not found.", 404);
-  if (!(await canSee(me.id, user))) return json({ shared: false, days: [] });
-  const [u] = await db.select({ share: users.screenShare }).from(users).where(eq(users.id, user)).limit(1);
-  return json({ shared: true, share: u?.share ?? false, days: await recentDays(user) });
+  const q = new URL(req.url).searchParams;
+  const user = q.get("user") ?? me.id;
+  const circle = q.get("circle");
+  if (!/^[0-9a-f-]{36}$/i.test(user) || (circle && !/^[0-9a-f-]{36}$/i.test(circle))) return fail("Not found.", 404);
+  if (!(await canSee(me.id, user, circle))) return json({ shared: false, days: [] });
+  // `share`: for your own card, whether this circle (or, without one, any circle) sees it.
+  const share = user === me.id ? (circle ? await sharesWith(me.id, circle) : (await db.select({ c: memberships.circleId }).from(memberships).where(and(eq(memberships.userId, me.id), eq(memberships.screenShare, true))).limit(1)).length > 0) : true;
+  return json({ shared: true, share, days: await recentDays(user) });
 }

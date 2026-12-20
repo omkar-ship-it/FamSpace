@@ -42,7 +42,8 @@ export async function PATCH(req: Request) {
   }
   if (b.photoUrl !== undefined) set.photoUrl = b.photoUrl ? str(b.photoUrl, 600) : null;
   if (b.pauseMinutes !== undefined) set.pausedUntil = b.pauseMinutes ? new Date(Date.now() + Math.min(b.pauseMinutes, 1440) * 60e3) : null;
-  if (typeof b.screenShare === "boolean") set.screenShare = b.screenShare;
+  // Older apps flip screen time for every circle at once.
+  if (typeof b.screenShare === "boolean") { set.screenShare = b.screenShare; await db.update(memberships).set({ screenShare: b.screenShare }).where(eq(memberships.userId, me.id)); }
   if (Object.keys(set).length) await db.update(users).set(set).where(eq(users.id, me.id));
   return json({ ok: true });
 }

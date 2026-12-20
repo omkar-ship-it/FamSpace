@@ -6,16 +6,17 @@ import { body, inCircle, json, str } from "@/lib/http";
 
 type P = { params: Promise<{ id: string }> };
 
-/** Your settings in this circle: sharing, and what they call you. */
+/** Your settings in this circle: location and screen-time sharing, and what they call you. */
 export async function PATCH(req: Request, { params }: P) {
   const { id } = await params;
   const r = await inCircle(id);
   if ("error" in r) return r.error;
-  const b = await body<{ sharing: boolean; nickname: string; seen: boolean }>(req);
+  const b = await body<{ sharing: boolean; screenShare: boolean; nickname: string; seen: boolean }>(req);
   await db
     .update(memberships)
     .set({
       ...(typeof b.sharing === "boolean" ? { sharing: b.sharing } : {}),
+      ...(typeof b.screenShare === "boolean" ? { screenShare: b.screenShare } : {}),
       ...(b.nickname !== undefined ? { nickname: str(b.nickname, 24) || null } : {}),
       ...(b.seen ? { lastSeenSpaceAt: new Date() } : {}),
     })

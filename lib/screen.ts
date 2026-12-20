@@ -4,7 +4,7 @@
  */
 import { and, desc, eq, gte, inArray } from "drizzle-orm";
 import { db } from "./db";
-import { memberships, screenTime, users } from "./db/schema";
+import { memberships, screenTime } from "./db/schema";
 import { CATS, fixDay, PKG, type ScreenDay } from "./screenKinds";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -43,15 +43,27 @@ export function cleanDay(raw: unknown): Omit<ScreenDay, "updatedAt"> | null {
   });
 }
 
-/** Whether `viewer` may see `target`'s screen time: themselves, or someone sharing in a circle they're both in. */
-export async function canSee(viewer: string, target: string) {
+/**
+ * Whether `viewer` may see `target`'s screen time: themselves, or someone who shares it
+ * with a circle they're both in (with `circleId`, that circle in particular).
+ */
+export async function canSee(viewer: string, target: string, circleId?: string | null) {
   if (viewer === target) return true;
-  const [u] = await db.select({ share: users.screenShare }).from(users).where(eq(users.id, target)).limit(1);
-  if (!u?.share) return false;
   const mine = await db.select({ c: memberships.circleId }).from(memberships).where(eq(memberships.userId, viewer));
-  if (!mine.length) return false;
-  const [both] = await db.select({ c: memberships.circleId }).from(memberships).where(and(eq(memberships.userId, target), inArray(memberships.circleId, mine.map((m) => m.c)))).limit(1);
+  const common = mine.map((m) => m.c).filter((c) => !circleId || c === circleId);
+  if (!common.length) return false;
+  const [both] = await db
+    .select({ c: memberships.circleId })
+    .from(memberships)
+    .where(and(eq(memberships.userId, target), eq(memberships.screenShare, true), inArray(memberships.circleId, common)))
+    .limit(1);
   return Boolean(both);
+}
+
+/** Your own switch for one circle. */
+export async function sharesWith(userId: string, circleId: string) {
+  const [m] = await db.select({ s: memberships.screenShare }).from(memberships).where(and(eq(memberships.userId, userId), eq(memberships.circleId, circleId))).limit(1);
+  return m?.s ?? false;
 }
 
 /** The last two weeks for one person, newest first. */
