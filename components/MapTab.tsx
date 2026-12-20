@@ -136,13 +136,20 @@ function MemberBody({ m, meId, myPos, onNudge, onCheckin, now }: { m: Member; me
 }
 
 function LocSwitch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => Promise<void>; label: string }) {
-  const [v, setV] = useState(on);
-  const [busy, setBusy] = useState(false);
-  // Follow the server when it changes elsewhere (another device, the Circle tab).
-  if (!busy && v !== on) setV(on);
+  // What you last asked for, shown at once and kept until the server agrees (no snap-back).
+  const [want, setWant] = useState<boolean | null>(null);
+  const shown = want ?? on;
+  if (want !== null && want === on) setWant(null);
+  const latest = useRef<boolean | null>(null);
+  const toggle = async () => {
+    const next = !shown;
+    setWant(next);
+    latest.current = next;
+    try { await onChange(next); } catch { if (latest.current === next) setWant(null); }
+  };
   return (
-    <button type="button" role="switch" aria-checked={v} aria-label={label} disabled={busy} onClick={async () => { const next = !v; setV(next); setBusy(true); await onChange(next).catch(() => setV(!next)); setBusy(false); }} className="relative h-[26px] w-[44px] flex-none rounded-full transition-colors" style={{ background: v ? "var(--brand)" : "var(--line)" }}>
-      <motion.span className="absolute top-[3px] h-5 w-5 rounded-full bg-white shadow" animate={{ left: v ? 21 : 3 }} transition={spring} />
+    <button type="button" role="switch" aria-checked={shown} aria-label={label} onClick={toggle} className="relative h-[28px] w-[48px] flex-none rounded-full transition-colors" style={{ background: shown ? "var(--brand)" : "var(--line)" }}>
+      <motion.span className="absolute top-[3px] h-[22px] w-[22px] rounded-full bg-white shadow" animate={{ left: shown ? 23 : 3 }} transition={spring} />
     </button>
   );
 }
