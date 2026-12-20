@@ -162,7 +162,7 @@ export function ScreenCard({ m, mine, circleId }: { m: Member; mine: boolean; ci
     return (
       <div className="mt-6 flex items-center gap-3 rounded-[22px] border border-dashed border-[var(--line)] px-4 py-4 text-left">
         <Smartphone size={22} className="flex-none text-[var(--faint)]" />
-        <p className="text-[14px] leading-snug text-[var(--soft)]">{mine ? "Turn on screen time in the FamCircle app on your phone. You choose whether your family sees it." : `${first(m.name)} hasn't shared screen time yet.`}</p>
+        <p className="text-[14px] leading-snug text-[var(--soft)]">{mine ? "Turn on screen time in the FamCircle app on your phone. You choose whether your family sees it." : data.shared ? `Waiting for ${first(m.name)}'s phone to send its first numbers.` : `${first(m.name)} hasn't shared screen time yet.`}</p>
       </div>
     );
   }
