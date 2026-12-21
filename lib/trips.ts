@@ -104,10 +104,12 @@ function placeAt(all: (typeof places.$inferSelect)[], lat: number, lng: number) 
 /** Saves a finished drive. Returns null if it wasn't really a drive. */
 export async function saveTrip(userId: string, raw: unknown) {
   const clean = cleanPoints(raw);
-  if (!clean) return null;
+  // Why a drive wasn't kept, for testing (counts only, never places).
+  const sent = Array.isArray(raw) ? raw.length : 0;
+  if (!clean) { console.log(`drive not kept: user ${userId.slice(0, 8)}, ${sent} points sent, under 3 usable`); return null; }
   const { pts, start } = clean;
   const metres = routeLength(pts), secs = pts.at(-1)![3];
-  if (metres < MIN_METRES || secs < MIN_SECONDS) return null;
+  if (metres < MIN_METRES || secs < MIN_SECONDS) { console.log(`drive not kept: user ${userId.slice(0, 8)}, ${sent} sent, ${pts.length} usable, ${metres} m, ${secs} s`); return null; }
   const a = pts[0], z = pts.at(-1)!;
   const startedAt = new Date(start), endedAt = new Date(start + secs * 1000);
   // Already have it (the phone sent it twice)?
