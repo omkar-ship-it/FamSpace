@@ -6,7 +6,7 @@
  * app's src/components/Games.tsx.
  */
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Plus, Trash2, X } from "lucide-react";
+import { BookOpen, Check, Plus, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, first, usePoll, type CircleState, type Person } from "./client";
 import { Avatar, Sheet, spring, useToast } from "./ui";
@@ -117,7 +117,18 @@ function QuizSheet({ open, onClose, onNext }: { open: boolean; onClose: () => vo
   const blank = (): Draft => ({ text: "", options: ["", ""], answer: null });
   const [title, setTitle] = useState("");
   const [qs, setQs] = useState<Draft[]>([blank()]);
+  const [browsing, setBrowsing] = useState(false);
   const set = (i: number, d: Partial<Draft>) => setQs((x) => x.map((q, k) => (k === i ? { ...q, ...d } : q)));
+  /** From the library: fills an empty question first, else adds one (up to 10). */
+  const addFromLibrary = (item: LibItem) => {
+    const d: Draft = { text: item.text, options: [...item.options], answer: null };
+    setQs((x) => {
+      const empty = x.findIndex((q) => !q.text.trim() && q.options.every((o) => !o.trim()));
+      if (empty >= 0) return x.map((q, k) => (k === empty ? d : q));
+      return x.length >= 10 ? x : [...x, d];
+    });
+  };
+  const added = new Set(qs.map((q) => q.text.trim()).filter(Boolean));
   const next = () => {
     const ready = qs.filter((q) => q.text.trim() || q.options.some((o) => o.trim()));
     for (const [i, q] of ready.entries()) {
@@ -129,7 +140,8 @@ function QuizSheet({ open, onClose, onNext }: { open: boolean; onClose: () => vo
     onNext(title.trim(), ready.map((q) => { const opts = q.options.map((o) => o.trim()); const kept = opts.filter(Boolean); return { text: q.text.trim(), options: kept, answer: kept.indexOf(opts[q.answer!]) }; }));
   };
   return (
-    <Sheet open={open} onClose={onClose} title="Make a quiz">
+    <Sheet open={open} onClose={() => { setBrowsing(false); onClose(); }} title={browsing ? "Add from library" : "Make a quiz"}>
+      {browsing ? <Library added={added} full={qs.length >= 10 && !qs.some((q) => !q.text.trim())} onAdd={addFromLibrary} onDone={() => setBrowsing(false)} /> : <>
       <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} placeholder="Name it, e.g. How well do you know me?" className="field w-full" />
       <div className="mt-3 space-y-3">
         {qs.map((q, i) => (
@@ -154,9 +166,56 @@ function QuizSheet({ open, onClose, onNext }: { open: boolean; onClose: () => vo
           </div>
         ))}
       </div>
-      {qs.length < 10 && <button type="button" onClick={() => setQs((x) => [...x, blank()])} className="press mt-3 flex w-full items-center justify-center gap-1.5 rounded-[16px] py-3 text-[14.5px] font-semibold text-[var(--brand)] ring-1 ring-dashed ring-[var(--line)]"><Plus size={16} />Add a question</button>}
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => setBrowsing(true)} className="press flex items-center justify-center gap-1.5 rounded-[16px] bg-[var(--brand-soft)] py-3 text-[14.5px] font-semibold text-[var(--brand-ink)]"><BookOpen size={16} />Add from library</button>
+        <button type="button" disabled={qs.length >= 10} onClick={() => setQs((x) => [...x, blank()])} className="press flex items-center justify-center gap-1.5 rounded-[16px] py-3 text-[14.5px] font-semibold text-[var(--brand)] ring-1 ring-[var(--line)] disabled:opacity-40"><Plus size={16} />Write my own</button>
+      </div>
       <button type="button" onClick={next} className="btn btn-primary mt-3 w-full">Next: choose who plays</button>
+      </>}
     </Sheet>
+  );
+}
+
+type LibItem = { text: string; options: string[] };
+type Topic = { id: string; title: string; emoji: string; items: LibItem[] };
+let topicsCache: Topic[] | null = null;
+
+/** The question library: pick a topic, tap questions to add them to your quiz. */
+function Library({ added, full, onAdd, onDone }: { added: Set<string>; full: boolean; onAdd: (item: LibItem) => void; onDone: () => void }) {
+  const [topics, setTopics] = useState<Topic[] | null>(topicsCache);
+  const [topic, setTopic] = useState(topicsCache?.[0]?.id ?? "about-me");
+  useEffect(() => {
+    if (topicsCache) return;
+    api<{ topics: Topic[] }>("/api/quiz-library").then((d) => { topicsCache = d.topics; setTopics(d.topics); }).catch(() => {});
+  }, []);
+  const items = topics?.find((t) => t.id === topic)?.items ?? [];
+  return (
+    <div>
+      <p className="text-[13.5px] leading-snug text-[var(--soft)]">Tap questions to add them. You can change the answers, then mark the right one.</p>
+      <div className="-mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-1">
+        {(topics ?? []).map((t) => (
+          <button key={t.id} type="button" onClick={() => setTopic(t.id)} className="press flex-none rounded-full px-3 py-1.5 text-[13.5px] font-medium" style={{ background: topic === t.id ? "var(--brand)" : "#fff", color: topic === t.id ? "#fff" : "var(--ink)", boxShadow: topic === t.id ? undefined : "inset 0 0 0 1px var(--line)" }}>{t.emoji} {t.title}</button>
+        ))}
+      </div>
+      {!topics ? <div className="mt-4 h-40 animate-pulse rounded-[18px] bg-white/70" /> : (
+        <ul className="mt-3 space-y-2">
+          {items.map((it) => {
+            const on = added.has(it.text);
+            return (
+              <li key={it.text}>
+                <button type="button" disabled={on || full} onClick={() => onAdd(it)} className="press flex w-full items-start gap-3 rounded-[16px] bg-white px-3.5 py-3 text-left ring-1 ring-[var(--line)] disabled:cursor-default" style={{ opacity: !on && full ? 0.5 : 1 }}>
+                  <span className="min-w-0 flex-1"><span className="block text-[14.5px] font-medium leading-snug">{it.text}</span><span className="mt-0.5 block text-[12.5px] leading-snug text-[var(--faint)]">{it.options.join(" · ")}</span></span>
+                  <span className="mt-0.5 grid h-6 w-6 flex-none place-items-center rounded-full" style={{ background: on ? "#2e9e6e" : "var(--brand-soft)", color: on ? "#fff" : "var(--brand-ink)" }}>{on ? <Check size={14} strokeWidth={3} /> : <Plus size={14} strokeWidth={2.6} />}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div className="sticky bottom-0 -mx-5 mt-3 bg-[var(--bg)] px-5 pb-1 pt-2">
+        <button type="button" onClick={onDone} className="btn btn-primary w-full">{added.size ? `Done · ${added.size} in your quiz` : "Back to my quiz"}</button>
+      </div>
+    </div>
   );
 }
 
