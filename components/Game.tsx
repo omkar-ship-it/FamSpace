@@ -75,12 +75,13 @@ export function GameCard({ state, me }: { state: CircleState; me: Person }) {
             <Faces members={members} played={d.played} />
           </>
         ) : (
-          <>
-            <p className="mt-2 text-[14px] font-medium text-[var(--brand)]">🎉 Everyone played!</p>
-            <p className="mt-0.5 text-[13.5px] leading-snug text-[var(--soft)]">See who picked what and who got the most votes.</p>
-            <Faces members={members} played={d.played} />
-            <button type="button" onClick={() => setResults(true)} className="btn btn-primary mt-3 w-full">See answers</button>
-          </>
+          <div className="flex items-end gap-2.5">
+            <div className="min-w-0 flex-1">
+              <p className="mt-2 text-[14px] font-medium text-[var(--brand)]">🎉 Everyone played!</p>
+              <Faces members={members} played={d.played} />
+            </div>
+            <button type="button" onClick={() => setResults(true)} className="press flex-none rounded-full bg-[var(--brand)] px-4 py-2.5 text-[14px] font-semibold text-white">See answers</button>
+          </div>
         )}
       </div>
       <Sheet open={results} onClose={() => setResults(false)} title="Today's answers">

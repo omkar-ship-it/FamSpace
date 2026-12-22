@@ -6,7 +6,7 @@
  * app's src/components/Games.tsx.
  */
 import { AnimatePresence, motion } from "framer-motion";
-import { BookOpen, Check, Plus, Trash2, X } from "lucide-react";
+import { BookOpen, Check, ChevronRight, Plus, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, first, usePoll, type CircleState, type Person } from "./client";
 import { Avatar, Sheet, spring, useToast } from "./ui";
@@ -45,12 +45,41 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
   const pack = hub?.packs[0];
   const triviaReady = (hub?.trivia.calendar ?? 0) + (hub?.trivia.facts ?? 0);
   const tiles = [
-    { e: "✍️", t: "Make a quiz", sub: "How well do they know you?", go: () => setFlow({ t: "quiz", live: false }) },
-    { e: pack?.emoji ?? "🎆", t: pack?.title ?? "Festival pack", sub: pack?.blurb ?? "", go: () => pack && setFlow({ t: "start", start: { kind: "pack", pack: pack.id, title: pack.title, emoji: pack.emoji, live: false } }) },
-    { e: "🧠", t: "Family trivia", sub: triviaReady ? `${triviaReady} questions about your family` : "Questions about your family", go: () => setFlow({ t: "trivia", live: false }) },
-    { e: "⚡", t: "Play live", sub: "Everyone at once, right now", go: () => setFlow({ t: "live" }) },
+    { e: "✍️", t: "Make a quiz", sub: "Your own questions", go: () => setFlow({ t: "quiz", live: false }) },
+    { e: pack?.emoji ?? "🎆", t: pack?.title ?? "Festival pack", sub: pack ? `${pack.count} questions` : "", go: () => pack && setFlow({ t: "start", start: { kind: "pack", pack: pack.id, title: pack.title, emoji: pack.emoji, live: false } }) },
+    { e: "🧠", t: "Family trivia", sub: triviaReady ? `${triviaReady} questions` : "About your family", go: () => setFlow({ t: "trivia", live: false }) },
   ];
   const secret100 = (live: boolean) => setFlow({ t: "start", start: { kind: "secret", title: "Secret100", emoji: "❓", live } });
+  // Games waiting on me go to the top; everything else sits under Recent.
+  const MINE: GameRow["status"][] = ["your-turn", "lobby", "live"];
+  const yourMove = hub?.games.filter((g) => MINE.includes(g.status)) ?? [];
+  const recent = hub?.games.filter((g) => !MINE.includes(g.status)) ?? [];
+  const list = (rows: GameRow[]) => (
+    <ul className="overflow-hidden rounded-[22px] bg-white ring-1 ring-[rgba(22,32,27,.06)]">
+      {rows.map((g, i) => (
+        <li key={g.id} className={`flex items-center ${i ? "border-t border-[var(--line)]" : ""}`}>
+          <button type="button" onClick={() => setOpen(g.id)} className="press flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 pr-2 text-left">
+            {g.kind === "secret" ? <SecretMark size={40} /> : <span className="grid h-10 w-10 flex-none place-items-center rounded-[13px] bg-[var(--sunk)] text-[20px]">{g.emoji}</span>}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[15px] font-semibold">{g.title}</span>
+              <span className="block truncate text-[12.5px] text-[var(--soft)]">{g.kind === "secret" ? `${g.createdBy === me.id ? "You challenged" : `${first(state.members.find((m) => m.id === g.createdBy)?.name)} challenged you`}${g.live ? " · live" : ""}` : `${g.createdBy === me.id ? "You started it" : `From ${first(state.members.find((m) => m.id === g.createdBy)?.name)}`} · ${g.live ? "live" : `${g.finished} of ${g.players} played`}`}</span>
+            </span>
+            {confirm !== g.id && (MINE.includes(g.status)
+              ? <span className="flex-none rounded-full px-3 py-1.5 text-[12.5px] font-semibold text-white" style={{ background: g.status === "your-turn" ? "var(--brand)" : "#e0577a" }}>{g.status === "your-turn" ? "Play" : "Join"}</span>
+              : <span className="text-[12.5px] font-semibold" style={{ color: STATUS[g.status].tone }}>{STATUS[g.status].label}</span>)}
+          </button>
+          {g.status === "results" && (confirm === g.id ? (
+            <span className="flex flex-none items-center gap-1.5 pr-3">
+              <button type="button" onClick={() => setConfirm(null)} className="press rounded-full px-2.5 py-1.5 text-[12.5px] font-semibold text-[var(--soft)]">Keep</button>
+              <button type="button" onClick={() => remove(g)} className="press rounded-full bg-[#fdecea] px-3 py-1.5 text-[12.5px] font-semibold text-[#c0392b]">{g.createdBy === me.id ? "Delete" : "Remove"}</button>
+            </span>
+          ) : (
+            <button type="button" aria-label="Remove game" onClick={() => setConfirm(g.id)} className="press flex-none py-3 pl-1 pr-4 text-[var(--faint)]"><Trash2 size={16} /></button>
+          ))}
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <div className="scroll h-full">
       <header className="sticky top-0 z-20 border-b border-[var(--line)]/70 bg-[var(--bg)]/90 backdrop-blur-md">
@@ -65,60 +94,46 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
       <div className="mx-auto max-w-[620px] px-3 pb-28 pt-3">
         <GameCard state={state} me={me} />
 
+        {yourMove.length > 0 && (
+          <>
+            <h2 className="mb-2.5 mt-6 flex items-center gap-1.5 px-1.5 text-[12px] font-semibold uppercase tracking-[0.09em] text-[var(--faint)]">Your move <span className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[var(--brand)] px-1 text-[11px] font-bold tracking-normal text-white tabular-nums">{yourMove.length}</span></h2>
+            {list(yourMove)}
+          </>
+        )}
+
         <h2 className="mb-2.5 mt-7 px-1.5 text-[12px] font-semibold uppercase tracking-[0.09em] text-[var(--faint)]">Games</h2>
-        <div className="grid grid-cols-2 gap-2.5">
-          <motion.button type="button" onClick={() => secret100(false)} whileTap={{ scale: 0.96 }} className="relative aspect-square overflow-hidden rounded-[26px] p-4 text-left text-white shadow-[0_10px_30px_-12px_rgba(74,47,134,.65)]" style={{ background: ARENA }}>
-            <span aria-hidden className="pointer-events-none absolute -right-4 -top-9 select-none text-[150px] font-black leading-none text-white/[.08]">?</span>
-            <motion.span aria-hidden animate={{ y: [0, -5, 0] }} transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }} className="absolute right-[14%] top-[38%] rotate-[10deg] rounded-[9px] bg-white/15 px-2 py-0.5 text-[13px] font-bold">37</motion.span>
-            <motion.span aria-hidden animate={{ y: [0, 4, 0] }} transition={{ duration: 3.1, repeat: Infinity, ease: "easeInOut" }} className="absolute right-[34%] top-[17%] -rotate-[8deg] rounded-[9px] bg-white/10 px-2 py-0.5 text-[12px] font-bold text-white/80">82</motion.span>
-            <span className="absolute left-4 top-4"><SecretMark size={46} glow /></span>
-            <span className="absolute inset-x-4 bottom-4">
-              <span className="block text-[19px] font-extrabold tracking-[-0.02em]">Secret100</span>
-              <span className="block text-[12.5px] leading-snug text-white/75">Crack their number first</span>
-              <span className="mt-2 inline-flex items-center rounded-full bg-[#facc15] px-2 py-0.5 text-[11px] font-bold text-[#2a1f4d]">1 vs 1</span>
-            </span>
-          </motion.button>
-          <div className="grid aspect-square place-items-center rounded-[26px] border-2 border-dashed border-[rgba(22,32,27,.12)] p-4 text-center">
-            <span><span className="block text-[30px] opacity-60">🎮</span><span className="mt-1 block text-[13px] font-semibold text-[var(--soft)]">More games</span><span className="block text-[12px] text-[var(--faint)]">coming soon</span></span>
-          </div>
-        </div>
+        <motion.button type="button" onClick={() => secret100(false)} whileTap={{ scale: 0.97 }} className="relative flex min-h-[108px] w-full items-center gap-3.5 overflow-hidden rounded-[24px] p-4 text-left text-white shadow-[0_10px_30px_-12px_rgba(74,47,134,.65)]" style={{ background: ARENA }}>
+          <span aria-hidden className="pointer-events-none absolute -right-2 -top-11 select-none text-[150px] font-black leading-none text-white/[.08]">?</span>
+          <motion.span aria-hidden animate={{ y: [0, -5, 0] }} transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }} className="absolute right-[9%] top-[18%] rotate-[10deg] rounded-[9px] bg-white/15 px-2 py-0.5 text-[13px] font-bold">37</motion.span>
+          <motion.span aria-hidden animate={{ y: [0, 4, 0] }} transition={{ duration: 3.1, repeat: Infinity, ease: "easeInOut" }} className="absolute bottom-[16%] right-[23%] -rotate-[8deg] rounded-[9px] bg-white/10 px-2 py-0.5 text-[12px] font-bold text-white/80">82</motion.span>
+          <span className="relative flex-none"><SecretMark size={52} glow /></span>
+          <span className="relative min-w-0 flex-1">
+            <span className="block text-[19px] font-extrabold tracking-[-0.02em]">Secret100</span>
+            <span className="block text-[12.5px] leading-snug text-white/75">Crack their number first</span>
+            <span className="mt-[7px] inline-flex items-center rounded-full bg-[#facc15] px-2 py-0.5 text-[11px] font-bold text-[#2a1f4d]">1 vs 1</span>
+          </span>
+        </motion.button>
 
         <h2 className="mb-2.5 mt-7 px-1.5 text-[12px] font-semibold uppercase tracking-[0.09em] text-[var(--faint)]">Quizzes</h2>
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-3 gap-2.5">
           {tiles.map((x) => (
-            <button key={x.t} type="button" onClick={x.go} className="press rounded-[20px] bg-white p-3.5 text-left ring-1 ring-[rgba(22,32,27,.06)]">
-              <span className="text-[26px]">{x.e}</span>
-              <p className="mt-1.5 text-[14.5px] font-semibold leading-tight">{x.t}</p>
-              <p className="mt-0.5 text-[12.5px] leading-snug text-[var(--soft)]">{x.sub}</p>
+            <button key={x.t} type="button" onClick={x.go} className="press min-w-0 rounded-[20px] bg-white p-3 text-left ring-1 ring-[rgba(22,32,27,.06)]">
+              <span className="text-[24px]">{x.e}</span>
+              <p className="mt-1.5 line-clamp-2 text-[14px] font-semibold leading-tight">{x.t}</p>
+              <p className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-[var(--soft)]">{x.sub}</p>
             </button>
           ))}
         </div>
+        <button type="button" onClick={() => setFlow({ t: "live" })} className="press mt-2.5 flex w-full items-center gap-3 rounded-[20px] bg-white px-3.5 py-3 text-left ring-1 ring-[rgba(22,32,27,.06)]">
+          <span className="grid h-[38px] w-[38px] flex-none place-items-center rounded-[12px] bg-[#fde8ee] text-[20px]">⚡</span>
+          <span className="min-w-0 flex-1"><span className="block text-[14.5px] font-semibold">Play live</span><span className="block truncate text-[12.5px] text-[var(--soft)]">Any quiz, everyone at once, right now</span></span>
+          <ChevronRight size={18} className="text-[var(--faint)]" />
+        </button>
 
-        {hub && hub.games.length > 0 && (
+        {recent.length > 0 && (
           <>
-            <h2 className="mb-2.5 mt-7 px-1.5 text-[12px] font-semibold uppercase tracking-[0.09em] text-[var(--faint)]">Your games</h2>
-            <ul className="overflow-hidden rounded-[22px] bg-white ring-1 ring-[rgba(22,32,27,.06)]">
-              {hub.games.map((g, i) => (
-                <li key={g.id} className={`flex items-center ${i ? "border-t border-[var(--line)]" : ""}`}>
-                  <button type="button" onClick={() => setOpen(g.id)} className="press flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 pr-2 text-left">
-                    {g.kind === "secret" ? <SecretMark size={40} /> : <span className="grid h-10 w-10 flex-none place-items-center rounded-[13px] bg-[var(--sunk)] text-[20px]">{g.emoji}</span>}
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px] font-semibold">{g.title}</span>
-                      <span className="block truncate text-[12.5px] text-[var(--soft)]">{g.kind === "secret" ? `${g.createdBy === me.id ? "You challenged" : `${first(state.members.find((m) => m.id === g.createdBy)?.name)} challenged you`}${g.live ? " · live" : ""}` : `${g.createdBy === me.id ? "You started it" : `From ${first(state.members.find((m) => m.id === g.createdBy)?.name)}`} · ${g.live ? "live" : `${g.finished} of ${g.players} played`}`}</span>
-                    </span>
-                    {confirm !== g.id && <span className="text-[12.5px] font-semibold" style={{ color: STATUS[g.status].tone }}>{STATUS[g.status].label}</span>}
-                  </button>
-                  {g.status === "results" && (confirm === g.id ? (
-                    <span className="flex flex-none items-center gap-1.5 pr-3">
-                      <button type="button" onClick={() => setConfirm(null)} className="press rounded-full px-2.5 py-1.5 text-[12.5px] font-semibold text-[var(--soft)]">Keep</button>
-                      <button type="button" onClick={() => remove(g)} className="press rounded-full bg-[#fdecea] px-3 py-1.5 text-[12.5px] font-semibold text-[#c0392b]">{g.createdBy === me.id ? "Delete" : "Remove"}</button>
-                    </span>
-                  ) : (
-                    <button type="button" aria-label="Remove game" onClick={() => setConfirm(g.id)} className="press flex-none py-3 pl-1 pr-4 text-[var(--faint)]"><Trash2 size={16} /></button>
-                  ))}
-                </li>
-              ))}
-            </ul>
+            <h2 className="mb-2.5 mt-7 px-1.5 text-[12px] font-semibold uppercase tracking-[0.09em] text-[var(--faint)]">Recent</h2>
+            {list(recent)}
           </>
         )}
       </div>
