@@ -171,9 +171,9 @@ To change a question, edit `lib/gameQuestions.ts` (keep the id). To remove one, 
 | fs049 | What would your perfect birthday look like? |  |
 | fs050 | Give someone in the family a compliment. |  |
 
-## Couple (90)
+## Couple (150)
 
-### Pick one (this or that / would you rather) (30)
+### Pick one (this or that / would you rather) (50)
 
 | Id | Question | Options |
 |---|---|---|
@@ -207,8 +207,28 @@ To change a question, edit `lib/gameQuestions.ts` (keep the id). To remove one, 
 | cp028 | Our dream retirement? | Hill cottage · Beach house · Travelling forever · Near the grandkids |
 | cp029 | Best way to make up after a small fight? | Talk it out · A long hug · Food fixes everything 😄 · Give it a little time |
 | cp030 | Would you rather get a surprise visit at work or a surprise dinner at home? | Surprise at work · Surprise dinner at home |
+| cp031 | What makes you feel most loved? | Kind words · Time together · Help with things · A hug or a hand to hold |
+| cp032 | After a long day, what do you need most? | Talk it out · Quiet time · A hug · Food and a show |
+| cp033 | Best way to spend 30 minutes together tonight? | A walk · Chai and a chat · Cook together · Watch something cosy |
+| cp034 | After a small fight, what helps first? | Talking it through · A hug · A little space · A joke to break the ice |
+| cp035 | Which ritual would you like more of? | Morning chai together · Phone-free dinners · A weekly date · A walk after dinner |
+| cp036 | What feels most romantic? | A surprise plan · A heartfelt note · Undivided attention · A slow dance at home |
+| cp037 | Where do you feel closest to me? | At home, just us · On a trip · At a family function · On a long drive |
+| cp038 | The best gift is… | Something handmade · An experience together · Something I mentioned once · Just time with you |
+| cp039 | Our next shared goal? | Save for a big trip · Get healthier together · Learn something new · Spend more time with family |
+| cp040 | When you're worried, what helps most? | Listen without fixing · Help me make a plan · Distract me · Just stay close |
+| cp041 | Which memory of us would you relive? | Our first meeting · Our wedding day · A favourite trip · An ordinary happy day |
+| cp042 | How do you like to be appreciated? | Said out loud · In a message · In front of family · With a little surprise |
+| cp043 | A perfect anniversary is… | Just the two of us · With family around · Somewhere new · Recreating our first date |
+| cp044 | What do you love doing for me? | Cooking · Planning surprises · Taking care of things · Making me laugh |
+| cp045 | Our home should feel… | Calm and cosy · Full of people · Full of music · Neat and peaceful |
+| cp046 | Best way to celebrate a small win together? | Treat ourselves to dessert · Call the family · A night out · A quiet toast at home |
+| cp047 | What helps us most when life gets busy? | Short daily check-ins · Sunday time together · Sharing the chores · Little messages during the day |
+| cp048 | In ten years, where do you see us on a Sunday? | At home with family · Travelling · In the garden · Busy with something new |
+| cp049 | Which small gesture means the most? | A cup of tea made for me · A message asking how I am · A forehead kiss · Remembering something I said |
+| cp050 | What would make next month better for us? | More time together · Less screen time · A short trip · More laughter |
 
-### Who's most likely (choose someone in the circle) (30)
+### Who's most likely (choose someone in the circle) (40)
 
 | Id | Question | Options |
 |---|---|---|
@@ -242,8 +262,18 @@ To change a question, edit `lib/gameQuestions.ts` (keep the id). To remove one, 
 | cw028 | Which of us worries more? |  |
 | cw029 | Which of us is more likely to send a sweet text out of the blue? |  |
 | cw030 | Which of us fell for the other first? |  |
+| cw031 | Which of us is better at saying sorry? |  |
+| cw032 | Which of us remembers our special dates better? |  |
+| cw033 | Which of us is the calmer one in a crisis? |  |
+| cw034 | Which of us is more likely to plan our next adventure? |  |
+| cw035 | Which of us says "I love you" more often? |  |
+| cw036 | Which of us is the better listener? |  |
+| cw037 | Which of us notices the little things? |  |
+| cw038 | Which of us is more likely to leave a sweet note? |  |
+| cw039 | Which of us is better at cheering the other up? |  |
+| cw040 | Which of us dreams bigger? |  |
 
-### In your own words (30)
+### In your own words (60)
 
 | Id | Question | Options |
 |---|---|---|
@@ -277,4 +307,34 @@ To change a question, edit `lib/gameQuestions.ts` (keep the id). To remove one, 
 | cs028 | What's one thing you've learned from me? |  |
 | cs029 | If we had a whole day with no responsibilities, what would we do? |  |
 | cs030 | Write a one-line love note. |  |
+| cs031 | What's one thing I did this week that made you feel cared for? |  |
+| cs032 | What's a dream of yours I might not know about? |  |
+| cs033 | What's one small ritual you'd like us to start? |  |
+| cs034 | When do you feel closest to me? |  |
+| cs035 | What's something you admire about how I handle hard things? |  |
+| cs036 | What's on your mind most these days? |  |
+| cs037 | Who's a friend you've been thinking about lately, and why? |  |
+| cs038 | What's one thing I could do to make your week easier? |  |
+| cs039 | What's something about us that makes you proud? |  |
+| cs040 | What's a moment you knew I had your back? |  |
+| cs041 | What does a perfect ordinary day with me look like? |  |
+| cs042 | What's one thing you'd love us to learn together? |  |
+| cs043 | What's a habit of mine that quietly makes you happy? |  |
+| cs044 | What's one way I've changed you for the better? |  |
+| cs045 | Which small thing I do makes you feel safe? |  |
+| cs046 | What's a place you'd like to see with me someday? |  |
+| cs047 | What's something you've been wanting to tell me? |  |
+| cs048 | What did you love about our last time together without phones? |  |
+| cs049 | How can I show you love in your favourite way this week? |  |
+| cs050 | What's a value we share that you're grateful for? |  |
+| cs051 | What's your favourite story about how we met? |  |
+| cs052 | What's one goal you'd like my help with this year? |  |
+| cs053 | What's the kindest thing I've said to you? |  |
+| cs054 | What helps you feel heard when we disagree? |  |
+| cs055 | What's a tradition from your family you'd like us to keep? |  |
+| cs056 | What's one thing that made you laugh about us recently? |  |
+| cs057 | What do you want our home to feel like? |  |
+| cs058 | Thank me for something small you noticed this week. |  |
+| cs059 | What's one fear we could face together? |  |
+| cs060 | Finish this: "I fall for you a little more when…" |  |
 

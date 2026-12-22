@@ -89,7 +89,7 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
         )}
       </div>
 
-      <QuizSheet open={flow?.t === "quiz"} onClose={() => setFlow(null)} onNext={(title, questions) => setFlow({ t: "start", start: { kind: "quiz", title, emoji: "✍️", questions, live: flow?.t === "quiz" && flow.live } })} />
+      <QuizSheet circleId={state.circle.id} open={flow?.t === "quiz"} onClose={() => setFlow(null)} onNext={(title, questions) => setFlow({ t: "start", start: { kind: "quiz", title, emoji: "✍️", questions, live: flow?.t === "quiz" && flow.live } })} />
       <TriviaSheet open={flow?.t === "trivia"} onClose={() => setFlow(null)} circleId={state.circle.id} hub={hub} onChanged={refresh} onNext={() => setFlow({ t: "start", start: { kind: "trivia", title: "Family trivia", emoji: "🧠", live: flow?.t === "trivia" && flow.live } })} />
       <Sheet open={flow?.t === "live"} onClose={() => setFlow(null)} title="Play live">
         <p className="pb-3 text-[14px] leading-snug text-[var(--soft)]">Everyone plays at the same time on their own phone, 20 seconds a question, scores after each one. What shall we play?</p>
@@ -112,7 +112,7 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
 }
 
 /** Write a quiz: up to 10 questions, 2–4 answers, tap the right one. */
-function QuizSheet({ open, onClose, onNext }: { open: boolean; onClose: () => void; onNext: (title: string, q: Draft[]) => void }) {
+function QuizSheet({ open, onClose, onNext, circleId }: { open: boolean; onClose: () => void; circleId: string; onNext: (title: string, q: Draft[]) => void }) {
   const say = useToast();
   const blank = (): Draft => ({ text: "", options: ["", ""], answer: null });
   const [title, setTitle] = useState("");
@@ -141,7 +141,7 @@ function QuizSheet({ open, onClose, onNext }: { open: boolean; onClose: () => vo
   };
   return (
     <Sheet open={open} onClose={() => { setBrowsing(false); onClose(); }} title={browsing ? "Add from library" : "Make a quiz"}>
-      {browsing ? <Library added={added} full={qs.length >= 10 && !qs.some((q) => !q.text.trim())} onAdd={addFromLibrary} onDone={() => setBrowsing(false)} /> : <>
+      {browsing ? <Library circleId={circleId} added={added} full={qs.length >= 10 && !qs.some((q) => !q.text.trim())} onAdd={addFromLibrary} onDone={() => setBrowsing(false)} /> : <>
       <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} placeholder="Name it, e.g. How well do you know me?" className="field w-full" />
       <div className="mt-3 space-y-3">
         {qs.map((q, i) => (
@@ -178,23 +178,24 @@ function QuizSheet({ open, onClose, onNext }: { open: boolean; onClose: () => vo
 
 type LibItem = { text: string; options: string[] };
 type Topic = { id: string; title: string; emoji: string; items: LibItem[] };
-let topicsCache: Topic[] | null = null;
+const topicsCache = new Map<string, Topic[]>();
 
 /** The question library: pick a topic, tap questions to add them to your quiz. */
-function Library({ added, full, onAdd, onDone }: { added: Set<string>; full: boolean; onAdd: (item: LibItem) => void; onDone: () => void }) {
-  const [topics, setTopics] = useState<Topic[] | null>(topicsCache);
-  const [topic, setTopic] = useState(topicsCache?.[0]?.id ?? "about-me");
+function Library({ circleId, added, full, onAdd, onDone }: { circleId: string; added: Set<string>; full: boolean; onAdd: (item: LibItem) => void; onDone: () => void }) {
+  const [topics, setTopics] = useState<Topic[] | null>(() => topicsCache.get(circleId) ?? null);
+  const [topic, setTopic] = useState<string | null>(null);
   useEffect(() => {
-    if (topicsCache) return;
-    api<{ topics: Topic[] }>("/api/quiz-library").then((d) => { topicsCache = d.topics; setTopics(d.topics); }).catch(() => {});
-  }, []);
-  const items = topics?.find((t) => t.id === topic)?.items ?? [];
+    if (topicsCache.has(circleId)) return;
+    api<{ topics: Topic[] }>(`/api/quiz-library?circle=${circleId}`).then((d) => { topicsCache.set(circleId, d.topics); setTopics(d.topics); }).catch(() => {});
+  }, [circleId]);
+  const current = topic ?? topics?.[0]?.id;
+  const items = topics?.find((t) => t.id === current)?.items ?? [];
   return (
     <div>
       <p className="text-[13.5px] leading-snug text-[var(--soft)]">Tap questions to add them. You can change the answers, then mark the right one.</p>
       <div className="-mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-1">
         {(topics ?? []).map((t) => (
-          <button key={t.id} type="button" onClick={() => setTopic(t.id)} className="press flex-none rounded-full px-3 py-1.5 text-[13.5px] font-medium" style={{ background: topic === t.id ? "var(--brand)" : "#fff", color: topic === t.id ? "#fff" : "var(--ink)", boxShadow: topic === t.id ? undefined : "inset 0 0 0 1px var(--line)" }}>{t.emoji} {t.title}</button>
+          <button key={t.id} type="button" onClick={() => setTopic(t.id)} className="press flex-none rounded-full px-3 py-1.5 text-[13.5px] font-medium" style={{ background: current === t.id ? "var(--brand)" : "#fff", color: current === t.id ? "#fff" : "var(--ink)", boxShadow: current === t.id ? undefined : "inset 0 0 0 1px var(--line)" }}>{t.emoji} {t.title}</button>
         ))}
       </div>
       {!topics ? <div className="mt-4 h-40 animate-pulse rounded-[18px] bg-white/70" /> : (
