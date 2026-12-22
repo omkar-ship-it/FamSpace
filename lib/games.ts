@@ -17,6 +17,7 @@ import { packById } from "./gamePacks";
 import { triviaGame } from "./trivia";
 import { pushTo } from "./push";
 import { firstName } from "./people";
+import { guessSecret, lockSecret, secretStatus, secretView } from "./secret100";
 
 export const LIVE_SECS = 20;
 const GRACE = 2_000;
@@ -52,10 +53,11 @@ async function members(circleId: string) {
 
 /** Starts a game. Players get a notification ("Join now" for live). */
 export async function createGame(circleId: string, me: { id: string; name: string | null }, b: { kind?: unknown; title?: unknown; emoji?: unknown; questions?: unknown; pack?: unknown; players?: unknown; live?: unknown }): Promise<Game | Err> {
-  const kind = b.kind === "quiz" || b.kind === "pack" || b.kind === "trivia" ? b.kind : null;
+  const kind = b.kind === "quiz" || b.kind === "pack" || b.kind === "trivia" || b.kind === "secret" ? b.kind : null;
   if (!kind) return { error: "Pick a game." };
   const inCircle = await members(circleId);
   const picked = Array.isArray(b.players) ? [...new Set(b.players.filter((p): p is string => typeof p === "string" && inCircle.includes(p)))] : [];
+  if (kind === "secret") return startSecret(circleId, me, picked.filter((p) => p !== me.id), b.live === true);
   // You don't play your own quiz (you know the answers); you do play packs and trivia.
   const players = kind === "quiz" ? picked.filter((p) => p !== me.id) : [...new Set([me.id, ...picked])];
   if (!players.some((p) => p !== me.id)) return { error: "Pick at least one person to play with." };
@@ -90,6 +92,22 @@ export async function createGame(circleId: string, me: { id: string; name: strin
   return g;
 }
 
+/** Secret100: you and one other person; who guesses first is down to chance. */
+async function startSecret(circleId: string, me: { id: string; name: string | null }, others: string[], live: boolean): Promise<Game | Err> {
+  if (others.length !== 1) return { error: "Pick one person to challenge." };
+  const players = Math.random() < 0.5 ? [me.id, others[0]] : [others[0], me.id];
+  const [g] = await db.insert(games).values({ circleId, createdBy: me.id, kind: "secret", title: "Secret100", emoji: "🤫", questions: [], players, live, phase: "setup" }).returning();
+  const who = firstName(me.name);
+  await pushTo(others, {
+    title: live ? `⚡ ${who} challenged you to Secret100` : `🤫 ${who} challenged you to Secret100`,
+    body: live ? "Join now: lock in your secret number" : "Lock in your secret number (1 to 100) and start guessing",
+    url: `/?c=${circleId}&tab=games&game=${g.id}`,
+    tag: `game-${g.id}`,
+    note: { kind: "game", circleId, actorId: me.id, text: "challenged you to Secret100" },
+  });
+  return g;
+}
+
 /** Live: the question that's open right now has closed (time's up, or everyone who joined answered). */
 function closed(g: Game, plays: Play[], now: number) {
   if (g.phase !== "question" || !g.stepAt) return false;
@@ -110,8 +128,9 @@ export async function gameFor(id: string, meId: string) {
   if (!g || (g.createdBy !== meId && !g.players.includes(meId))) return null;
   const plays = await db.select().from(gamePlays).where(eq(gamePlays.gameId, id));
   const now = Date.now();
+  const secret = g.kind === "secret" ? secretView(g, plays, meId) : null;
   const isClosed = closed(g, plays, now);
-  const phase = g.phase === "question" && isClosed ? "reveal" : g.phase;
+  const phase = secret?.winner ? "done" : g.phase === "question" && isClosed ? "reveal" : g.phase;
   // How many questions' answers are open to see.
   const open = g.phase === "done" ? g.questions.length : g.live && phase === "reveal" ? g.step + 1 : g.live && g.phase === "question" ? g.step : 0;
   const quizMaker = g.kind === "quiz" && g.createdBy === meId;
@@ -124,6 +143,7 @@ export async function gameFor(id: string, meId: string) {
     .sort((a, b) => b.score - a.score);
   return {
     id: g.id,
+    circleId: g.circleId,
     kind: g.kind,
     title: g.title,
     emoji: g.emoji,
@@ -147,6 +167,7 @@ export async function gameFor(id: string, meId: string) {
     answers: open ? plays.filter((p) => g.players.includes(p.userId)).map((p) => ({ userId: p.userId, answers: p.answers.slice(0, open).map((a) => a?.v ?? "") })) : null,
     scores: open ? scores : null,
     scored: g.questions.some((q) => q.answer !== undefined),
+    secret,
   };
 }
 export type GameFor = NonNullable<Awaited<ReturnType<typeof gameFor>>>;
@@ -165,9 +186,10 @@ async function load(id: string, meId: string) {
 }
 
 /** In your own time: all answers at once. Live: one answer, to the open question. */
-export async function answerGame(id: string, me: { id: string; name: string | null }, b: { answers?: unknown; i?: unknown; v?: unknown }) {
+export async function answerGame(id: string, me: { id: string; name: string | null }, b: { answers?: unknown; i?: unknown; v?: unknown; lock?: unknown; guess?: unknown }) {
   const g = await load(id, me.id);
   if ("error" in g) return g;
+  if (g.kind === "secret") return b.lock !== undefined ? lockSecret(g, me.id, b.lock) : guessSecret(g, me.id, b.guess);
   if (!g.players.includes(me.id)) return { error: "You made this quiz, so you can't play it." };
   const people = [g.createdBy, ...g.players];
   if (!g.live) {
@@ -202,8 +224,8 @@ export async function answerGame(id: string, me: { id: string; name: string | nu
 
 /** Live: in the room (shows in the lobby, counts for "everyone answered"). */
 export async function joinGame(id: string, meId: string) {
-  const [g] = await db.select({ q: games.questions, players: games.players }).from(games).where(eq(games.id, id)).limit(1);
-  if (!g || !g.players.includes(meId)) return;
+  const [g] = await db.select({ q: games.questions, players: games.players, kind: games.kind }).from(games).where(eq(games.id, id)).limit(1);
+  if (!g || !g.players.includes(meId) || g.kind === "secret") return;
   await db.insert(gamePlays).values({ gameId: id, userId: meId, answers: g.q.map(() => null) }).onConflictDoNothing();
 }
 
@@ -247,11 +269,12 @@ export async function myGames(circleId: string, meId: string) {
     .orderBy(desc(games.createdAt))
     .limit(30);
   const mine = rows.length ? await db.select().from(gamePlays).where(and(eq(gamePlays.userId, meId), inArray(gamePlays.gameId, rows.map((r) => r.id)))) : [];
+  const secretPlays = rows.some((r) => r.kind === "secret") ? await db.select().from(gamePlays).where(inArray(gamePlays.gameId, rows.filter((r) => r.kind === "secret").map((r) => r.id))) : [];
   const done = rows.length ? await db.select({ g: gamePlays.gameId, n: sql<number>`count(*) filter (where ${gamePlays.finishedAt} is not null)::int` }).from(gamePlays).where(inArray(gamePlays.gameId, rows.map((r) => r.id))).groupBy(gamePlays.gameId) : [];
   return rows.map((g) => {
     const p = mine.find((m) => m.gameId === g.id);
     const finished = done.find((d) => d.g === g.id)?.n ?? 0;
-    const status = g.phase === "done" ? "results" : g.live ? (g.phase === "lobby" ? "lobby" : "live") : g.players.includes(meId) && !p?.finishedAt ? "your-turn" : "waiting";
+    const status = g.kind === "secret" ? secretStatus(g, secretPlays.filter((x) => x.gameId === g.id), meId) : g.phase === "done" ? "results" : g.live ? (g.phase === "lobby" ? "lobby" : "live") : g.players.includes(meId) && !p?.finishedAt ? "your-turn" : "waiting";
     return { id: g.id, kind: g.kind, title: g.title, emoji: g.emoji, createdBy: g.createdBy, live: g.live, status, players: g.players.length, finished, createdAt: g.createdAt.toISOString() };
   });
 }

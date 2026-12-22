@@ -1,0 +1,119 @@
+/**
+ * Secret100: two people each lock a secret number from 1 to 100, then take
+ * turns guessing the other's. Every guess gets "higher" or "lower"; the first
+ * to crack the other's number wins.
+ *
+ * Stored on the usual game rows: games.players is the turn order (shuffled at
+ * the start, players[0] guesses first), games.step counts the guesses made,
+ * and each person's game_plays.answers is [their secret, ...their guesses].
+ * phase: "setup" (locking numbers) → "open" (guessing) → "done".
+ */
+import { and, eq, sql } from "drizzle-orm";
+import { db } from "./db";
+import { gamePlays, games, users } from "./db/schema";
+import { pushTo } from "./push";
+import { firstName } from "./people";
+
+type Game = typeof games.$inferSelect;
+type Play = typeof gamePlays.$inferSelect;
+export type Hint = "higher" | "lower" | "right";
+
+/** A whole number from 1 to 100, or null. */
+export function secretNum(v: unknown): number | null {
+  const n = typeof v === "string" && v.trim() !== "" ? Number(v) : typeof v === "number" ? v : NaN;
+  return Number.isInteger(n) && n >= 1 && n <= 100 ? n : null;
+}
+
+/** Every guess so far, in turn order, with its hint. */
+function history(g: Game, plays: Play[]) {
+  const secretOf = (uid: string) => secretNum(plays.find((p) => p.userId === uid)?.answers[0]?.v);
+  const guessesOf = g.players.map((uid) => (plays.find((p) => p.userId === uid)?.answers.slice(1) ?? []).map((a) => Number(a?.v)));
+  const out: { by: string; n: number; hint: Hint }[] = [];
+  for (let k = 0; k < g.step; k++) {
+    const who = k % 2;
+    const n = guessesOf[who][Math.floor(k / 2)];
+    if (n === undefined) break;
+    const s = secretOf(g.players[1 - who]);
+    out.push({ by: g.players[who], n, hint: n === s ? "right" : (s ?? 0) > n ? "higher" : "lower" });
+    if (n === s) break;
+  }
+  return out;
+}
+
+/** What one person sees: their own number always, the other's only once it's over. */
+export function secretView(g: Game, plays: Play[], meId: string) {
+  const guesses = history(g, plays);
+  const winner = guesses.find((x) => x.hint === "right")?.by ?? null;
+  const done = Boolean(winner) || g.phase === "done";
+  const locked = plays.filter((p) => p.answers[0]).map((p) => p.userId);
+  const mine = plays.find((p) => p.userId === meId)?.answers[0]?.v;
+  return {
+    locked,
+    mySecret: mine ? Number(mine) : null,
+    turn: !done && g.phase === "open" ? g.players[g.step % 2] : null,
+    guesses,
+    winner,
+    secrets: done ? plays.filter((p) => p.answers[0]).map((p) => ({ userId: p.userId, n: Number(p.answers[0]!.v) })) : null,
+  };
+}
+export type SecretView = ReturnType<typeof secretView>;
+
+/** Where you stand, for the games list. */
+export function secretStatus(g: Game, plays: Play[], meId: string): "your-turn" | "waiting" | "results" | "live" {
+  if (g.phase === "done") return "results";
+  if (g.phase === "setup") return plays.some((p) => p.userId === meId) ? (g.live ? "live" : "waiting") : "your-turn";
+  return g.players[g.step % 2] === meId ? "your-turn" : g.live ? "live" : "waiting";
+}
+
+const link = (g: Game) => `/?c=${g.circleId}&tab=games&game=${g.id}`;
+const nameOf = async (id: string) => firstName((await db.select({ name: users.name }).from(users).where(eq(users.id, id)).limit(1))[0]?.name ?? null);
+
+/** Lock your secret number. Once both are locked, guessing opens. */
+export async function lockSecret(g: Game, meId: string, raw: unknown) {
+  if (g.phase !== "setup") return { error: "Numbers are already locked." };
+  const n = secretNum(raw);
+  if (n === null) return { error: "Pick a number from 1 to 100." };
+  const ins = await db.insert(gamePlays).values({ gameId: g.id, userId: meId, answers: [{ v: String(n) }] }).onConflictDoNothing().returning();
+  if (!ins.length) return { error: "You've already locked your number." };
+  const [{ c }] = await db.select({ c: sql<number>`count(*)::int` }).from(gamePlays).where(eq(gamePlays.gameId, g.id));
+  if (c >= 2) {
+    const [open] = await db.update(games).set({ phase: "open", step: 0, stepAt: new Date() }).where(and(eq(games.id, g.id), eq(games.phase, "setup"))).returning();
+    // In your own time, tell the other person (whoever just locked is looking at the screen).
+    if (open && !g.live) {
+      const other = open.players.find((p) => p !== meId)!;
+      const goesFirst = open.players[0] === other;
+      await pushTo([other], goesFirst
+        ? { title: "🤫 Secret100: you go first", body: `Both numbers are locked. Guess ${await nameOf(meId)}'s number!`, url: link(g), tag: `game-${g.id}` }
+        : { title: "🤫 Secret100 has started", body: `Both numbers are locked. ${await nameOf(meId)} guesses first.`, url: link(g), tag: `game-${g.id}` });
+    }
+  }
+  return { ok: true };
+}
+
+/** Guess the other's number, on your turn. */
+export async function guessSecret(g: Game, meId: string, raw: unknown) {
+  if (g.phase === "done") return { error: "This game is over." };
+  if (g.phase !== "open") return { error: "Wait until both numbers are locked." };
+  const n = secretNum(raw);
+  if (n === null) return { error: "Guess a number from 1 to 100." };
+  if (g.players[g.step % 2] !== meId) return { error: "It's not your turn yet." };
+  // One statement: take the turn (only if nobody moved since) and record the guess.
+  const r = await db.execute(sql`
+    with t as (update games set step = step + 1 where id = ${g.id} and step = ${g.step} and phase = 'open' returning id)
+    update game_plays set answers = answers || ${JSON.stringify([{ v: String(n) }])}::jsonb
+    where game_id = (select id from t) and user_id = ${meId} returning user_id`);
+  if (!r.rows.length) return { error: "It's not your turn yet." };
+  const other = g.players.find((p) => p !== meId)!;
+  const [theirs] = await db.select().from(gamePlays).where(and(eq(gamePlays.gameId, g.id), eq(gamePlays.userId, other))).limit(1);
+  const secret = secretNum(theirs?.answers[0]?.v);
+  const me = await nameOf(meId);
+  if (n === secret) {
+    await db.update(games).set({ phase: "done", doneAt: new Date() }).where(eq(games.id, g.id));
+    await db.update(gamePlays).set({ finishedAt: new Date() }).where(and(eq(gamePlays.gameId, g.id), eq(gamePlays.userId, meId)));
+    const tries = Math.floor(g.step / 2) + 1;
+    await pushTo([other], { title: `🤫 ${me} cracked your number`, body: `${secret} in ${tries} ${tries === 1 ? "guess" : "guesses"}. Rematch?`, url: link(g), tag: `game-${g.id}` });
+  } else if (!g.live) {
+    await pushTo([other], { title: "🤫 Secret100: your turn", body: `${me} guessed ${n}. Your move!`, url: link(g), tag: `game-${g.id}` });
+  }
+  return { ok: true };
+}

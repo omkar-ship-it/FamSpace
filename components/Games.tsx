@@ -11,9 +11,9 @@ import { useCallback, useEffect, useState } from "react";
 import { api, first, usePoll, type CircleState, type Person } from "./client";
 import { Avatar, Sheet, spring, useToast } from "./ui";
 import { Ask, GameCard, Reveal, Stepper } from "./Game";
-import type { GameRow, GamesHub, Played } from "@/lib/gameKinds";
+import { secretRange, type GameRow, type GamesHub, type Played } from "@/lib/gameKinds";
 
-type Start = { kind: "quiz" | "pack" | "trivia"; pack?: string; title?: string; emoji?: string; questions?: Draft[]; live: boolean };
+type Start = { kind: "quiz" | "pack" | "trivia" | "secret"; pack?: string; title?: string; emoji?: string; questions?: Draft[]; live: boolean };
 type Draft = { text: string; options: string[]; answer: number | null };
 type Flow = null | { t: "quiz"; live: boolean } | { t: "trivia"; live: boolean } | { t: "live" } | { t: "start"; start: Start };
 
@@ -50,6 +50,7 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
     { e: "🧠", t: "Family trivia", sub: triviaReady ? `${triviaReady} questions about your family` : "Questions about your family", go: () => setFlow({ t: "trivia", live: false }) },
     { e: "⚡", t: "Play live", sub: "Everyone at once, right now", go: () => setFlow({ t: "live" }) },
   ];
+  const secret100 = (live: boolean) => setFlow({ t: "start", start: { kind: "secret", title: "Secret100", emoji: "🤫", live } });
   return (
     <div className="scroll h-full">
       <header className="sticky top-0 z-20 border-b border-[var(--line)]/70 bg-[var(--bg)]/90 backdrop-blur-md">
@@ -73,6 +74,14 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
               <p className="mt-0.5 text-[12.5px] leading-snug text-[var(--soft)]">{x.sub}</p>
             </button>
           ))}
+          <button type="button" onClick={() => secret100(false)} className="press col-span-2 flex items-center gap-3.5 rounded-[20px] p-3.5 text-left text-white" style={{ background: "linear-gradient(135deg,#2b2350,#5b3f8f)" }}>
+            <span className="grid h-12 w-12 flex-none place-items-center rounded-[15px] bg-white/15 text-[26px]">🤫</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15.5px] font-semibold leading-tight">Secret100</span>
+              <span className="mt-0.5 block text-[12.5px] leading-snug text-white/75">Lock a number from 1 to 100. Crack theirs first.</span>
+            </span>
+            <span className="rounded-full bg-white/15 px-2.5 py-1 text-[11.5px] font-semibold">1 vs 1</span>
+          </button>
         </div>
 
         {hub && hub.games.length > 0 && (
@@ -85,7 +94,7 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
                     <span className="grid h-10 w-10 flex-none place-items-center rounded-[13px] bg-[var(--sunk)] text-[20px]">{g.emoji}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[15px] font-semibold">{g.title}</span>
-                      <span className="block text-[12.5px] text-[var(--soft)]">{g.createdBy === me.id ? "You started it" : `From ${first(state.members.find((m) => m.id === g.createdBy)?.name)}`} · {g.live ? "live" : `${g.finished} of ${g.players} played`}</span>
+                      <span className="block truncate text-[12.5px] text-[var(--soft)]">{g.kind === "secret" ? `${g.createdBy === me.id ? "You challenged" : `${first(state.members.find((m) => m.id === g.createdBy)?.name)} challenged you`}${g.live ? " · live" : ""}` : `${g.createdBy === me.id ? "You started it" : `From ${first(state.members.find((m) => m.id === g.createdBy)?.name)}`} · ${g.live ? "live" : `${g.finished} of ${g.players} played`}`}</span>
                     </span>
                     {confirm !== g.id && <span className="text-[12.5px] font-semibold" style={{ color: STATUS[g.status].tone }}>{STATUS[g.status].label}</span>}
                   </button>
@@ -113,6 +122,7 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
             ...(pack ? [{ e: pack.emoji, t: pack.title, go: () => setFlow({ t: "start", start: { kind: "pack", pack: pack.id, title: pack.title, emoji: pack.emoji, live: true } }) }] : []),
             { e: "🧠", t: "Family trivia", go: () => setFlow({ t: "trivia", live: true }) },
             { e: "✍️", t: "Make a quiz first", go: () => setFlow({ t: "quiz", live: true }) },
+            { e: "🤫", t: "Secret100 (1 vs 1)", go: () => secret100(true) },
           ].map((x) => (
             <button key={x.t} type="button" onClick={x.go} className="press flex w-full items-center gap-3 rounded-[18px] bg-white px-4 py-3.5 text-left ring-1 ring-[var(--line)]">
               <span className="text-[24px]">{x.e}</span><span className="flex-1 text-[15.5px] font-semibold">{x.t}</span>
@@ -121,7 +131,7 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
         </div>
       </Sheet>
       <StartSheet open={flow?.t === "start"} start={flow?.t === "start" ? flow.start : null} onClose={() => setFlow(null)} state={state} me={me} onStarted={(id) => { setFlow(null); refresh(); setOpen(id); }} />
-      <GameSheet id={open} me={me} onClose={() => { setOpen(null); refresh(); }} />
+      <GameSheet id={open} me={me} onClose={() => { setOpen(null); refresh(); }} onSwitch={(id) => { refresh(); setOpen(id); }} />
     </div>
   );
 }
@@ -287,7 +297,8 @@ function StartSheet({ open, start, onClose, state, me, onStarted }: { open: bool
   const [picked, setPicked] = useState<string[] | null>(null);
   const [live, setLive] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
-  const chosen = picked ?? others.map((m) => m.id);
+  const duel = start?.kind === "secret";
+  const chosen = picked ?? (duel ? (others.length === 1 ? [others[0].id] : []) : others.map((m) => m.id));
   const isLive = live ?? start?.live ?? false;
   const close = () => { setPicked(null); setLive(null); onClose(); };
   const go = async () => {
@@ -295,7 +306,7 @@ function StartSheet({ open, start, onClose, state, me, onStarted }: { open: bool
     setBusy(true);
     try {
       const r = await api<{ id: string }>(`/api/circles/${state.circle.id}/games`, { body: { kind: start.kind, pack: start.pack, title: start.title, questions: start.questions, players: chosen, live: isLive } });
-      say(isLive ? "Live game ready. Start when everyone's in." : "Sent! Everyone can play whenever they like.");
+      say(duel ? "Challenge sent! Lock in your secret number." : isLive ? "Live game ready. Start when everyone's in." : "Sent! Everyone can play whenever they like.");
       setPicked(null); setLive(null);
       onStarted(r.id);
     } catch (e) { say((e as Error).message); }
@@ -303,34 +314,35 @@ function StartSheet({ open, start, onClose, state, me, onStarted }: { open: bool
   };
   return (
     <Sheet open={open} onClose={close} title={start ? `${start.emoji ?? ""} ${start.title ?? ""}`.trim() : "Start"}>
-      <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">Who plays</p>
+      {duel && <p className="pb-4 text-[14px] leading-snug text-[var(--soft)]">You each lock a secret number from 1 to 100, then take turns guessing the other&apos;s. Every guess gets ⬆️ higher or ⬇️ lower. Crack theirs first to win.</p>}
+      <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">{duel ? "Who do you challenge?" : "Who plays"}</p>
       <div className="mt-2 grid grid-cols-4 gap-2">
         {others.map((m) => {
           const on = chosen.includes(m.id);
           return (
-            <button key={m.id} type="button" onClick={() => setPicked(on ? chosen.filter((x) => x !== m.id) : [...chosen, m.id])} className="press flex flex-col items-center gap-1 rounded-[16px] px-1 py-2" style={{ opacity: on ? 1 : 0.45 }}>
+            <button key={m.id} type="button" onClick={() => setPicked(duel ? [m.id] : on ? chosen.filter((x) => x !== m.id) : [...chosen, m.id])} className="press flex flex-col items-center gap-1 rounded-[16px] px-1 py-2" style={{ opacity: on ? 1 : 0.45 }}>
               <span className="relative"><Avatar p={m} size={46} />{on && <span className="absolute -bottom-0.5 -right-0.5 grid h-5 w-5 place-items-center rounded-full bg-[var(--brand)] text-white ring-2 ring-[var(--bg)]"><Check size={12} strokeWidth={3} /></span>}</span>
               <span className="max-w-full truncate text-[12.5px] font-medium">{first(m.name)}</span>
             </button>
           );
         })}
       </div>
-      <p className="mt-1 text-[12.5px] text-[var(--faint)]">{start?.kind === "quiz" ? "You made it, so you'll watch the answers come in." : "You play too."} Only the people picked see this game.</p>
+      <p className="mt-1 text-[12.5px] text-[var(--faint)]">{duel ? "Just the two of you: only you two see this game." : `${start?.kind === "quiz" ? "You made it, so you'll watch the answers come in." : "You play too."} Only the people picked see this game.`}</p>
       <p className="mt-5 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">How</p>
       <div className="mt-2 grid grid-cols-2 gap-2">
-        {[{ v: false, t: "Anytime", sub: "Everyone plays when they like" }, { v: true, t: "Live now ⚡", sub: "Together, 20 s a question" }].map((o) => (
+        {(duel ? [{ v: false, t: "Anytime", sub: "Take turns whenever. We'll tell you when it's yours" }, { v: true, t: "Live now ⚡", sub: "Both of you, right now" }] : [{ v: false, t: "Anytime", sub: "Everyone plays when they like" }, { v: true, t: "Live now ⚡", sub: "Together, 20 s a question" }]).map((o) => (
           <button key={o.t} type="button" onClick={() => setLive(o.v)} className="press rounded-[16px] bg-white px-3 py-3 text-left ring-1" style={{ ["--tw-ring-color" as string]: isLive === o.v ? "var(--brand)" : "var(--line)", boxShadow: isLive === o.v ? "inset 0 0 0 1.5px var(--brand)" : undefined }}>
             <span className="block text-[14.5px] font-semibold">{o.t}</span><span className="block text-[12.5px] leading-snug text-[var(--soft)]">{o.sub}</span>
           </button>
         ))}
       </div>
-      <button type="button" onClick={go} disabled={busy || !chosen.length} className="btn btn-primary mt-5 w-full">{busy ? "Starting…" : isLive ? "Open the live game" : `Send to ${chosen.length} ${chosen.length === 1 ? "person" : "people"}`}</button>
+      <button type="button" onClick={go} disabled={busy || !chosen.length} className="btn btn-primary mt-5 w-full">{busy ? "Starting…" : duel ? (chosen.length ? `Challenge ${first(others.find((m) => m.id === chosen[0])?.name)}` : "Pick someone to challenge") : isLive ? "Open the live game" : `Send to ${chosen.length} ${chosen.length === 1 ? "person" : "people"}`}</button>
     </Sheet>
   );
 }
 
 /** One game: play it, wait, see results; or the live room. */
-function GameSheet({ id, me, onClose }: { id: string | null; me: Person; onClose: () => void }) {
+function GameSheet({ id, me, onClose, onSwitch }: { id: string | null; me: Person; onClose: () => void; onSwitch: (id: string) => void }) {
   const say = useToast();
   const [g, setG] = useState<Played | null>(null);
   const [busy, setBusy] = useState(false);
@@ -346,7 +358,7 @@ function GameSheet({ id, me, onClose }: { id: string | null; me: Person; onClose
       if (stop) return;
       if (!first) { say("Game not found."); onClose(); return; }
       // Live: you're in the room as soon as you open it.
-      if (first.live && first.players.includes(me.id) && !first.joined.includes(me.id) && first.phase !== "done") take(await api<Played>(`/api/games/${id}/join`, { body: {} }));
+      if (first.live && first.kind !== "secret" && first.players.includes(me.id) && !first.joined.includes(me.id) && first.phase !== "done") take(await api<Played>(`/api/games/${id}/join`, { body: {} }));
       else take(first);
     })();
     return () => { stop = true; };
@@ -354,7 +366,7 @@ function GameSheet({ id, me, onClose }: { id: string | null; me: Person; onClose
   // Live rooms refresh every second and a half; others every few seconds.
   useEffect(() => {
     if (!id || !g || g.phase === "done") return;
-    const t = window.setInterval(load, g.live ? 1500 : 5000);
+    const t = window.setInterval(load, g.kind === "secret" ? 2000 : g.live ? 1500 : 5000);
     return () => window.clearInterval(t);
   }, [id, g, load]);
   const name = (uid: string) => (uid === me.id ? "You" : first(g?.people.find((p) => p.id === uid)?.name ?? "Someone"));
@@ -381,11 +393,27 @@ function GameSheet({ id, me, onClose }: { id: string | null; me: Person; onClose
     try { const r = await api<{ game: Played }>(`/api/games/${g.id}/answer`, { body: { i: g.step, v } }); take(r.game); navigator.vibrate?.(15); } catch (e) { say((e as Error).message); load(); }
     setBusy(false);
   };
+  const secretMove = async (b: { lock: number } | { guess: number }) => {
+    if (!g) return false;
+    setBusy(true);
+    let ok = false;
+    try { const r = await api<{ game: Played }>(`/api/games/${g.id}/answer`, { body: b }); take(r.game); ok = true; navigator.vibrate?.(r.game.secret?.winner ? [30, 60, 30] : 15); } catch (e) { say((e as Error).message); load(); }
+    setBusy(false);
+    return ok;
+  };
+  const rematch = async () => {
+    if (!g) return;
+    setBusy(true);
+    try { const r = await api<{ id: string }>(`/api/circles/${g.circleId}/games`, { body: { kind: "secret", players: g.players.filter((p) => p !== me.id), live: g.live } }); say("Rematch sent! Lock in a new number."); onSwitch(r.id); } catch (e) { say((e as Error).message); }
+    setBusy(false);
+  };
   const next = async () => { if (!g) return; setBusy(true); await api<Played>(`/api/games/${g.id}/next`, { body: {} }).then(take).catch((e) => say((e as Error).message)); setBusy(false); };
 
   return (
     <Sheet open={Boolean(id)} onClose={() => { setSure(false); onClose(); }} title={g ? `${g.emoji} ${g.title}` : "Game"}>
-      {!g ? <div className="h-40" /> : g.live ? (
+      {!g ? <div className="h-40" /> : g.kind === "secret" && g.secret ? (
+        <SecretRoom key={g.id} g={g} me={me} busy={busy} name={name} onMove={secretMove} onRematch={rematch} />
+      ) : g.live ? (
         <LiveRoom g={g} me={me} host={host} player={player} busy={busy} offset={offset} name={name} onAnswer={sendOne} onNext={next} />
       ) : g.phase === "done" ? (
         <Results g={g} me={me} name={name} />
@@ -400,6 +428,118 @@ function GameSheet({ id, me, onClose }: { id: string | null; me: Person; onClose
         </button>
       )}
     </Sheet>
+  );
+}
+
+/** Secret100: lock a number, then take turns guessing the other's, with higher/lower hints. */
+function SecretRoom({ g, me, busy, name, onMove, onRematch }: { g: Played; me: Person; busy: boolean; name: (id: string) => string; onMove: (b: { lock: number } | { guess: number }) => Promise<boolean>; onRematch: () => void }) {
+  const s = g.secret!;
+  const other = g.players.find((p) => p !== me.id) ?? g.createdBy;
+  const person = (id: string) => g.people.find((p) => p.id === id);
+  const them = name(other);
+  const [val, setVal] = useState("");
+  const n = Number(val);
+  const valid = Number.isInteger(n) && n >= 1 && n <= 100 && val.trim() !== "";
+  const { lo, hi } = secretRange(me.id, s.guesses);
+  const myTurn = s.turn === me.id;
+  const done = Boolean(s.winner) || g.phase === "done";
+  const tries = (id: string) => s.guesses.filter((x) => x.by === id).length;
+  const myLast = [...s.guesses].reverse().find((x) => x.by === me.id);
+  const submit = async () => {
+    if (!valid || busy) return;
+    if (await onMove(s.mySecret === null ? { lock: n } : { guess: n })) setVal("");
+  };
+  const hintText = (h: string) => (h === "higher" ? "⬆️ Higher" : h === "lower" ? "⬇️ Lower" : "🎯 Cracked it");
+  const face = (id: string, label: string) => {
+    const p = person(id);
+    const turn = s.turn === id;
+    return (
+      <div className="flex flex-1 flex-col items-center gap-1.5">
+        <span className={`rounded-full p-[3px] ${turn ? "bg-[#7b5cc4]" : ""}`}>{p ? <Avatar p={p} size={54} /> : null}</span>
+        <span className="text-[14px] font-semibold">{label}</span>
+        <span className="text-[12px] text-[var(--soft)]">{g.phase === "setup" ? (s.locked.includes(id) ? "🔒 Locked in" : "Picking…") : s.winner === id ? "🏆 Winner" : turn ? "Guessing…" : `${tries(id)} ${tries(id) === 1 ? "guess" : "guesses"}`}</span>
+      </div>
+    );
+  };
+  const pad = (
+    <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="mt-3 flex gap-2">
+      <input value={val} onChange={(e) => setVal(e.target.value.replace(/\D/g, "").slice(0, 3))} inputMode="numeric" placeholder={s.mySecret === null ? "1 – 100" : `${lo} – ${hi}`} aria-label="Number" className="h-14 min-w-0 flex-1 rounded-[16px] bg-white px-4 text-center text-[26px] font-bold tracking-tight ring-1 ring-[var(--line)] outline-none focus:ring-2 focus:ring-[#7b5cc4]" />
+      {s.mySecret === null && <button type="button" aria-label="Random number" onClick={() => setVal(String(1 + Math.floor(Math.random() * 100)))} className="press grid h-14 w-14 place-items-center rounded-[16px] bg-white text-[24px] ring-1 ring-[var(--line)]">🎲</button>}
+      <button type="submit" disabled={!valid || busy} className="btn btn-primary h-14 px-5" style={{ background: "#5b3f8f" }}>{s.mySecret === null ? "Lock 🔒" : "Guess"}</button>
+    </form>
+  );
+  return (
+    <div className="pt-1">
+      <div className="flex items-start gap-2 rounded-[22px] px-2 py-4" style={{ background: "linear-gradient(135deg,#f3effb,#ebe4f8)" }}>
+        {face(me.id, "You")}
+        <span className="mt-4 text-[15px] font-black tracking-wider text-[#7b5cc4]">VS</span>
+        {face(other, them)}
+      </div>
+
+      {done ? (
+        <div className="mt-4 text-center">
+          <p className="text-[40px]">{s.winner === me.id ? "🎉" : "😮"}</p>
+          <p className="text-[20px] font-semibold tracking-tight">{s.winner === me.id ? "You cracked it!" : `${them} cracked your number`}</p>
+          <p className="mt-0.5 text-[14px] text-[var(--soft)]">in {tries(s.winner ?? other)} {tries(s.winner ?? other) === 1 ? "guess" : "guesses"}</p>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            {[me.id, other].map((id) => (
+              <div key={id} className="rounded-[18px] bg-white px-3 py-3 ring-1 ring-[var(--line)]">
+                <p className="text-[12px] text-[var(--soft)]">{id === me.id ? "Your number" : `${them}'s number`}</p>
+                <p className="text-[28px] font-bold tracking-tight">{s.secrets?.find((x) => x.userId === id)?.n ?? "?"}</p>
+              </div>
+            ))}
+          </div>
+          <button type="button" onClick={onRematch} disabled={busy} className="btn btn-primary mt-4 w-full" style={{ background: "#5b3f8f" }}>Rematch 🔁</button>
+        </div>
+      ) : s.mySecret === null ? (
+        <div className="mt-5">
+          <p className="text-[17px] font-semibold">Pick your secret number</p>
+          <p className="text-[13.5px] text-[var(--soft)]">1 to 100. {them} will try to guess it, so make it a tricky one.</p>
+          {pad}
+        </div>
+      ) : g.phase === "setup" ? (
+        <div className="mt-5 rounded-[18px] bg-white px-4 py-4 text-center ring-1 ring-[var(--line)]">
+          <p className="text-[13px] text-[var(--soft)]">Your secret number</p>
+          <p className="text-[34px] font-bold tracking-tight">🔒 {s.mySecret}</p>
+          <p className="mt-1 text-[13.5px] text-[var(--soft)]">Waiting for {them} to lock theirs{g.live ? "…" : ". We'll tell you when it starts."}</p>
+        </div>
+      ) : (
+        <div className="mt-4">
+          <div className="rounded-[18px] bg-white px-4 py-3.5 ring-1 ring-[var(--line)]">
+            <div className="flex items-baseline justify-between"><p className="text-[13px] text-[var(--soft)]">{them}&apos;s number is between</p><p className="text-[12px] text-[var(--faint)]">yours: 🤫 {s.mySecret}</p></div>
+            <p className="text-[24px] font-bold tracking-tight">{lo} <span className="text-[16px] font-medium text-[var(--faint)]">and</span> {hi}</p>
+            <div className="relative mt-2 h-2.5 rounded-full bg-[var(--sunk)]">
+              <motion.div className="absolute inset-y-0 rounded-full" style={{ background: "linear-gradient(90deg,#7b5cc4,#c084fc)" }} animate={{ left: `${lo - 1}%`, width: `${Math.max(1, hi - lo + 1)}%` }} transition={spring} />
+            </div>
+            <div className="mt-1 flex justify-between text-[11px] text-[var(--faint)]"><span>1</span><span>100</span></div>
+          </div>
+          {myLast && <p className="mt-3 text-center text-[14.5px] font-semibold">Your last guess {myLast.n}: <span className="text-[#7b5cc4]">{hintText(myLast.hint)}</span></p>}
+          {myTurn ? (
+            <div className="mt-3"><p className="text-[15px] font-semibold">Your turn: guess {them}&apos;s number</p>{pad}</div>
+          ) : (
+            <p className="mt-4 rounded-[16px] bg-[var(--sunk)] px-4 py-3 text-center text-[14px] text-[var(--soft)]">{them} is guessing your number…{g.live ? "" : " We'll tell you when it's your turn."}</p>
+          )}
+        </div>
+      )}
+
+      {s.guesses.length > 0 && (
+        <>
+          <p className="mb-2 mt-6 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">Guesses</p>
+          <ul className="space-y-1.5">
+            <AnimatePresence initial={false}>
+              {[...s.guesses].reverse().map((x, i) => (
+                <motion.li key={s.guesses.length - i} layout initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-2.5 rounded-[14px] bg-white px-3 py-2 ring-1 ring-[var(--line)]">
+                  {person(x.by) ? <Avatar p={person(x.by)!} size={26} /> : null}
+                  <span className="flex-1 text-[13.5px] text-[var(--soft)]">{x.by === me.id ? "You" : them} guessed</span>
+                  <span className="w-9 text-right text-[17px] font-bold">{x.n}</span>
+                  <span className={`w-[104px] text-right text-[13px] font-semibold ${x.hint === "right" ? "text-[var(--brand)]" : "text-[#7b5cc4]"}`}>{hintText(x.hint)}</span>
+                </motion.li>
+              ))}
+            </AnimatePresence>
+          </ul>
+        </>
+      )}
+    </div>
   );
 }
 
