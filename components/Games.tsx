@@ -29,6 +29,13 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
   const { data: hub, refresh } = usePoll<GamesHub>(`/api/circles/${state.circle.id}/games`, 20_000);
   const [flow, setFlow] = useState<Flow>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const say = useToast();
+  const remove = async (g: GameRow) => {
+    setConfirm(null);
+    try { await api(`/api/games/${g.id}`, { method: "DELETE" }); say(g.createdBy === me.id ? "Game deleted for everyone" : "Removed from your games"); } catch (e) { say((e as Error).message); }
+    refresh();
+  };
   useEffect(() => {
     if (!focusGame) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -73,15 +80,23 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
             <h2 className="mb-2.5 mt-7 px-1.5 text-[12px] font-semibold uppercase tracking-[0.09em] text-[var(--faint)]">Your games</h2>
             <ul className="overflow-hidden rounded-[22px] bg-white ring-1 ring-[rgba(22,32,27,.06)]">
               {hub.games.map((g, i) => (
-                <li key={g.id} className={i ? "border-t border-[var(--line)]" : ""}>
-                  <button type="button" onClick={() => setOpen(g.id)} className="press flex w-full items-center gap-3 px-4 py-3 text-left">
+                <li key={g.id} className={`flex items-center ${i ? "border-t border-[var(--line)]" : ""}`}>
+                  <button type="button" onClick={() => setOpen(g.id)} className="press flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 pr-2 text-left">
                     <span className="grid h-10 w-10 flex-none place-items-center rounded-[13px] bg-[var(--sunk)] text-[20px]">{g.emoji}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[15px] font-semibold">{g.title}</span>
                       <span className="block text-[12.5px] text-[var(--soft)]">{g.createdBy === me.id ? "You started it" : `From ${first(state.members.find((m) => m.id === g.createdBy)?.name)}`} · {g.live ? "live" : `${g.finished} of ${g.players} played`}</span>
                     </span>
-                    <span className="text-[12.5px] font-semibold" style={{ color: STATUS[g.status].tone }}>{STATUS[g.status].label}</span>
+                    {confirm !== g.id && <span className="text-[12.5px] font-semibold" style={{ color: STATUS[g.status].tone }}>{STATUS[g.status].label}</span>}
                   </button>
+                  {g.status === "results" && (confirm === g.id ? (
+                    <span className="flex flex-none items-center gap-1.5 pr-3">
+                      <button type="button" onClick={() => setConfirm(null)} className="press rounded-full px-2.5 py-1.5 text-[12.5px] font-semibold text-[var(--soft)]">Keep</button>
+                      <button type="button" onClick={() => remove(g)} className="press rounded-full bg-[#fdecea] px-3 py-1.5 text-[12.5px] font-semibold text-[#c0392b]">{g.createdBy === me.id ? "Delete" : "Remove"}</button>
+                    </span>
+                  ) : (
+                    <button type="button" aria-label="Remove game" onClick={() => setConfirm(g.id)} className="press flex-none py-3 pl-1 pr-4 text-[var(--faint)]"><Trash2 size={16} /></button>
+                  ))}
                 </li>
               ))}
             </ul>
@@ -345,7 +360,14 @@ function GameSheet({ id, me, onClose }: { id: string | null; me: Person; onClose
   const name = (uid: string) => (uid === me.id ? "You" : first(g?.people.find((p) => p.id === uid)?.name ?? "Someone"));
   const host = g?.createdBy === me.id;
   const player = g ? g.players.includes(me.id) : false;
-  const remove = async () => { if (!g) return; await api(`/api/games/${g.id}`, { method: "DELETE" }).catch(() => {}); say("Game removed"); onClose(); };
+  const [sure, setSure] = useState(false);
+  const canRemove = Boolean(g && (host || g.phase === "done"));
+  const remove = async () => {
+    if (!g) return;
+    if (!sure) { setSure(true); return; }
+    try { await api(`/api/games/${g.id}`, { method: "DELETE" }); say(host ? "Game deleted for everyone" : "Removed from your games"); onClose(); } catch (e) { say((e as Error).message); }
+    setSure(false);
+  };
 
   const sendAll = async (answers: string[]) => {
     if (!g) return;
@@ -362,7 +384,7 @@ function GameSheet({ id, me, onClose }: { id: string | null; me: Person; onClose
   const next = async () => { if (!g) return; setBusy(true); await api<Played>(`/api/games/${g.id}/next`, { body: {} }).then(take).catch((e) => say((e as Error).message)); setBusy(false); };
 
   return (
-    <Sheet open={Boolean(id)} onClose={onClose} title={g ? `${g.emoji} ${g.title}` : "Game"}>
+    <Sheet open={Boolean(id)} onClose={() => { setSure(false); onClose(); }} title={g ? `${g.emoji} ${g.title}` : "Game"}>
       {!g ? <div className="h-40" /> : g.live ? (
         <LiveRoom g={g} me={me} host={host} player={player} busy={busy} offset={offset} name={name} onAnswer={sendOne} onNext={next} />
       ) : g.phase === "done" ? (
@@ -372,7 +394,11 @@ function GameSheet({ id, me, onClose }: { id: string | null; me: Person; onClose
       ) : (
         <Waiting g={g} name={name} host={host} />
       )}
-      {g && host && <button type="button" onClick={remove} className="press mt-6 flex w-full items-center justify-center gap-1.5 text-[13px] font-medium text-[var(--faint)]"><Trash2 size={14} />Remove this game</button>}
+      {g && canRemove && (
+        <button type="button" onClick={remove} onBlur={() => setSure(false)} className={`press mt-6 flex w-full items-center justify-center gap-1.5 text-[13px] font-medium ${sure ? "text-[#c0392b]" : "text-[var(--faint)]"}`}>
+          <Trash2 size={14} />{sure ? (host ? "Tap again to delete it for everyone" : "Tap again to remove it") : host ? "Delete this game" : "Remove from my games"}
+        </button>
+      )}
     </Sheet>
   );
 }

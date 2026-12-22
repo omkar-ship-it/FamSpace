@@ -402,6 +402,8 @@ export const games = pgTable(
     step: integer("step").notNull().default(0),
     stepAt: timestamp("step_at", { withTimezone: true }),
     doneAt: timestamp("done_at", { withTimezone: true }),
+    /** People who removed this finished game from their own list. */
+    hiddenFor: jsonb("hidden_for").$type<string[]>().notNull().default([]),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("games_circle_idx").on(t.circleId, t.createdAt)]

@@ -222,12 +222,20 @@ export async function nextStep(id: string, meId: string): Promise<{ ok: true } |
   return { ok: true };
 }
 
-export async function deleteGame(id: string, meId: string): Promise<{ ok: true } | Err> {
+/**
+ * Whoever started a game deletes it for everyone. Anyone else can remove a
+ * finished game from their own list (it stays for the others).
+ */
+export async function deleteGame(id: string, meId: string): Promise<{ ok: true; forEveryone: boolean } | Err> {
   const g = await load(id, meId);
   if ("error" in g) return g;
-  if (g.createdBy !== meId) return { error: "Only whoever started it can remove it.", status: 403 };
-  await db.delete(games).where(eq(games.id, id));
-  return { ok: true };
+  if (g.createdBy === meId) {
+    await db.delete(games).where(eq(games.id, id));
+    return { ok: true, forEveryone: true };
+  }
+  if (g.phase !== "done") return { error: "You can remove it once everyone has played.", status: 400 };
+  if (!g.hiddenFor.includes(meId)) await db.update(games).set({ hiddenFor: [...g.hiddenFor, meId] }).where(eq(games.id, id));
+  return { ok: true, forEveryone: false };
 }
 
 /** The games in this circle you made or play in (last 30 days), newest first, with where you stand. */
@@ -235,7 +243,7 @@ export async function myGames(circleId: string, meId: string) {
   const rows = await db
     .select()
     .from(games)
-    .where(and(eq(games.circleId, circleId), gte(games.createdAt, new Date(Date.now() - 30 * 864e5)), or(eq(games.createdBy, meId), sql`${games.players} ? ${meId}`)))
+    .where(and(eq(games.circleId, circleId), gte(games.createdAt, new Date(Date.now() - 30 * 864e5)), or(eq(games.createdBy, meId), sql`${games.players} ? ${meId}`), sql`not (${games.hiddenFor} ? ${meId})`))
     .orderBy(desc(games.createdAt))
     .limit(30);
   const mine = rows.length ? await db.select().from(gamePlays).where(and(eq(gamePlays.userId, meId), inArray(gamePlays.gameId, rows.map((r) => r.id)))) : [];
