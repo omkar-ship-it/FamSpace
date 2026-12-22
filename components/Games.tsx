@@ -6,7 +6,7 @@
  * app's src/components/Games.tsx.
  */
 import { AnimatePresence, motion } from "framer-motion";
-import { BookOpen, Check, ChevronRight, Plus, Trash2, X } from "lucide-react";
+import { BookOpen, Check, ChevronRight, History, Plus, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, first, usePoll, type CircleState, type Person } from "./client";
 import { Avatar, Sheet, spring, useToast } from "./ui";
@@ -30,6 +30,7 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
   const [flow, setFlow] = useState<Flow>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
+  const [past, setPast] = useState(false);
   const say = useToast();
   const remove = async (g: GameRow) => {
     setConfirm(null);
@@ -58,7 +59,7 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
     <ul className="overflow-hidden rounded-[22px] bg-white ring-1 ring-[rgba(22,32,27,.06)]">
       {rows.map((g, i) => (
         <li key={g.id} className={`flex items-center ${i ? "border-t border-[var(--line)]" : ""}`}>
-          <button type="button" onClick={() => setOpen(g.id)} className="press flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 pr-2 text-left">
+          <button type="button" onClick={() => { setPast(false); setOpen(g.id); }} className="press flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 pr-2 text-left">
             {g.kind === "secret" ? <SecretMark size={40} /> : <span className="grid h-10 w-10 flex-none place-items-center rounded-[13px] bg-[var(--sunk)] text-[20px]">{g.emoji}</span>}
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[15px] font-semibold">{g.title}</span>
@@ -101,43 +102,44 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
           </>
         )}
 
-        <h2 className="mb-2.5 mt-7 px-1.5 text-[12px] font-semibold uppercase tracking-[0.09em] text-[var(--faint)]">Games</h2>
-        <motion.button type="button" onClick={() => secret100(false)} whileTap={{ scale: 0.97 }} className="relative flex min-h-[108px] w-full items-center gap-3.5 overflow-hidden rounded-[24px] p-4 text-left text-white shadow-[0_10px_30px_-12px_rgba(74,47,134,.65)]" style={{ background: ARENA }}>
-          <span aria-hidden className="pointer-events-none absolute -right-2 -top-11 select-none text-[150px] font-black leading-none text-white/[.08]">?</span>
-          <motion.span aria-hidden animate={{ y: [0, -5, 0] }} transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }} className="absolute right-[9%] top-[18%] rotate-[10deg] rounded-[9px] bg-white/15 px-2 py-0.5 text-[13px] font-bold">37</motion.span>
-          <motion.span aria-hidden animate={{ y: [0, 4, 0] }} transition={{ duration: 3.1, repeat: Infinity, ease: "easeInOut" }} className="absolute bottom-[16%] right-[23%] -rotate-[8deg] rounded-[9px] bg-white/10 px-2 py-0.5 text-[12px] font-bold text-white/80">82</motion.span>
-          <span className="relative flex-none"><SecretMark size={52} glow /></span>
-          <span className="relative min-w-0 flex-1">
-            <span className="block text-[19px] font-extrabold tracking-[-0.02em]">Secret100</span>
-            <span className="block text-[12.5px] leading-snug text-white/75">Crack their number first</span>
-            <span className="mt-[7px] inline-flex items-center rounded-full bg-[#facc15] px-2 py-0.5 text-[11px] font-bold text-[#2a1f4d]">1 vs 1</span>
-          </span>
-        </motion.button>
-
-        <h2 className="mb-2.5 mt-7 px-1.5 text-[12px] font-semibold uppercase tracking-[0.09em] text-[var(--faint)]">Quizzes</h2>
-        <div className="grid grid-cols-3 gap-2.5">
+        <div className="mb-2.5 mt-7 flex items-center px-1.5">
+          <h2 className="flex-1 text-[12px] font-semibold uppercase tracking-[0.09em] text-[var(--faint)]">Start a game</h2>
+          <button type="button" onClick={() => setFlow({ t: "live" })} className="press flex items-center gap-1 rounded-full bg-[#fde8ee] px-2.5 py-1 text-[12.5px] font-semibold text-[#c23a63]">⚡ Play live</button>
+        </div>
+        <div className="grid grid-cols-2 gap-2.5">
+          <motion.button type="button" onClick={() => secret100(false)} whileTap={{ scale: 0.96 }} className="relative flex h-[112px] flex-col justify-between overflow-hidden rounded-[20px] p-3.5 text-left text-white shadow-[0_10px_30px_-14px_rgba(74,47,134,.65)]" style={{ background: ARENA }}>
+            <span aria-hidden className="pointer-events-none absolute -right-1.5 -top-7 select-none text-[110px] font-black leading-none text-white/[.08]">?</span>
+            <motion.span aria-hidden animate={{ y: [0, -4, 0] }} transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }} className="absolute right-3.5 top-4 rotate-[10deg] rounded-[8px] bg-white/15 px-[7px] py-px text-[12px] font-bold">37</motion.span>
+            <SecretMark size={32} />
+            <span className="relative block min-w-0">
+              <span className="block truncate text-[15px] font-extrabold tracking-[-0.01em]">Secret100</span>
+              <span className="mt-px block truncate text-[12.5px] text-white/75">Guess their number</span>
+            </span>
+          </motion.button>
           {tiles.map((x) => (
-            <button key={x.t} type="button" onClick={x.go} className="press min-w-0 rounded-[20px] bg-white p-3 text-left ring-1 ring-[rgba(22,32,27,.06)]">
-              <span className="text-[24px]">{x.e}</span>
-              <p className="mt-1.5 line-clamp-2 text-[14px] font-semibold leading-tight">{x.t}</p>
-              <p className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-[var(--soft)]">{x.sub}</p>
+            <button key={x.t} type="button" onClick={x.go} className="press flex h-[112px] min-w-0 flex-col justify-between rounded-[20px] bg-white p-3.5 text-left ring-1 ring-[rgba(22,32,27,.06)]">
+              <span className="text-[26px] leading-none">{x.e}</span>
+              <span className="block min-w-0">
+                <span className="block truncate text-[15px] font-semibold">{x.t}</span>
+                <span className="mt-px block truncate text-[12.5px] text-[var(--soft)]">{x.sub}</span>
+              </span>
             </button>
           ))}
         </div>
-        <button type="button" onClick={() => setFlow({ t: "live" })} className="press mt-2.5 flex w-full items-center gap-3 rounded-[20px] bg-white px-3.5 py-3 text-left ring-1 ring-[rgba(22,32,27,.06)]">
-          <span className="grid h-[38px] w-[38px] flex-none place-items-center rounded-[12px] bg-[#fde8ee] text-[20px]">⚡</span>
-          <span className="min-w-0 flex-1"><span className="block text-[14.5px] font-semibold">Play live</span><span className="block truncate text-[12.5px] text-[var(--soft)]">Any quiz, everyone at once, right now</span></span>
-          <ChevronRight size={18} className="text-[var(--faint)]" />
-        </button>
 
         {recent.length > 0 && (
-          <>
-            <h2 className="mb-2.5 mt-7 px-1.5 text-[12px] font-semibold uppercase tracking-[0.09em] text-[var(--faint)]">Recent</h2>
-            {list(recent)}
-          </>
+          <button type="button" onClick={() => setPast(true)} className="press mt-5 flex w-full items-center gap-2.5 px-1.5 py-2 text-left">
+            <History size={17} className="text-[var(--soft)]" />
+            <span className="flex-1 text-[14.5px] font-medium text-[var(--soft)]">Past games</span>
+            <span className="text-[13.5px] tabular-nums text-[var(--faint)]">{recent.length}</span>
+            <ChevronRight size={17} className="text-[var(--faint)]" />
+          </button>
         )}
       </div>
 
+      <Sheet open={past} onClose={() => { setPast(false); setConfirm(null); }} title="Past games">
+        <div className="pb-3">{recent.length ? list(recent) : <p className="text-[14px] text-[var(--soft)]">Nothing here yet.</p>}</div>
+      </Sheet>
       <QuizSheet circleId={state.circle.id} open={flow?.t === "quiz"} onClose={() => setFlow(null)} onNext={(title, questions) => setFlow({ t: "start", start: { kind: "quiz", title, emoji: "✍️", questions, live: flow?.t === "quiz" && flow.live } })} />
       <TriviaSheet open={flow?.t === "trivia"} onClose={() => setFlow(null)} circleId={state.circle.id} hub={hub} onChanged={refresh} onNext={() => setFlow({ t: "start", start: { kind: "trivia", title: "Family trivia", emoji: "🧠", live: flow?.t === "trivia" && flow.live } })} />
       <Sheet open={flow?.t === "live"} onClose={() => setFlow(null)} title="Play live">
