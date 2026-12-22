@@ -50,7 +50,7 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
     { e: "🧠", t: "Family trivia", sub: triviaReady ? `${triviaReady} questions about your family` : "Questions about your family", go: () => setFlow({ t: "trivia", live: false }) },
     { e: "⚡", t: "Play live", sub: "Everyone at once, right now", go: () => setFlow({ t: "live" }) },
   ];
-  const secret100 = (live: boolean) => setFlow({ t: "start", start: { kind: "secret", title: "Secret100", emoji: "🤫", live } });
+  const secret100 = (live: boolean) => setFlow({ t: "start", start: { kind: "secret", title: "Secret100", emoji: "❓", live } });
   return (
     <div className="scroll h-full">
       <header className="sticky top-0 z-20 border-b border-[var(--line)]/70 bg-[var(--bg)]/90 backdrop-blur-md">
@@ -65,7 +65,25 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
       <div className="mx-auto max-w-[620px] px-3 pb-28 pt-3">
         <GameCard state={state} me={me} />
 
-        <h2 className="mb-2.5 mt-7 px-1.5 text-[12px] font-semibold uppercase tracking-[0.09em] text-[var(--faint)]">Play together</h2>
+        <h2 className="mb-2.5 mt-7 px-1.5 text-[12px] font-semibold uppercase tracking-[0.09em] text-[var(--faint)]">Games</h2>
+        <div className="grid grid-cols-2 gap-2.5">
+          <motion.button type="button" onClick={() => secret100(false)} whileTap={{ scale: 0.96 }} className="relative aspect-square overflow-hidden rounded-[26px] p-4 text-left text-white shadow-[0_10px_30px_-12px_rgba(74,47,134,.65)]" style={{ background: ARENA }}>
+            <span aria-hidden className="pointer-events-none absolute -right-4 -top-9 select-none text-[150px] font-black leading-none text-white/[.08]">?</span>
+            <motion.span aria-hidden animate={{ y: [0, -5, 0] }} transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }} className="absolute right-[14%] top-[38%] rotate-[10deg] rounded-[9px] bg-white/15 px-2 py-0.5 text-[13px] font-bold">37</motion.span>
+            <motion.span aria-hidden animate={{ y: [0, 4, 0] }} transition={{ duration: 3.1, repeat: Infinity, ease: "easeInOut" }} className="absolute right-[34%] top-[17%] -rotate-[8deg] rounded-[9px] bg-white/10 px-2 py-0.5 text-[12px] font-bold text-white/80">82</motion.span>
+            <span className="absolute left-4 top-4"><SecretMark size={46} glow /></span>
+            <span className="absolute inset-x-4 bottom-4">
+              <span className="block text-[19px] font-extrabold tracking-[-0.02em]">Secret100</span>
+              <span className="block text-[12.5px] leading-snug text-white/75">Crack their number first</span>
+              <span className="mt-2 inline-flex items-center rounded-full bg-[#facc15] px-2 py-0.5 text-[11px] font-bold text-[#2a1f4d]">1 vs 1</span>
+            </span>
+          </motion.button>
+          <div className="grid aspect-square place-items-center rounded-[26px] border-2 border-dashed border-[rgba(22,32,27,.12)] p-4 text-center">
+            <span><span className="block text-[30px] opacity-60">🎮</span><span className="mt-1 block text-[13px] font-semibold text-[var(--soft)]">More games</span><span className="block text-[12px] text-[var(--faint)]">coming soon</span></span>
+          </div>
+        </div>
+
+        <h2 className="mb-2.5 mt-7 px-1.5 text-[12px] font-semibold uppercase tracking-[0.09em] text-[var(--faint)]">Quizzes</h2>
         <div className="grid grid-cols-2 gap-2.5">
           {tiles.map((x) => (
             <button key={x.t} type="button" onClick={x.go} className="press rounded-[20px] bg-white p-3.5 text-left ring-1 ring-[rgba(22,32,27,.06)]">
@@ -74,14 +92,6 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
               <p className="mt-0.5 text-[12.5px] leading-snug text-[var(--soft)]">{x.sub}</p>
             </button>
           ))}
-          <button type="button" onClick={() => secret100(false)} className="press col-span-2 flex items-center gap-3.5 rounded-[20px] p-3.5 text-left text-white" style={{ background: "linear-gradient(135deg,#2b2350,#5b3f8f)" }}>
-            <span className="grid h-12 w-12 flex-none place-items-center rounded-[15px] bg-white/15 text-[26px]">🤫</span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[15.5px] font-semibold leading-tight">Secret100</span>
-              <span className="mt-0.5 block text-[12.5px] leading-snug text-white/75">Lock a number from 1 to 100. Crack theirs first.</span>
-            </span>
-            <span className="rounded-full bg-white/15 px-2.5 py-1 text-[11.5px] font-semibold">1 vs 1</span>
-          </button>
         </div>
 
         {hub && hub.games.length > 0 && (
@@ -91,7 +101,7 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
               {hub.games.map((g, i) => (
                 <li key={g.id} className={`flex items-center ${i ? "border-t border-[var(--line)]" : ""}`}>
                   <button type="button" onClick={() => setOpen(g.id)} className="press flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 pr-2 text-left">
-                    <span className="grid h-10 w-10 flex-none place-items-center rounded-[13px] bg-[var(--sunk)] text-[20px]">{g.emoji}</span>
+                    {g.kind === "secret" ? <SecretMark size={40} /> : <span className="grid h-10 w-10 flex-none place-items-center rounded-[13px] bg-[var(--sunk)] text-[20px]">{g.emoji}</span>}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[15px] font-semibold">{g.title}</span>
                       <span className="block truncate text-[12.5px] text-[var(--soft)]">{g.kind === "secret" ? `${g.createdBy === me.id ? "You challenged" : `${first(state.members.find((m) => m.id === g.createdBy)?.name)} challenged you`}${g.live ? " · live" : ""}` : `${g.createdBy === me.id ? "You started it" : `From ${first(state.members.find((m) => m.id === g.createdBy)?.name)}`} · ${g.live ? "live" : `${g.finished} of ${g.players} played`}`}</span>
@@ -122,7 +132,7 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
             ...(pack ? [{ e: pack.emoji, t: pack.title, go: () => setFlow({ t: "start", start: { kind: "pack", pack: pack.id, title: pack.title, emoji: pack.emoji, live: true } }) }] : []),
             { e: "🧠", t: "Family trivia", go: () => setFlow({ t: "trivia", live: true }) },
             { e: "✍️", t: "Make a quiz first", go: () => setFlow({ t: "quiz", live: true }) },
-            { e: "🤫", t: "Secret100 (1 vs 1)", go: () => secret100(true) },
+            { e: "❓", t: "Secret100 (1 vs 1)", go: () => secret100(true) },
           ].map((x) => (
             <button key={x.t} type="button" onClick={x.go} className="press flex w-full items-center gap-3 rounded-[18px] bg-white px-4 py-3.5 text-left ring-1 ring-[var(--line)]">
               <span className="text-[24px]">{x.e}</span><span className="flex-1 text-[15.5px] font-semibold">{x.t}</span>
@@ -410,7 +420,7 @@ function GameSheet({ id, me, onClose, onSwitch }: { id: string | null; me: Perso
   const next = async () => { if (!g) return; setBusy(true); await api<Played>(`/api/games/${g.id}/next`, { body: {} }).then(take).catch((e) => say((e as Error).message)); setBusy(false); };
 
   return (
-    <Sheet open={Boolean(id)} onClose={() => { setSure(false); onClose(); }} title={g ? `${g.emoji} ${g.title}` : "Game"}>
+    <Sheet open={Boolean(id)} onClose={() => { setSure(false); onClose(); }} title={g ? (g.kind === "secret" ? g.title : `${g.emoji} ${g.title}`) : "Game"}>
       {!g ? <div className="h-40" /> : g.kind === "secret" && g.secret ? (
         <SecretRoom key={g.id} g={g} me={me} busy={busy} name={name} onMove={secretMove} onRematch={rematch} />
       ) : g.live ? (
@@ -431,6 +441,50 @@ function GameSheet({ id, me, onClose, onSwitch }: { id: string | null; me: Perso
   );
 }
 
+const ARENA = "linear-gradient(150deg,#211843 0%,#45297f 55%,#8456e0 100%)";
+const PURPLE = "#7b4fc9";
+
+/** The Secret100 mark: a glossy purple square with a big question mark. */
+function SecretMark({ size = 40, glow = false }: { size?: number; glow?: boolean }) {
+  return (
+    <span className="relative grid flex-none select-none place-items-center font-black text-white" style={{ width: size, height: size, borderRadius: size * 0.32, fontSize: size * 0.62, lineHeight: 1, background: "linear-gradient(145deg,#8b5cf6,#4c2a99)", boxShadow: `inset 0 -${size * 0.07}px 0 rgba(0,0,0,.22), inset 0 ${size * 0.05}px 0 rgba(255,255,255,.25)${glow ? ", 0 6px 18px -4px rgba(250,204,21,.45)" : ""}` }}>
+      ?
+    </span>
+  );
+}
+
+/** Same every time for a piece (no randomness during render). */
+const rnd = (i: number, k: number) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+const CONFETTI = ["#facc15", "#8b5cf6", "#f472b6", "#34d399", "#60a5fa", "#fb923c"];
+
+/** A burst of confetti from the middle of the screen. */
+function Confetti() {
+  return (
+    <div aria-hidden className="pointer-events-none fixed inset-0 z-[80] overflow-hidden">
+      {Array.from({ length: 56 }, (_, i) => {
+        const dx = (rnd(i, 1) * 2 - 1) * 210;
+        const up = 160 + rnd(i, 2) * 220;
+        return (
+          <motion.span
+            key={i}
+            className="absolute left-1/2 top-[38%]"
+            style={{ width: 6 + rnd(i, 3) * 6, height: 9 + rnd(i, 4) * 8, background: CONFETTI[i % CONFETTI.length], borderRadius: i % 3 ? 2 : 999 }}
+            initial={{ x: 0, y: 0, rotate: 0, opacity: 1 }}
+            animate={{ x: [0, dx * 0.7, dx], y: [0, -up, 700], rotate: (rnd(i, 5) * 2 - 1) * 720, opacity: [1, 1, 0] }}
+            transition={{ duration: 2.2 + rnd(i, 6) * 0.9, delay: rnd(i, 7) * 0.25, ease: [0.15, 0.6, 0.4, 1], times: [0, 0.3, 1] }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+const HINT = {
+  higher: { t: "↑ Higher", cls: "bg-[#efe8fd] text-[#6a3fc4]" },
+  lower: { t: "↓ Lower", cls: "bg-[#fff0e3] text-[#c2621a]" },
+  right: { t: "🎯 Cracked", cls: "bg-[var(--brand)] text-white" },
+} as const;
+
 /** Secret100: lock a number, then take turns guessing the other's, with higher/lower hints. */
 function SecretRoom({ g, me, busy, name, onMove, onRematch }: { g: Played; me: Person; busy: boolean; name: (id: string) => string; onMove: (b: { lock: number } | { guess: number }) => Promise<boolean>; onRematch: () => void }) {
   const s = g.secret!;
@@ -443,81 +497,104 @@ function SecretRoom({ g, me, busy, name, onMove, onRematch }: { g: Played; me: P
   const { lo, hi } = secretRange(me.id, s.guesses);
   const myTurn = s.turn === me.id;
   const done = Boolean(s.winner) || g.phase === "done";
+  const iWon = s.winner === me.id;
   const tries = (id: string) => s.guesses.filter((x) => x.by === id).length;
   const myLast = [...s.guesses].reverse().find((x) => x.by === me.id);
   const submit = async () => {
     if (!valid || busy) return;
     if (await onMove(s.mySecret === null ? { lock: n } : { guess: n })) setVal("");
   };
-  const hintText = (h: string) => (h === "higher" ? "⬆️ Higher" : h === "lower" ? "⬇️ Lower" : "🎯 Cracked it");
+
   const face = (id: string, label: string) => {
     const p = person(id);
     const turn = s.turn === id;
+    const won = s.winner === id;
+    const status = g.phase === "setup" ? (s.locked.includes(id) ? "🔒 Locked" : "Picking…") : won ? "🏆 Winner" : turn ? (id === me.id ? "Your turn" : "Guessing…") : `${tries(id)} ${tries(id) === 1 ? "guess" : "guesses"}`;
     return (
-      <div className="flex flex-1 flex-col items-center gap-1.5">
-        <span className={`rounded-full p-[3px] ${turn ? "bg-[#7b5cc4]" : ""}`}>{p ? <Avatar p={p} size={54} /> : null}</span>
-        <span className="text-[14px] font-semibold">{label}</span>
-        <span className="text-[12px] text-[var(--soft)]">{g.phase === "setup" ? (s.locked.includes(id) ? "🔒 Locked in" : "Picking…") : s.winner === id ? "🏆 Winner" : turn ? "Guessing…" : `${tries(id)} ${tries(id) === 1 ? "guess" : "guesses"}`}</span>
+      <div className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
+        <motion.span
+          className="relative rounded-full p-[3px]"
+          style={{ background: won ? "linear-gradient(135deg,#fde68a,#f59e0b)" : turn ? "#facc15" : "rgba(255,255,255,.18)" }}
+          animate={won ? { y: [0, -16, 0, -9, 0], rotate: [0, -12, 12, -8, 0], scale: [1, 1.08, 1, 1.05, 1] } : turn ? { boxShadow: ["0 0 0 0 rgba(250,204,21,.55)", "0 0 0 10px rgba(250,204,21,0)"] } : {}}
+          transition={won ? { duration: 1.1, repeat: Infinity, repeatDelay: 0.25 } : { duration: 1.4, repeat: Infinity }}
+        >
+          {p ? <Avatar p={p} size={58} /> : null}
+          {won && <motion.span initial={{ scale: 0, rotate: -30 }} animate={{ scale: 1, rotate: -14 }} transition={{ ...spring, delay: 0.2 }} className="absolute -right-2 -top-3 text-[24px]">👑</motion.span>}
+        </motion.span>
+        <span className="max-w-full truncate text-[14.5px] font-bold">{label}</span>
+        <span className={`rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${turn || won ? "bg-[#facc15] text-[#2a1f4d]" : "bg-white/12 text-white/80"}`}>{status}</span>
       </div>
     );
   };
+
   const pad = (
     <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="mt-3 flex gap-2">
-      <input value={val} onChange={(e) => setVal(e.target.value.replace(/\D/g, "").slice(0, 3))} inputMode="numeric" placeholder={s.mySecret === null ? "1 – 100" : `${lo} – ${hi}`} aria-label="Number" className="h-14 min-w-0 flex-1 rounded-[16px] bg-white px-4 text-center text-[26px] font-bold tracking-tight ring-1 ring-[var(--line)] outline-none focus:ring-2 focus:ring-[#7b5cc4]" />
-      {s.mySecret === null && <button type="button" aria-label="Random number" onClick={() => setVal(String(1 + Math.floor(Math.random() * 100)))} className="press grid h-14 w-14 place-items-center rounded-[16px] bg-white text-[24px] ring-1 ring-[var(--line)]">🎲</button>}
-      <button type="submit" disabled={!valid || busy} className="btn btn-primary h-14 px-5" style={{ background: "#5b3f8f" }}>{s.mySecret === null ? "Lock 🔒" : "Guess"}</button>
+      <input value={val} onChange={(e) => setVal(e.target.value.replace(/\D/g, "").slice(0, 3))} inputMode="numeric" autoFocus placeholder={s.mySecret === null ? "?" : `${lo}–${hi}`} aria-label="Number" className="h-16 min-w-0 flex-1 rounded-[18px] bg-white px-4 text-center text-[32px] font-black tracking-tight tabular-nums ring-2 ring-[#e4dcf7] outline-none placeholder:text-[#c9bdea] focus:ring-[#8b5cf6]" />
+      {s.mySecret === null && <motion.button whileTap={{ rotate: 180, scale: 0.9 }} type="button" aria-label="Random number" onClick={() => setVal(String(1 + Math.floor(Math.random() * 100)))} className="grid h-16 w-16 place-items-center rounded-[18px] bg-white text-[26px] ring-2 ring-[#e4dcf7]">🎲</motion.button>}
+      <button type="submit" disabled={!valid || busy} className="press h-16 rounded-[18px] px-5 text-[16px] font-bold text-white disabled:opacity-40" style={{ background: "linear-gradient(145deg,#8b5cf6,#4c2a99)" }}>{s.mySecret === null ? "Lock 🔒" : "Guess"}</button>
     </form>
   );
+
   return (
     <div className="pt-1">
-      <div className="flex items-start gap-2 rounded-[22px] px-2 py-4" style={{ background: "linear-gradient(135deg,#f3effb,#ebe4f8)" }}>
-        {face(me.id, "You")}
-        <span className="mt-4 text-[15px] font-black tracking-wider text-[#7b5cc4]">VS</span>
-        {face(other, them)}
+      {done && iWon && <Confetti key={`c-${s.guesses.length}`} />}
+      <div className="relative overflow-hidden rounded-[26px] px-3 pb-4 pt-5 text-white" style={{ background: ARENA }}>
+        <span aria-hidden className="pointer-events-none absolute -left-3 -top-10 select-none text-[130px] font-black leading-none text-white/[.06]">?</span>
+        <span aria-hidden className="pointer-events-none absolute -bottom-12 -right-2 select-none text-[130px] font-black leading-none text-white/[.06]">?</span>
+        <div className="relative flex items-start gap-1">
+          {face(me.id, "You")}
+          <span className="mt-[18px] grid h-11 w-11 flex-none place-items-center rounded-full bg-white/12 text-[13px] font-black tracking-wider text-[#facc15] ring-1 ring-white/20">VS</span>
+          {face(other, them)}
+        </div>
       </div>
 
       {done ? (
-        <div className="mt-4 text-center">
-          <p className="text-[40px]">{s.winner === me.id ? "🎉" : "😮"}</p>
-          <p className="text-[20px] font-semibold tracking-tight">{s.winner === me.id ? "You cracked it!" : `${them} cracked your number`}</p>
-          <p className="mt-0.5 text-[14px] text-[var(--soft)]">in {tries(s.winner ?? other)} {tries(s.winner ?? other) === 1 ? "guess" : "guesses"}</p>
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            {[me.id, other].map((id) => (
-              <div key={id} className="rounded-[18px] bg-white px-3 py-3 ring-1 ring-[var(--line)]">
-                <p className="text-[12px] text-[var(--soft)]">{id === me.id ? "Your number" : `${them}'s number`}</p>
-                <p className="text-[28px] font-bold tracking-tight">{s.secrets?.find((x) => x.userId === id)?.n ?? "?"}</p>
-              </div>
+        <div className="mt-5 text-center">
+          <motion.p initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={spring} className="text-[26px] font-extrabold tracking-[-0.03em]" style={iWon ? { background: "linear-gradient(90deg,#7b4fc9,#e0577a,#f59e0b)", WebkitBackgroundClip: "text", color: "transparent" } : undefined}>
+            {iWon ? "You cracked it! 🎉" : `${them} cracked your number`}
+          </motion.p>
+          <p className="mt-0.5 text-[14px] text-[var(--soft)]">{iWon ? `in ${tries(me.id)} ${tries(me.id) === 1 ? "guess" : "guesses"}. Brilliant!` : `in ${tries(other)} ${tries(other) === 1 ? "guess" : "guesses"}. Get them back!`}</p>
+          <div className="mt-4 grid grid-cols-2 gap-2.5">
+            {[me.id, other].map((id, k) => (
+              <motion.div key={id} initial={{ rotateY: 90, opacity: 0 }} animate={{ rotateY: 0, opacity: 1 }} transition={{ ...spring, delay: 0.25 + k * 0.15 }} className="rounded-[20px] bg-white px-3 py-3 ring-1 ring-[var(--line)]">
+                <p className="truncate text-[12px] text-[var(--soft)]">{id === me.id ? "Your number" : `${them}'s number`}</p>
+                <p className="text-[34px] font-black tracking-tight tabular-nums" style={{ color: PURPLE }}>{s.secrets?.find((x) => x.userId === id)?.n ?? "?"}</p>
+              </motion.div>
             ))}
           </div>
-          <button type="button" onClick={onRematch} disabled={busy} className="btn btn-primary mt-4 w-full" style={{ background: "#5b3f8f" }}>Rematch 🔁</button>
+          <motion.button whileTap={{ scale: 0.97 }} type="button" onClick={onRematch} disabled={busy} className="mt-4 h-14 w-full rounded-full text-[16px] font-bold text-white shadow-[0_10px_24px_-10px_rgba(74,47,134,.7)] disabled:opacity-50" style={{ background: "linear-gradient(145deg,#8b5cf6,#4c2a99)" }}>Rematch 🔁</motion.button>
         </div>
       ) : s.mySecret === null ? (
         <div className="mt-5">
-          <p className="text-[17px] font-semibold">Pick your secret number</p>
+          <p className="text-[18px] font-bold tracking-tight">Pick your secret number</p>
           <p className="text-[13.5px] text-[var(--soft)]">1 to 100. {them} will try to guess it, so make it a tricky one.</p>
           {pad}
         </div>
       ) : g.phase === "setup" ? (
-        <div className="mt-5 rounded-[18px] bg-white px-4 py-4 text-center ring-1 ring-[var(--line)]">
+        <div className="mt-5 rounded-[22px] bg-white px-4 py-5 text-center ring-1 ring-[var(--line)]">
           <p className="text-[13px] text-[var(--soft)]">Your secret number</p>
-          <p className="text-[34px] font-bold tracking-tight">🔒 {s.mySecret}</p>
+          <p className="text-[40px] font-black tracking-tight tabular-nums" style={{ color: PURPLE }}>🔒 {s.mySecret}</p>
           <p className="mt-1 text-[13.5px] text-[var(--soft)]">Waiting for {them} to lock theirs{g.live ? "…" : ". We'll tell you when it starts."}</p>
         </div>
       ) : (
         <div className="mt-4">
-          <div className="rounded-[18px] bg-white px-4 py-3.5 ring-1 ring-[var(--line)]">
-            <div className="flex items-baseline justify-between"><p className="text-[13px] text-[var(--soft)]">{them}&apos;s number is between</p><p className="text-[12px] text-[var(--faint)]">yours: 🤫 {s.mySecret}</p></div>
-            <p className="text-[24px] font-bold tracking-tight">{lo} <span className="text-[16px] font-medium text-[var(--faint)]">and</span> {hi}</p>
-            <div className="relative mt-2 h-2.5 rounded-full bg-[var(--sunk)]">
-              <motion.div className="absolute inset-y-0 rounded-full" style={{ background: "linear-gradient(90deg,#7b5cc4,#c084fc)" }} animate={{ left: `${lo - 1}%`, width: `${Math.max(1, hi - lo + 1)}%` }} transition={spring} />
+          <div className="rounded-[22px] bg-white px-4 py-3.5 ring-1 ring-[var(--line)]">
+            <div className="flex items-baseline justify-between gap-2"><p className="truncate text-[13px] text-[var(--soft)]">{them}&apos;s number is between</p><p className="flex-none text-[12px] text-[var(--faint)]">yours: <b className="text-[var(--soft)]">{s.mySecret}</b></p></div>
+            <p className="text-[28px] font-black tracking-tight tabular-nums">{lo} <span className="text-[15px] font-medium text-[var(--faint)]">and</span> {hi}</p>
+            <div className="relative mt-2 h-3 rounded-full bg-[#f1ecfa]">
+              <motion.div className="absolute inset-y-0 rounded-full" style={{ background: "linear-gradient(90deg,#8b5cf6,#e0577a)" }} animate={{ left: `${lo - 1}%`, width: `${Math.max(1.5, hi - lo + 1)}%` }} transition={spring} />
             </div>
             <div className="mt-1 flex justify-between text-[11px] text-[var(--faint)]"><span>1</span><span>100</span></div>
           </div>
-          {myLast && <p className="mt-3 text-center text-[14.5px] font-semibold">Your last guess {myLast.n}: <span className="text-[#7b5cc4]">{hintText(myLast.hint)}</span></p>}
+          {myLast && (
+            <motion.div key={s.guesses.length} initial={{ scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={spring} className={`mx-auto mt-3 w-fit rounded-full px-4 py-1.5 text-[14px] font-bold ${HINT[myLast.hint].cls}`}>
+              {myLast.n}? {myLast.hint === "higher" ? "Go higher ↑" : "Go lower ↓"}
+            </motion.div>
+          )}
           {myTurn ? (
-            <div className="mt-3"><p className="text-[15px] font-semibold">Your turn: guess {them}&apos;s number</p>{pad}</div>
+            <div className="mt-3"><p className="text-[15.5px] font-bold">Your turn: guess {them}&apos;s number</p>{pad}</div>
           ) : (
-            <p className="mt-4 rounded-[16px] bg-[var(--sunk)] px-4 py-3 text-center text-[14px] text-[var(--soft)]">{them} is guessing your number…{g.live ? "" : " We'll tell you when it's your turn."}</p>
+            <p className="mt-4 rounded-[18px] bg-[#f3effb] px-4 py-3 text-center text-[14px] text-[#5b3f8f]">🤔 {them} is guessing your number…{g.live ? "" : " We'll tell you when it's your turn."}</p>
           )}
         </div>
       )}
@@ -528,11 +605,11 @@ function SecretRoom({ g, me, busy, name, onMove, onRematch }: { g: Played; me: P
           <ul className="space-y-1.5">
             <AnimatePresence initial={false}>
               {[...s.guesses].reverse().map((x, i) => (
-                <motion.li key={s.guesses.length - i} layout initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-2.5 rounded-[14px] bg-white px-3 py-2 ring-1 ring-[var(--line)]">
-                  {person(x.by) ? <Avatar p={person(x.by)!} size={26} /> : null}
-                  <span className="flex-1 text-[13.5px] text-[var(--soft)]">{x.by === me.id ? "You" : them} guessed</span>
-                  <span className="w-9 text-right text-[17px] font-bold">{x.n}</span>
-                  <span className={`w-[104px] text-right text-[13px] font-semibold ${x.hint === "right" ? "text-[var(--brand)]" : "text-[#7b5cc4]"}`}>{hintText(x.hint)}</span>
+                <motion.li key={s.guesses.length - i} layout initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-2.5 rounded-[16px] bg-white px-3 py-2 ring-1 ring-[var(--line)]">
+                  {person(x.by) ? <Avatar p={person(x.by)!} size={28} /> : null}
+                  <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{x.by === me.id ? "You" : them}</span>
+                  <span className="grid h-8 min-w-[46px] place-items-center rounded-[10px] bg-[#f5f2fb] px-2 text-[17px] font-black tabular-nums">{x.n}</span>
+                  <span className={`w-[92px] rounded-full py-1 text-center text-[12.5px] font-bold ${HINT[x.hint].cls}`}>{HINT[x.hint].t}</span>
                 </motion.li>
               ))}
             </AnimatePresence>

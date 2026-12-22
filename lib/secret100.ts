@@ -83,8 +83,8 @@ export async function lockSecret(g: Game, meId: string, raw: unknown) {
       const other = open.players.find((p) => p !== meId)!;
       const goesFirst = open.players[0] === other;
       await pushTo([other], goesFirst
-        ? { title: "🤫 Secret100: you go first", body: `Both numbers are locked. Guess ${await nameOf(meId)}'s number!`, url: link(g), tag: `game-${g.id}` }
-        : { title: "🤫 Secret100 has started", body: `Both numbers are locked. ${await nameOf(meId)} guesses first.`, url: link(g), tag: `game-${g.id}` });
+        ? { title: "❓ Secret100: you go first", body: `Both numbers are locked. Guess ${await nameOf(meId)}'s number!`, url: link(g), tag: `game-${g.id}` }
+        : { title: "❓ Secret100 has started", body: `Both numbers are locked. ${await nameOf(meId)} guesses first.`, url: link(g), tag: `game-${g.id}` });
     }
   }
   return { ok: true };
@@ -111,9 +111,9 @@ export async function guessSecret(g: Game, meId: string, raw: unknown) {
     await db.update(games).set({ phase: "done", doneAt: new Date() }).where(eq(games.id, g.id));
     await db.update(gamePlays).set({ finishedAt: new Date() }).where(and(eq(gamePlays.gameId, g.id), eq(gamePlays.userId, meId)));
     const tries = Math.floor(g.step / 2) + 1;
-    await pushTo([other], { title: `🤫 ${me} cracked your number`, body: `${secret} in ${tries} ${tries === 1 ? "guess" : "guesses"}. Rematch?`, url: link(g), tag: `game-${g.id}` });
+    await pushTo([other], { title: `❓ ${me} cracked your number`, body: `${secret} in ${tries} ${tries === 1 ? "guess" : "guesses"}. Rematch?`, url: link(g), tag: `game-${g.id}` });
   } else if (!g.live) {
-    await pushTo([other], { title: "🤫 Secret100: your turn", body: `${me} guessed ${n}. Your move!`, url: link(g), tag: `game-${g.id}` });
+    await pushTo([other], { title: "❓ Secret100: your turn", body: `${me} guessed ${n}. Your move!`, url: link(g), tag: `game-${g.id}` });
   }
   return { ok: true };
 }

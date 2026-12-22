@@ -96,10 +96,10 @@ export async function createGame(circleId: string, me: { id: string; name: strin
 async function startSecret(circleId: string, me: { id: string; name: string | null }, others: string[], live: boolean): Promise<Game | Err> {
   if (others.length !== 1) return { error: "Pick one person to challenge." };
   const players = Math.random() < 0.5 ? [me.id, others[0]] : [others[0], me.id];
-  const [g] = await db.insert(games).values({ circleId, createdBy: me.id, kind: "secret", title: "Secret100", emoji: "🤫", questions: [], players, live, phase: "setup" }).returning();
+  const [g] = await db.insert(games).values({ circleId, createdBy: me.id, kind: "secret", title: "Secret100", emoji: "❓", questions: [], players, live, phase: "setup" }).returning();
   const who = firstName(me.name);
   await pushTo(others, {
-    title: live ? `⚡ ${who} challenged you to Secret100` : `🤫 ${who} challenged you to Secret100`,
+    title: live ? `⚡ ${who} challenged you to Secret100` : `❓ ${who} challenged you to Secret100`,
     body: live ? "Join now: lock in your secret number" : "Lock in your secret number (1 to 100) and start guessing",
     url: `/?c=${circleId}&tab=games&game=${g.id}`,
     tag: `game-${g.id}`,
