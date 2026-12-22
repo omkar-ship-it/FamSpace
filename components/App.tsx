@@ -1,12 +1,13 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { Bell, CalendarDays, ChevronDown, HandHeart, LogOut, Map as MapIcon, MapPinOff, Phone, Sparkles, Users, Camera, Share, Check, Plus } from "lucide-react";
+import { Bell, CalendarDays, ChevronDown, Gamepad2, HandHeart, LogOut, Map as MapIcon, MapPinOff, Phone, Sparkles, Users, Camera, Share, Check, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ago, first, prefetch, type Notice, type Person, upload, usePoll, useAreaName, type CircleState, type CircleSummary, type Me, type Member } from "./client";
 import { Welcome, Profile, CircleSetup } from "./Auth";
 import { MapTab } from "./MapTab";
 import { Space } from "./Space";
+import { GamesTab, gameWaiting, useGame } from "./Game";
 import { CircleTab } from "./CircleTab";
 import { enablePush, isInstalled, isIos, pushState, useSharing, type Pos } from "./sharing";
 import { Avatar, Sheet, Spinner, Toasts, spring, useToast } from "./ui";
@@ -17,7 +18,7 @@ import { BuzzOverlay, LoveSheet } from "./Delight";
 import { CalendarTab, TodayStrip, type Plan } from "./Calendar";
 
 type MeData = { me: Me | null; circles?: CircleSummary[]; testMode: boolean };
-type Tab = "map" | "space" | "calendar" | "circle";
+type Tab = "map" | "space" | "games" | "calendar" | "circle";
 
 const store = {
   get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -331,7 +332,7 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
     const saved = store.get("sf_circle");
     return [q, saved].find((x) => x && circles.some((c) => c.id === x)) ?? circles[0].id;
   });
-  const [tab, setTab] = useState<Tab>(() => { const t = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tab") : null; return t === "space" || t === "calendar" ? t : "map"; });
+  const [tab, setTab] = useState<Tab>(() => { const t = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tab") : null; return t === "space" || t === "calendar" || t === "games" ? t : "map"; });
   const [focusEvent, setFocusEvent] = useState<string | null>(() => (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("event") : null));
   const [preset, setPreset] = useState<{ unlock: Date; text: string; n: number } | null>(null);
   const [sheet, setSheet] = useState<"me" | "checkin" | "switch" | null>(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("checkin") ? "checkin" : null));
@@ -354,6 +355,7 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
     if (u.searchParams.get("tab") === "calendar") { setTab("calendar"); setFocusEvent(u.searchParams.get("event")); return; }
     if (n.postId && n.kind !== "sos" && n.kind !== "safe") { setTab("space"); setFocusPost(n.postId); return; }
     if (u.searchParams.get("tab") === "space") { setTab("space"); return; }
+    if (u.searchParams.get("tab") === "games") { setTab("games"); return; }
     setTab("map");
     if (n.actor) setFocus(n.actor.id);
   };
@@ -428,6 +430,8 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
 
   const unreadElsewhere = circles.filter((c) => c.id !== current.id).reduce((n, c) => n + c.unread, 0);
   const unreadHere = tab === "space" ? 0 : current.unread;
+  const { data: game } = useGame(current.id);
+  const gameDot = tab !== "games" && gameWaiting(game) ? 1 : 0;
 
   const sos = async () => {
     setFiring(true);
@@ -461,7 +465,8 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
             </span>
           </div>
         </div>
-        {tab === "space" && <Space preset={preset} onPresetUsed={() => setPreset(null)} onCheckin={() => setSheet("checkin")} state={state} me={meMember} refreshKey={postKey} bell={inbox.bell()} focusPost={focusPost} onFocused={() => setFocusPost(null)} />}
+        {tab === "games" && <GamesTab state={state} me={meMember} bell={inbox.bell()} />}
+        {tab === "space" && <Space onGames={() => setTab("games")} preset={preset} onPresetUsed={() => setPreset(null)} onCheckin={() => setSheet("checkin")} state={state} me={meMember} refreshKey={postKey} bell={inbox.bell()} focusPost={focusPost} onFocused={() => setFocusPost(null)} />}
         {tab === "calendar" && (
           <CalendarTab
             state={state}
@@ -486,9 +491,9 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
 
       <nav className="relative z-30 flex flex-none justify-center border-t border-[var(--line)] bg-[var(--bg)]/95 px-2 pb-[max(env(safe-area-inset-bottom),8px)] pt-1.5 backdrop-blur">
         <div className="flex w-full max-w-[460px]">
-          {([["map", "Map", MapIcon, 0], ["space", "Space", Sparkles, unreadHere], ["calendar", "Calendar", CalendarDays, 0], ["circle", "Circle", Users, 0]] as const).map(([t, label, Icon, n]) => (
+          {([["map", "Map", MapIcon, 0], ["space", "Space", Sparkles, unreadHere], ["games", "Games", Gamepad2, gameDot], ["calendar", "Calendar", CalendarDays, 0], ["circle", "Circle", Users, 0]] as const).map(([t, label, Icon, n]) => (
             <button key={t} type="button" onClick={() => { setTab(t); if (t === "space") reload(); if (t === "calendar") refreshPlans(); }} aria-current={tab === t ? "page" : undefined} aria-label={n ? `${label}, ${n} new` : label} className="press relative flex min-h-[54px] flex-1 flex-col items-center justify-center gap-0.5 text-[12.5px] font-semibold" style={{ color: tab === t ? "var(--brand)" : "var(--faint)" }}>
-              <span className="relative grid h-8 w-16 place-items-center rounded-full transition-colors" style={{ background: tab === t ? "var(--brand-soft)" : "transparent" }}>
+              <span className="relative grid h-8 w-14 place-items-center rounded-full transition-colors" style={{ background: tab === t ? "var(--brand-soft)" : "transparent" }}>
                 <Icon size={21} strokeWidth={tab === t ? 2.4 : 2} />
                 {n > 0 && <span className="num absolute right-2 top-0 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[var(--warm)] px-1 text-[11px] font-bold text-white">{n}</span>}
               </span>

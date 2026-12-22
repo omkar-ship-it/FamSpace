@@ -169,7 +169,7 @@ export async function playDrop(circleId: string, me: { id: string; name: string 
       await pushCircle(circleId, me.id, {
         title: `${info.emoji} ${info.name}`,
         body: "🎉 Everyone played today's game. See what everyone said!",
-        url: `/?c=${circleId}&tab=space`,
+        url: `/?c=${circleId}&tab=games`,
         tag: `game-${circleId}`,
         note: { kind: "game", circleId, actorId: me.id, text: `finished today's game. Everyone's in, see the answers` },
       });
@@ -194,7 +194,7 @@ export async function morningDrops() {
     const [mark] = await db.update(gameDrops).set({ notifiedAt: new Date() }).where(and(eq(gameDrops.id, drop.id), isNull(gameDrops.notifiedAt))).returning();
     if (!mark) continue;
     const info = await circleInfo(r.c);
-    await pushTo(info.members, { title: `${info.emoji} ${info.name}`, body: "☀️ Today's 3 questions are here. Play to see everyone's answers.", url: `/?c=${r.c}&tab=space`, tag: `game-${r.c}` });
+    await pushTo(info.members, { title: `${info.emoji} ${info.name}`, body: "☀️ Today's 3 questions are here. Play to see everyone's answers.", url: `/?c=${r.c}&tab=games`, tag: `game-${r.c}` });
     told++;
   }
   return { day, circles: rows.length, told };

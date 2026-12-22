@@ -7,7 +7,7 @@ import { Burst, DropBanner, SealedDrop, audienceLabel, opensAt } from "./Delight
 import { LiveBars, VoiceNote, canRecord, mmss, useRecorder, MAX_SECONDS } from "./Voice";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { SnapshotCard, screenSnap } from "./Screen";
-import { GameCard } from "./Game";
+import { GameTeaser } from "./Game";
 import { ago, api, clock, dayLabel, first, upload, useNow, usePoll, type CircleState, type Member, type Person, type Post } from "./client";
 import { Avatar, Sheet, Spinner, spring, useToast } from "./ui";
 
@@ -589,7 +589,7 @@ function Thread({ p, me, onClose, onReact, onReply, onDelete }: { p: Post | null
 
 /* ------------------------------------------------------------------ space */
 
-export function Space({ state, me, refreshKey, bell, focusPost, onFocused, onCheckin, preset, onPresetUsed }: { state: CircleState; me: Person; refreshKey: number; bell?: React.ReactNode; focusPost?: string | null; onFocused?: () => void; onCheckin?: () => void; preset?: { unlock: Date; text: string; n: number } | null; onPresetUsed?: () => void }) {
+export function Space({ state, me, refreshKey, bell, focusPost, onFocused, onCheckin, preset, onPresetUsed, onGames }: { state: CircleState; me: Person; refreshKey: number; bell?: React.ReactNode; focusPost?: string | null; onFocused?: () => void; onCheckin?: () => void; preset?: { unlock: Date; text: string; n: number } | null; onPresetUsed?: () => void; onGames?: () => void }) {
   const say = useToast();
   type Compose = { prompt: string | null; text: string; photo: string | null; n: number; start?: ComposeStart; unlock?: Date | null };
   const [compose, setComposeState] = useState<Compose>({ prompt: null, text: "", photo: null, n: 0 });
@@ -805,7 +805,7 @@ export function Space({ state, me, refreshKey, bell, focusPost, onFocused, onChe
 
       <div className="mx-auto max-w-[620px] px-3 pb-28 pt-3">
 
-        <GameCard state={state} me={me} />
+        {onGames && <GameTeaser state={state} onOpen={onGames} />}
 
         {!data && (
           <div className="space-y-2.5" aria-label="Loading">

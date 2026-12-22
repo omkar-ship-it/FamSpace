@@ -15,9 +15,60 @@ import { joinNames, pickTally, sameAs, whoTally, type Game, type GameQuestion } 
 type Members = CircleState["members"];
 const LABEL: Record<GameQuestion["kind"], string> = { pick: "Pick one", who: "Who's it going to be?", say: "In your own words" };
 
+/** Today's Game for a circle, shared by the Games tab, the Space teaser and the tab badge. */
+export const useGame = (circleId: string) => usePoll<Game>(`/api/circles/${circleId}/game`, 60_000);
+/** Today's game is out and you haven't played. */
+export const gameWaiting = (g: Game | null) => Boolean(g?.drop && !g.drop.mine);
+
+/** The Games tab: Today's Game, and what's coming. */
+export function GamesTab({ state, me, bell }: { state: CircleState; me: Person; bell?: React.ReactNode }) {
+  return (
+    <div className="scroll h-full">
+      <header className="sticky top-0 z-20 border-b border-[var(--line)]/70 bg-[var(--bg)]/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-[620px] items-center gap-3 px-5 pb-3 pt-[max(env(safe-area-inset-top),14px)]">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.03em]">Games</h1>
+            <p className="truncate text-[13.5px] text-[var(--soft)]">{state.circle.emoji} {state.circle.name} · play together, every day</p>
+          </div>
+          {bell}
+        </div>
+      </header>
+      <div className="mx-auto max-w-[620px] px-3 pb-28 pt-3">
+        <GameCard state={state} me={me} />
+        <h2 className="mb-2.5 mt-7 px-1.5 text-[12px] font-semibold uppercase tracking-[0.09em] text-[var(--faint)]">Coming soon</h2>
+        <div className="grid grid-cols-2 gap-2.5">
+          {[["✍️", "Make your own quiz", "How well do they know you?"], ["🪔", "Festival packs", "Special games for festivals"], ["⚡", "Play live together", "Everyone at once, at dinner"], ["🧠", "Family trivia", "Your family's own story"]].map(([e, t, sub]) => (
+            <div key={t} className="rounded-[20px] bg-white/70 p-3.5 ring-1 ring-[var(--line)]">
+              <span className="text-[24px]">{e}</span>
+              <p className="mt-1.5 text-[14px] font-semibold leading-tight">{t}</p>
+              <p className="mt-0.5 text-[12.5px] leading-snug text-[var(--faint)]">{sub}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** One line in Space that leads to the Games tab. */
+export function GameTeaser({ state, onOpen }: { state: CircleState; onOpen: () => void }) {
+  const { data: g } = useGame(state.circle.id);
+  const d = g?.drop;
+  if (!d) return null;
+  const line = !d.mine ? `3 questions waiting · ${d.played.length} of ${state.members.length} played` : d.revealed ? "Everyone played · see the answers" : `You're in · ${d.played.length} of ${state.members.length} played`;
+  return (
+    <button type="button" onClick={onOpen} className="press mb-3 flex w-full items-center gap-3 rounded-[20px] bg-white px-4 py-3 text-left ring-1 ring-[rgba(22,32,27,.06)]">
+      <span className="grid h-10 w-10 flex-none place-items-center rounded-[14px] text-[20px]" style={{ background: "linear-gradient(135deg,#fde3cf,#f8d0dc)" }}>{d.revealed && d.mine ? "🎉" : "🎲"}</span>
+      <span className="min-w-0 flex-1"><span className="block text-[15px] font-semibold">Today&apos;s Game</span><span className="block truncate text-[13px] text-[var(--soft)]">{line}</span></span>
+      <span className="text-[14px] font-semibold text-[var(--brand)]">{!d.mine ? "Play" : "Open"}</span>
+      <ChevronRight size={16} className="text-[var(--brand)]" />
+    </button>
+  );
+}
+
 export function GameCard({ state, me }: { state: CircleState; me: Person }) {
   const url = `/api/circles/${state.circle.id}/game`;
-  const { data: g, setData, refresh } = usePoll<Game>(url, 60_000);
+  const { data: g, setData, refresh } = useGame(state.circle.id);
   const [playing, setPlaying] = useState(false);
   const [typeOpen, setTypeOpen] = useState(false);
   if (!g) return null;
