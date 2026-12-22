@@ -31,7 +31,30 @@ FamCircle gets opened when people are worried (location, SOS). The Game Room giv
 - **Family content:** warm and fun, fine for a 10-year-old and a grandparent to see.
 - **Couple content:** warm, playful, a little flirty; **never explicit**. Explicit content would push the app's store age rating to 18+ and clash with families and shared phones.
 
-## 3. Make your own game: phase 2, not in the first version
+## Phase 2 (built 2026-12-22)
+- **Today's Game:** answers sit behind a "See answers" button instead of showing on the card.
+- **Make a quiz:**
+  - up to 10 questions, each with 2–4 answers and the right one marked;
+  - the maker picks the players and doesn't play;
+  - one point per right answer.
+- **Festival packs:** New Year only so far (`lib/gamePacks.ts`). A mix of fun and scored questions.
+- **Family trivia** (`lib/trivia.ts`):
+  - built from the calendar's yearly birthdays and anniversaries that the whole circle can see, plus family facts members add;
+  - a fact's answer is visible only to whoever added it;
+  - never uses location, screen time or drives.
+- **Live play:**
+  - host-led, inside the circle only;
+  - the host opens a lobby, players join, and the host starts;
+  - each question is open for 20 s, or until everyone in the room has answered;
+  - after each question, everyone sees the answers and the scores (100 points for a right answer, plus up to 50 for speed);
+  - the host taps Next; final scores at the end.
+- **Visibility:** each game is seen only by its starter and players.
+- **Database:** tables `games`, `game_plays`, `trivia_facts` (migration 0014).
+- **Code:**
+  - website: `lib/games.ts`, `app/api/games/*`, `components/Games.tsx`;
+  - app: `src/components/Games.tsx`.
+
+## 3. Make your own game (original phase 2 notes)
 Voting games (this or that, would you rather, who's most likely) are covered by **polls in Space** (next to surprise), so the game room needs no vote format. What remains is a make-your-own **quiz**, planned for phase 2:
 - Write quiz questions (e.g. "How well do you know Amma?").
 - **Choose who plays:** Everyone, or pick faces from the circle (recent groups as one-tap shortcuts).

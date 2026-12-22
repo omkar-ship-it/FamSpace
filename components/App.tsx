@@ -7,7 +7,8 @@ import { api, ago, first, prefetch, type Notice, type Person, upload, usePoll, u
 import { Welcome, Profile, CircleSetup } from "./Auth";
 import { MapTab } from "./MapTab";
 import { Space } from "./Space";
-import { GamesTab, gameWaiting, useGame } from "./Game";
+import { gameWaiting, useGame } from "./Game";
+import { GamesTab } from "./Games";
 import { CircleTab } from "./CircleTab";
 import { enablePush, isInstalled, isIos, pushState, useSharing, type Pos } from "./sharing";
 import { Avatar, Sheet, Spinner, Toasts, spring, useToast } from "./ui";
@@ -339,6 +340,7 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
   const [focus, setFocus] = useState<string | null>(null);
   const [focusPost, setFocusPost] = useState<string | null>(() => (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("post") : null));
   const [postKey, setPostKey] = useState(0);
+  const [focusGame, setFocusGame] = useState<string | null>(() => (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("game") : null));
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { if (!circles.some((c) => c.id === cid)) setCid(circles[0].id); }, [circles, cid]);
@@ -355,7 +357,7 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
     if (u.searchParams.get("tab") === "calendar") { setTab("calendar"); setFocusEvent(u.searchParams.get("event")); return; }
     if (n.postId && n.kind !== "sos" && n.kind !== "safe") { setTab("space"); setFocusPost(n.postId); return; }
     if (u.searchParams.get("tab") === "space") { setTab("space"); return; }
-    if (u.searchParams.get("tab") === "games") { setTab("games"); return; }
+    if (u.searchParams.get("tab") === "games") { setTab("games"); setFocusGame(u.searchParams.get("game")); return; }
     setTab("map");
     if (n.actor) setFocus(n.actor.id);
   };
@@ -465,7 +467,7 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
             </span>
           </div>
         </div>
-        {tab === "games" && <GamesTab state={state} me={meMember} bell={inbox.bell()} />}
+        {tab === "games" && <GamesTab state={state} me={meMember} bell={inbox.bell()} focusGame={focusGame} onFocused={() => setFocusGame(null)} />}
         {tab === "space" && <Space onGames={() => setTab("games")} preset={preset} onPresetUsed={() => setPreset(null)} onCheckin={() => setSheet("checkin")} state={state} me={meMember} refreshKey={postKey} bell={inbox.bell()} focusPost={focusPost} onFocused={() => setFocusPost(null)} />}
         {tab === "calendar" && (
           <CalendarTab

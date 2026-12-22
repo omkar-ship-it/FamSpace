@@ -378,3 +378,59 @@ export const gameAnswers = pgTable(
   },
   (t) => [primaryKey({ columns: [t.dropId, t.userId] })]
 );
+
+/**
+ * A game someone starts for chosen people in the circle: their own quiz, a
+ * festival pack, or family trivia. Played in their own time, or live (the
+ * host moves everyone through the questions together).
+ */
+export type GameQ = { text: string; kind: "pick" | "who" | "say"; options?: string[]; answer?: number };
+export const games = pgTable(
+  "games",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    circleId: uuid("circle_id").notNull().references(() => circles.id, { onDelete: "cascade" }),
+    createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    emoji: text("emoji").notNull().default("🎲"),
+    questions: jsonb("questions").$type<GameQ[]>().notNull(),
+    players: jsonb("players").$type<string[]>().notNull(),
+    live: boolean("live").notNull().default(false),
+    /** Live: "lobby", "question" (step = which), "done". In your own time: "open" or "done". */
+    phase: text("phase").notNull().default("open"),
+    step: integer("step").notNull().default(0),
+    stepAt: timestamp("step_at", { withTimezone: true }),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("games_circle_idx").on(t.circleId, t.createdAt)]
+);
+
+/** One player's answers to a game; each { v, ms } (ms: how fast, live only), null until answered. */
+export const gamePlays = pgTable(
+  "game_plays",
+  {
+    gameId: uuid("game_id").notNull().references(() => games.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    answers: jsonb("answers").$type<({ v: string; ms?: number } | null)[]>().notNull(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.gameId, t.userId] })]
+);
+
+/** Family facts for trivia: a question about the family, its answer, and a few wrong answers. */
+export const triviaFacts = pgTable(
+  "trivia_facts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    circleId: uuid("circle_id").notNull().references(() => circles.id, { onDelete: "cascade" }),
+    createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "cascade" }),
+    question: text("question").notNull(),
+    answer: text("answer").notNull(),
+    wrong: jsonb("wrong").$type<string[]>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("trivia_facts_circle_idx").on(t.circleId)]
+);

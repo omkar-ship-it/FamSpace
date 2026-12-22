@@ -1,0 +1,436 @@
+"use client";
+
+/**
+ * The Games tab on the website: Today's Game, games to start together (make a
+ * quiz, festival packs, family trivia, play live), and your games. Mirrors the
+ * app's src/components/Games.tsx.
+ */
+import { AnimatePresence, motion } from "framer-motion";
+import { Check, Plus, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { api, first, usePoll, type CircleState, type Person } from "./client";
+import { Avatar, Sheet, spring, useToast } from "./ui";
+import { Ask, GameCard, Reveal, Stepper } from "./Game";
+import type { GameRow, GamesHub, Played } from "@/lib/gameKinds";
+
+type Start = { kind: "quiz" | "pack" | "trivia"; pack?: string; title?: string; emoji?: string; questions?: Draft[]; live: boolean };
+type Draft = { text: string; options: string[]; answer: number | null };
+type Flow = null | { t: "quiz"; live: boolean } | { t: "trivia"; live: boolean } | { t: "live" } | { t: "start"; start: Start };
+
+const STATUS: Record<GameRow["status"], { label: string; tone: string }> = {
+  "your-turn": { label: "Your turn", tone: "var(--brand)" },
+  waiting: { label: "Waiting", tone: "var(--faint)" },
+  results: { label: "Results", tone: "#c2621a" },
+  lobby: { label: "Live · join now", tone: "#e0577a" },
+  live: { label: "Live now", tone: "#e0577a" },
+};
+
+export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: CircleState; me: Person; bell?: React.ReactNode; focusGame?: string | null; onFocused?: () => void }) {
+  const { data: hub, refresh } = usePoll<GamesHub>(`/api/circles/${state.circle.id}/games`, 20_000);
+  const [flow, setFlow] = useState<Flow>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusGame) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setOpen(focusGame);
+    onFocused?.();
+  }, [focusGame, onFocused]);
+  const pack = hub?.packs[0];
+  const triviaReady = (hub?.trivia.calendar ?? 0) + (hub?.trivia.facts ?? 0);
+  const tiles = [
+    { e: "✍️", t: "Make a quiz", sub: "How well do they know you?", go: () => setFlow({ t: "quiz", live: false }) },
+    { e: pack?.emoji ?? "🎆", t: pack?.title ?? "Festival pack", sub: pack?.blurb ?? "", go: () => pack && setFlow({ t: "start", start: { kind: "pack", pack: pack.id, title: pack.title, emoji: pack.emoji, live: false } }) },
+    { e: "🧠", t: "Family trivia", sub: triviaReady ? `${triviaReady} questions about your family` : "Questions about your family", go: () => setFlow({ t: "trivia", live: false }) },
+    { e: "⚡", t: "Play live", sub: "Everyone at once, right now", go: () => setFlow({ t: "live" }) },
+  ];
+  return (
+    <div className="scroll h-full">
+      <header className="sticky top-0 z-20 border-b border-[var(--line)]/70 bg-[var(--bg)]/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-[620px] items-center gap-3 px-5 pb-3 pt-[max(env(safe-area-inset-top),14px)]">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.03em]">Games</h1>
+            <p className="truncate text-[13.5px] text-[var(--soft)]">{state.circle.emoji} {state.circle.name} · play together, every day</p>
+          </div>
+          {bell}
+        </div>
+      </header>
+      <div className="mx-auto max-w-[620px] px-3 pb-28 pt-3">
+        <GameCard state={state} me={me} />
+
+        <h2 className="mb-2.5 mt-7 px-1.5 text-[12px] font-semibold uppercase tracking-[0.09em] text-[var(--faint)]">Play together</h2>
+        <div className="grid grid-cols-2 gap-2.5">
+          {tiles.map((x) => (
+            <button key={x.t} type="button" onClick={x.go} className="press rounded-[20px] bg-white p-3.5 text-left ring-1 ring-[rgba(22,32,27,.06)]">
+              <span className="text-[26px]">{x.e}</span>
+              <p className="mt-1.5 text-[14.5px] font-semibold leading-tight">{x.t}</p>
+              <p className="mt-0.5 text-[12.5px] leading-snug text-[var(--soft)]">{x.sub}</p>
+            </button>
+          ))}
+        </div>
+
+        {hub && hub.games.length > 0 && (
+          <>
+            <h2 className="mb-2.5 mt-7 px-1.5 text-[12px] font-semibold uppercase tracking-[0.09em] text-[var(--faint)]">Your games</h2>
+            <ul className="overflow-hidden rounded-[22px] bg-white ring-1 ring-[rgba(22,32,27,.06)]">
+              {hub.games.map((g, i) => (
+                <li key={g.id} className={i ? "border-t border-[var(--line)]" : ""}>
+                  <button type="button" onClick={() => setOpen(g.id)} className="press flex w-full items-center gap-3 px-4 py-3 text-left">
+                    <span className="grid h-10 w-10 flex-none place-items-center rounded-[13px] bg-[var(--sunk)] text-[20px]">{g.emoji}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[15px] font-semibold">{g.title}</span>
+                      <span className="block text-[12.5px] text-[var(--soft)]">{g.createdBy === me.id ? "You started it" : `From ${first(state.members.find((m) => m.id === g.createdBy)?.name)}`} · {g.live ? "live" : `${g.finished} of ${g.players} played`}</span>
+                    </span>
+                    <span className="text-[12.5px] font-semibold" style={{ color: STATUS[g.status].tone }}>{STATUS[g.status].label}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+
+      <QuizSheet open={flow?.t === "quiz"} onClose={() => setFlow(null)} onNext={(title, questions) => setFlow({ t: "start", start: { kind: "quiz", title, emoji: "✍️", questions, live: flow?.t === "quiz" && flow.live } })} />
+      <TriviaSheet open={flow?.t === "trivia"} onClose={() => setFlow(null)} circleId={state.circle.id} hub={hub} onChanged={refresh} onNext={() => setFlow({ t: "start", start: { kind: "trivia", title: "Family trivia", emoji: "🧠", live: flow?.t === "trivia" && flow.live } })} />
+      <Sheet open={flow?.t === "live"} onClose={() => setFlow(null)} title="Play live">
+        <p className="pb-3 text-[14px] leading-snug text-[var(--soft)]">Everyone plays at the same time on their own phone, 20 seconds a question, scores after each one. What shall we play?</p>
+        <div className="space-y-2 pb-2">
+          {[
+            ...(pack ? [{ e: pack.emoji, t: pack.title, go: () => setFlow({ t: "start", start: { kind: "pack", pack: pack.id, title: pack.title, emoji: pack.emoji, live: true } }) }] : []),
+            { e: "🧠", t: "Family trivia", go: () => setFlow({ t: "trivia", live: true }) },
+            { e: "✍️", t: "Make a quiz first", go: () => setFlow({ t: "quiz", live: true }) },
+          ].map((x) => (
+            <button key={x.t} type="button" onClick={x.go} className="press flex w-full items-center gap-3 rounded-[18px] bg-white px-4 py-3.5 text-left ring-1 ring-[var(--line)]">
+              <span className="text-[24px]">{x.e}</span><span className="flex-1 text-[15.5px] font-semibold">{x.t}</span>
+            </button>
+          ))}
+        </div>
+      </Sheet>
+      <StartSheet open={flow?.t === "start"} start={flow?.t === "start" ? flow.start : null} onClose={() => setFlow(null)} state={state} me={me} onStarted={(id) => { setFlow(null); refresh(); setOpen(id); }} />
+      <GameSheet id={open} me={me} onClose={() => { setOpen(null); refresh(); }} />
+    </div>
+  );
+}
+
+/** Write a quiz: up to 10 questions, 2–4 answers, tap the right one. */
+function QuizSheet({ open, onClose, onNext }: { open: boolean; onClose: () => void; onNext: (title: string, q: Draft[]) => void }) {
+  const say = useToast();
+  const blank = (): Draft => ({ text: "", options: ["", ""], answer: null });
+  const [title, setTitle] = useState("");
+  const [qs, setQs] = useState<Draft[]>([blank()]);
+  const set = (i: number, d: Partial<Draft>) => setQs((x) => x.map((q, k) => (k === i ? { ...q, ...d } : q)));
+  const next = () => {
+    const ready = qs.filter((q) => q.text.trim() || q.options.some((o) => o.trim()));
+    for (const [i, q] of ready.entries()) {
+      if (!q.text.trim()) return say(`Question ${i + 1} needs words.`);
+      if (q.options.filter((o) => o.trim()).length < 2) return say(`Question ${i + 1} needs at least 2 answers.`);
+      if (q.answer === null || !q.options[q.answer]?.trim()) return say(`Tap the right answer for question ${i + 1}.`);
+    }
+    if (!ready.length) return say("Add a question.");
+    onNext(title.trim(), ready.map((q) => { const opts = q.options.map((o) => o.trim()); const kept = opts.filter(Boolean); return { text: q.text.trim(), options: kept, answer: kept.indexOf(opts[q.answer!]) }; }));
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title="Make a quiz">
+      <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} placeholder="Name it, e.g. How well do you know me?" className="field w-full" />
+      <div className="mt-3 space-y-3">
+        {qs.map((q, i) => (
+          <div key={i} className="rounded-[20px] bg-white p-3.5 ring-1 ring-[var(--line)]">
+            <div className="flex items-center gap-2">
+              <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">Question {i + 1}</span>
+              <span className="flex-1" />
+              {qs.length > 1 && <button type="button" aria-label="Remove question" onClick={() => setQs((x) => x.filter((_, k) => k !== i))} className="press text-[var(--faint)]"><Trash2 size={16} /></button>}
+            </div>
+            <input value={q.text} onChange={(e) => set(i, { text: e.target.value })} maxLength={140} placeholder="e.g. What's my favourite sweet?" className="field mt-2 w-full" />
+            <div className="mt-2 space-y-1.5">
+              {q.options.map((o, k) => (
+                <div key={k} className="flex items-center gap-2">
+                  <button type="button" aria-label="Right answer" onClick={() => set(i, { answer: k })} className="press grid h-7 w-7 flex-none place-items-center rounded-full ring-2" style={{ background: q.answer === k ? "#2e9e6e" : "#fff", ["--tw-ring-color" as string]: q.answer === k ? "#2e9e6e" : "var(--line)" }}>{q.answer === k && <Check size={15} className="text-white" strokeWidth={3} />}</button>
+                  <input value={o} onChange={(e) => set(i, { options: q.options.map((x, n) => (n === k ? e.target.value : x)) })} maxLength={60} placeholder={`Answer ${k + 1}`} className="field min-w-0 flex-1 !py-2" />
+                  {q.options.length > 2 && <button type="button" aria-label="Remove answer" onClick={() => set(i, { options: q.options.filter((_, n) => n !== k), answer: q.answer === k ? null : q.answer !== null && q.answer > k ? q.answer - 1 : q.answer })} className="press text-[var(--faint)]"><X size={16} /></button>}
+                </div>
+              ))}
+              {q.options.length < 4 && <button type="button" onClick={() => set(i, { options: [...q.options, ""] })} className="press pl-9 text-[13px] font-medium text-[var(--brand)]">+ Add an answer</button>}
+            </div>
+            <p className="mt-1.5 pl-9 text-[12px] text-[var(--faint)]">Tap the circle next to the right answer.</p>
+          </div>
+        ))}
+      </div>
+      {qs.length < 10 && <button type="button" onClick={() => setQs((x) => [...x, blank()])} className="press mt-3 flex w-full items-center justify-center gap-1.5 rounded-[16px] py-3 text-[14.5px] font-semibold text-[var(--brand)] ring-1 ring-dashed ring-[var(--line)]"><Plus size={16} />Add a question</button>}
+      <button type="button" onClick={next} className="btn btn-primary mt-3 w-full">Next: choose who plays</button>
+    </Sheet>
+  );
+}
+
+/** Family trivia: what's ready, the facts, and adding one. */
+function TriviaSheet({ open, onClose, circleId, hub, onChanged, onNext }: { open: boolean; onClose: () => void; circleId: string; hub: GamesHub | null; onChanged: () => void; onNext: () => void }) {
+  const say = useToast();
+  const [facts, setFacts] = useState<{ id: string; question: string; mine: boolean; answer?: string }[] | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [q, setQ] = useState(""), [a, setA] = useState(""), [w, setW] = useState(["", "", ""]);
+  const load = useCallback(() => api<{ facts: typeof facts }>(`/api/circles/${circleId}/facts`).then((d) => setFacts(d.facts)).catch(() => {}), [circleId]);
+  useEffect(() => { if (open) load(); }, [open, load]);
+  const add = async () => {
+    try {
+      await api(`/api/circles/${circleId}/facts`, { body: { question: q, answer: a, wrong: w } });
+      say("Fact added"); setQ(""); setA(""); setW(["", "", ""]); setAdding(false); load(); onChanged();
+    } catch (e) { say((e as Error).message); }
+  };
+  const remove = async (id: string) => { await api(`/api/circles/${circleId}/facts/${id}`, { method: "DELETE" }).catch(() => {}); load(); onChanged(); };
+  const ready = (hub?.trivia.calendar ?? 0) + (facts?.length ?? hub?.trivia.facts ?? 0);
+  return (
+    <Sheet open={open} onClose={onClose} title="Family trivia">
+      <p className="text-[14px] leading-snug text-[var(--soft)]">Questions about your own family: birthdays and anniversaries from your calendar, and facts anyone adds. <b className="text-[var(--ink)]">{ready} ready.</b></p>
+      {adding ? (
+        <div className="mt-3 space-y-2 rounded-[20px] bg-white p-3.5 ring-1 ring-[var(--line)]">
+          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} maxLength={140} placeholder="Question, e.g. What was Nanna's first job?" className="field w-full" />
+          <input value={a} onChange={(e) => setA(e.target.value)} maxLength={60} placeholder="The right answer" className="field w-full" style={{ boxShadow: "inset 0 0 0 1.5px #2e9e6e" }} />
+          {w.map((x, i) => <input key={i} value={x} onChange={(e) => setW(w.map((y, k) => (k === i ? e.target.value : y)))} maxLength={60} placeholder={i ? "Another wrong answer (optional)" : "A wrong answer"} className="field w-full" />)}
+          <div className="flex gap-2 pt-1"><button type="button" onClick={() => setAdding(false)} className="btn btn-ghost flex-1">Cancel</button><button type="button" onClick={add} disabled={!q.trim() || !a.trim() || !w.some((x) => x.trim())} className="btn btn-primary flex-1">Add fact</button></div>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setAdding(true)} className="press mt-3 flex w-full items-center justify-center gap-1.5 rounded-[16px] bg-[var(--brand-soft)] py-3 text-[14.5px] font-semibold text-[var(--brand-ink)]"><Plus size={16} />Add a family fact</button>
+      )}
+      {facts && facts.length > 0 && (
+        <ul className="mt-3 overflow-hidden rounded-[18px] bg-white ring-1 ring-[var(--line)]">
+          {facts.map((f, i) => (
+            <li key={f.id} className={`flex items-center gap-2 px-3.5 py-2.5 ${i ? "border-t border-[var(--line)]" : ""}`}>
+              <span className="min-w-0 flex-1 text-[14px] leading-snug">{f.question}{f.mine && f.answer ? <span className="block text-[12px] text-[var(--faint)]">Answer: {f.answer}</span> : null}</span>
+              {f.mine && <button type="button" aria-label="Remove fact" onClick={() => remove(f.id)} className="press text-[var(--faint)]"><Trash2 size={15} /></button>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-2 text-[12.5px] leading-snug text-[var(--faint)]">Answers to facts stay hidden from everyone except whoever added them, so nobody&apos;s spoilt.</p>
+      <button type="button" onClick={onNext} disabled={ready < 3} className="btn btn-primary mt-3 w-full">{ready < 3 ? `Add ${3 - ready} more to play` : "Next: choose who plays"}</button>
+    </Sheet>
+  );
+}
+
+/** Who plays, and how: in their own time or live, right now. */
+function StartSheet({ open, start, onClose, state, me, onStarted }: { open: boolean; start: Start | null; onClose: () => void; state: CircleState; me: Person; onStarted: (id: string) => void }) {
+  const say = useToast();
+  const others = state.members.filter((m) => m.id !== me.id);
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const [live, setLive] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const chosen = picked ?? others.map((m) => m.id);
+  const isLive = live ?? start?.live ?? false;
+  const close = () => { setPicked(null); setLive(null); onClose(); };
+  const go = async () => {
+    if (!start) return;
+    setBusy(true);
+    try {
+      const r = await api<{ id: string }>(`/api/circles/${state.circle.id}/games`, { body: { kind: start.kind, pack: start.pack, title: start.title, questions: start.questions, players: chosen, live: isLive } });
+      say(isLive ? "Live game ready. Start when everyone's in." : "Sent! Everyone can play whenever they like.");
+      setPicked(null); setLive(null);
+      onStarted(r.id);
+    } catch (e) { say((e as Error).message); }
+    setBusy(false);
+  };
+  return (
+    <Sheet open={open} onClose={close} title={start ? `${start.emoji ?? ""} ${start.title ?? ""}`.trim() : "Start"}>
+      <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">Who plays</p>
+      <div className="mt-2 grid grid-cols-4 gap-2">
+        {others.map((m) => {
+          const on = chosen.includes(m.id);
+          return (
+            <button key={m.id} type="button" onClick={() => setPicked(on ? chosen.filter((x) => x !== m.id) : [...chosen, m.id])} className="press flex flex-col items-center gap-1 rounded-[16px] px-1 py-2" style={{ opacity: on ? 1 : 0.45 }}>
+              <span className="relative"><Avatar p={m} size={46} />{on && <span className="absolute -bottom-0.5 -right-0.5 grid h-5 w-5 place-items-center rounded-full bg-[var(--brand)] text-white ring-2 ring-[var(--bg)]"><Check size={12} strokeWidth={3} /></span>}</span>
+              <span className="max-w-full truncate text-[12.5px] font-medium">{first(m.name)}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-1 text-[12.5px] text-[var(--faint)]">{start?.kind === "quiz" ? "You made it, so you'll watch the answers come in." : "You play too."} Only the people picked see this game.</p>
+      <p className="mt-5 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">How</p>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        {[{ v: false, t: "Anytime", sub: "Everyone plays when they like" }, { v: true, t: "Live now ⚡", sub: "Together, 20 s a question" }].map((o) => (
+          <button key={o.t} type="button" onClick={() => setLive(o.v)} className="press rounded-[16px] bg-white px-3 py-3 text-left ring-1" style={{ ["--tw-ring-color" as string]: isLive === o.v ? "var(--brand)" : "var(--line)", boxShadow: isLive === o.v ? "inset 0 0 0 1.5px var(--brand)" : undefined }}>
+            <span className="block text-[14.5px] font-semibold">{o.t}</span><span className="block text-[12.5px] leading-snug text-[var(--soft)]">{o.sub}</span>
+          </button>
+        ))}
+      </div>
+      <button type="button" onClick={go} disabled={busy || !chosen.length} className="btn btn-primary mt-5 w-full">{busy ? "Starting…" : isLive ? "Open the live game" : `Send to ${chosen.length} ${chosen.length === 1 ? "person" : "people"}`}</button>
+    </Sheet>
+  );
+}
+
+/** One game: play it, wait, see results; or the live room. */
+function GameSheet({ id, me, onClose }: { id: string | null; me: Person; onClose: () => void }) {
+  const say = useToast();
+  const [g, setG] = useState<Played | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [offset, setOffset] = useState(0);
+  const take = useCallback((x: Played) => { setOffset(Date.parse(x.serverNow) - Date.now()); setG(x); }, []);
+  const load = useCallback(async () => { if (!id) return; await api<Played>(`/api/games/${id}`).then(take).catch((e) => { say((e as Error).message); onClose(); }); }, [id, take, say, onClose]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (!id) { setG(null); return; }
+    let stop = false;
+    (async () => {
+      const first = await api<Played>(`/api/games/${id}`).catch(() => null);
+      if (stop) return;
+      if (!first) { say("Game not found."); onClose(); return; }
+      // Live: you're in the room as soon as you open it.
+      if (first.live && first.players.includes(me.id) && !first.joined.includes(me.id) && first.phase !== "done") take(await api<Played>(`/api/games/${id}/join`, { body: {} }));
+      else take(first);
+    })();
+    return () => { stop = true; };
+  }, [id, me.id, take, say, onClose]);
+  // Live rooms refresh every second and a half; others every few seconds.
+  useEffect(() => {
+    if (!id || !g || g.phase === "done") return;
+    const t = window.setInterval(load, g.live ? 1500 : 5000);
+    return () => window.clearInterval(t);
+  }, [id, g, load]);
+  const name = (uid: string) => (uid === me.id ? "You" : first(g?.people.find((p) => p.id === uid)?.name ?? "Someone"));
+  const host = g?.createdBy === me.id;
+  const player = g ? g.players.includes(me.id) : false;
+  const remove = async () => { if (!g) return; await api(`/api/games/${g.id}`, { method: "DELETE" }).catch(() => {}); say("Game removed"); onClose(); };
+
+  const sendAll = async (answers: string[]) => {
+    if (!g) return;
+    setBusy(true);
+    try { const r = await api<{ game: Played }>(`/api/games/${g.id}/answer`, { body: { answers } }); take(r.game); say(r.game.phase === "done" ? "🎉 Everyone's in! See the results." : "Done! Results open when everyone has played."); } catch (e) { say((e as Error).message); }
+    setBusy(false);
+  };
+  const sendOne = async (v: string) => {
+    if (!g) return;
+    setBusy(true);
+    try { const r = await api<{ game: Played }>(`/api/games/${g.id}/answer`, { body: { i: g.step, v } }); take(r.game); navigator.vibrate?.(15); } catch (e) { say((e as Error).message); load(); }
+    setBusy(false);
+  };
+  const next = async () => { if (!g) return; setBusy(true); await api<Played>(`/api/games/${g.id}/next`, { body: {} }).then(take).catch((e) => say((e as Error).message)); setBusy(false); };
+
+  return (
+    <Sheet open={Boolean(id)} onClose={onClose} title={g ? `${g.emoji} ${g.title}` : "Game"}>
+      {!g ? <div className="h-40" /> : g.live ? (
+        <LiveRoom g={g} me={me} host={host} player={player} busy={busy} offset={offset} name={name} onAnswer={sendOne} onNext={next} />
+      ) : g.phase === "done" ? (
+        <Results g={g} me={me} name={name} />
+      ) : player && !g.mine ? (
+        <Stepper questions={g.questions} people={g.people} meId={me.id} busy={busy} onDone={sendAll} />
+      ) : (
+        <Waiting g={g} name={name} host={host} />
+      )}
+      {g && host && <button type="button" onClick={remove} className="press mt-6 flex w-full items-center justify-center gap-1.5 text-[13px] font-medium text-[var(--faint)]"><Trash2 size={14} />Remove this game</button>}
+    </Sheet>
+  );
+}
+
+function Waiting({ g, name, host }: { g: Played; name: (id: string) => string; host: boolean }) {
+  const left = g.players.filter((p) => !g.finished.includes(p));
+  return (
+    <div className="pt-1">
+      <p className="flex items-center gap-1.5 text-[15px] font-semibold text-[var(--brand)]"><Check size={17} />{host && g.kind === "quiz" ? "Your quiz is out" : "You're done!"}</p>
+      <p className="mt-1 text-[14px] leading-snug text-[var(--soft)]">Results open when everyone has played. Waiting for {left.map(name).join(", ")}.</p>
+      <div className="mt-4 flex flex-wrap gap-3">
+        {g.players.map((p) => { const who = g.people.find((x) => x.id === p); return who ? <span key={p} className="flex flex-col items-center gap-1" style={{ opacity: g.finished.includes(p) ? 1 : 0.45 }}><Avatar p={who} size={40} /><span className="text-[12px]">{g.finished.includes(p) ? "✓ " : ""}{name(p)}</span></span> : null; })}
+      </div>
+    </div>
+  );
+}
+
+function Scoreboard({ g, name, big = false }: { g: Played; name: (id: string) => string; big?: boolean }) {
+  if (!g.scored || !g.scores?.length) return null;
+  const medal = ["🥇", "🥈", "🥉"];
+  return (
+    <ol className={`overflow-hidden rounded-[18px] bg-white ring-1 ring-[var(--line)] ${big ? "" : "mt-3"}`}>
+      {g.scores.map((s, i) => { const who = g.people.find((p) => p.id === s.userId); return (
+        <motion.li key={s.userId} layout transition={spring} className={`flex items-center gap-3 px-3.5 py-2.5 ${i ? "border-t border-[var(--line)]" : ""}`}>
+          <span className="w-6 text-center text-[16px]">{s.score > 0 && i < 3 ? medal[i] : <span className="text-[13px] text-[var(--faint)]">{i + 1}</span>}</span>
+          {who && <Avatar p={who} size={big ? 34 : 28} />}
+          <span className="flex-1 text-[14.5px] font-medium">{name(s.userId)}</span>
+          <span className="num text-[15px] font-bold">{s.score}</span>
+        </motion.li>
+      ); })}
+    </ol>
+  );
+}
+
+function Results({ g, me, name }: { g: Played; me: Person; name: (id: string) => string }) {
+  return (
+    <div>
+      <p className="text-[15px] font-semibold">🎉 Everyone played!</p>
+      {g.scored && <><p className="mt-3 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">Scores</p><Scoreboard g={g} name={name} /></>}
+      <p className="mt-5 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">Answers</p>
+      {g.answers && <Reveal questions={g.questions} answers={g.answers} meId={me.id} members={g.people} name={name} />}
+    </div>
+  );
+}
+
+/** Live: lobby, the open question with its clock, the reveal, the podium. */
+function LiveRoom({ g, me, host, player, busy, offset, name, onAnswer, onNext }: { g: Played; me: Person; host: boolean; player: boolean; busy: boolean; offset: number; name: (id: string) => string; onAnswer: (v: string) => void; onNext: () => void }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (g.phase !== "question") return;
+    const t = window.setInterval(() => setNow(Date.now()), 200);
+    return () => window.clearInterval(t);
+  }, [g.phase]);
+  const hostName = name(g.createdBy);
+  const inRoom = g.players.filter((p) => g.joined.includes(p));
+  if (g.phase === "lobby") {
+    return (
+      <div className="pt-2 text-center">
+        <p className="text-[54px]">{g.emoji}</p>
+        <p className="text-[15px] text-[var(--soft)]">{g.count} questions · 20 seconds each</p>
+        <p className="mt-5 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">In the room · {inRoom.length} of {g.players.length}</p>
+        <div className="mt-3 flex flex-wrap justify-center gap-3">
+          {g.players.map((p) => { const who = g.people.find((x) => x.id === p); return who ? <motion.span key={p} animate={{ opacity: g.joined.includes(p) ? 1 : 0.35, scale: g.joined.includes(p) ? 1 : 0.92 }} className="flex flex-col items-center gap-1"><Avatar p={who} size={44} /><span className="text-[12px]">{name(p)}</span></motion.span> : null; })}
+        </div>
+        {host ? (
+          <button type="button" onClick={onNext} disabled={busy || !inRoom.some((p) => p !== me.id)} className="btn btn-primary mt-6 w-full">{inRoom.some((p) => p !== me.id) ? "Start the game" : "Waiting for someone to join…"}</button>
+        ) : (
+          <p className="mt-6 text-[14.5px] font-medium text-[var(--soft)]">Waiting for {hostName} to start…</p>
+        )}
+      </div>
+    );
+  }
+  if (g.phase === "done") {
+    return (
+      <div>
+        <p className="pt-1 text-center text-[17px] font-semibold">{g.scored ? "🏆 Final scores" : "🎉 That's the game!"}</p>
+        {g.scored && <div className="mt-3"><Scoreboard g={g} name={name} big /></div>}
+        <p className="mt-5 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">All answers</p>
+        {g.answers && <Reveal questions={g.questions} answers={g.answers} meId={me.id} members={g.people} name={name} />}
+      </div>
+    );
+  }
+  const q = g.questions[g.step];
+  const left = Math.max(0, (Date.parse(g.stepAt ?? g.serverNow) + g.liveSecs * 1000 - (now + offset)) / 1000);
+  const mineNow = g.mine?.[g.step] != null;
+  const last = g.step >= g.count - 1;
+  return (
+    <div>
+      <div className="flex items-center gap-2">
+        <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">Question {g.step + 1} of {g.count}</span>
+        <span className="flex-1" />
+        {g.phase === "question" && <span className="num text-[15px] font-bold" style={{ color: left < 5 ? "#e0453f" : "var(--ink)" }}>{Math.ceil(left)}s</span>}
+      </div>
+      {g.phase === "question" && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--line)]"><div className="h-full rounded-full transition-[width] duration-200 ease-linear" style={{ width: `${(left / g.liveSecs) * 100}%`, background: left < 5 ? "#e0453f" : "var(--brand)" }} /></div>}
+      <AnimatePresence mode="wait">
+        <motion.div key={`${g.step}-${g.phase}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={spring}>
+          {g.phase === "question" ? (
+            <>
+              <h3 className="mt-3 text-[21px] font-semibold leading-snug tracking-[-0.01em]">{q?.text}</h3>
+              {player && !mineNow && q ? (
+                <Ask key={g.step} q={q} people={g.people} meId={me.id} busy={busy} onAnswer={onAnswer} />
+              ) : (
+                <div className="mt-5 rounded-[18px] bg-white px-4 py-4 text-center ring-1 ring-[var(--line)]">
+                  <p className="text-[15px] font-semibold">{player ? "✓ Locked in" : "Answers are coming in…"}</p>
+                  <p className="mt-0.5 text-[13.5px] text-[var(--soft)]">{g.answeredNow.length} of {inRoom.length} answered</p>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              {g.answers && q && <Reveal questions={[q]} from={g.step} answers={g.answers} meId={me.id} members={g.people} name={name} />}
+              {g.questions.slice(0, g.step + 1).some((x) => x.answer !== undefined) && <><p className="mt-5 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">Scores</p><Scoreboard g={g} name={name} /></>}
+              {host ? <button type="button" onClick={onNext} disabled={busy} className="btn btn-primary mt-5 w-full">{last ? "See final scores" : "Next question"}</button> : <p className="mt-5 text-center text-[14px] text-[var(--soft)]">{hostName} will move on in a moment…</p>}
+            </>
+          )}
+        </motion.div>
+      </AnimatePresence>
+      {host && g.phase === "question" && <button type="button" onClick={onNext} disabled={busy} className="press mt-4 w-full text-center text-[13px] font-medium text-[var(--faint)]">Skip this question</button>}
+    </div>
+  );
+}
