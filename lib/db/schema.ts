@@ -44,6 +44,8 @@ export const circles = pgTable("circles", {
   emoji: text("emoji").notNull().default("🏡"),
   /** Tell the circle when someone sharing drives goes faster than this (km/h). Null: off. */
   speedAlert: integer("speed_alert"),
+  /** Today's Game: "family" questions, or "couple" ones (used only while the circle is exactly two). */
+  gameType: text("game_type").notNull().default("family"),
   createdBy: uuid("created_by").notNull().references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -347,4 +349,32 @@ export const trips = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("trips_user_idx").on(t.userId, t.startedAt)]
+);
+
+/** Today's Game: three questions a circle gets each morning. */
+export const gameDrops = pgTable(
+  "game_drops",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    circleId: uuid("circle_id").notNull().references(() => circles.id, { onDelete: "cascade" }),
+    /** The game day (India time, starting 6 am), YYYY-MM-DD. */
+    day: text("day").notNull(),
+    questions: jsonb("questions").$type<string[]>().notNull(),
+    notifiedAt: timestamp("notified_at", { withTimezone: true }),
+    revealedAt: timestamp("revealed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("game_drops_circle_day").on(t.circleId, t.day)]
+);
+
+/** One person's answers to a drop, in question order: an option number, a person's id, or their words. */
+export const gameAnswers = pgTable(
+  "game_answers",
+  {
+    dropId: uuid("drop_id").notNull().references(() => gameDrops.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    answers: jsonb("answers").$type<string[]>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.dropId, t.userId] })]
 );

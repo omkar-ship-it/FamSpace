@@ -24,7 +24,13 @@ export async function PATCH(req: Request, { params }: P) {
   const { id } = await params;
   const r = await inCircle(id);
   if ("error" in r) return r.error;
-  const b = await body<{ name: string; emoji: string; speedAlert: number | null }>(req);
+  const b = await body<{ name: string; emoji: string; speedAlert: number | null; gameType: string }>(req);
+  // Today's Game: anyone in the circle can set Family or Couple.
+  if (b.gameType !== undefined) {
+    if (b.gameType !== "family" && b.gameType !== "couple") return fail("Pick Family or Couple.");
+    await db.update(circles).set({ gameType: b.gameType }).where(eq(circles.id, id));
+    if (b.name === undefined && b.emoji === undefined && b.speedAlert === undefined) return json({ ok: true });
+  }
   // Driving alerts: anyone in the circle can set the speed (or turn them off).
   if (b.speedAlert !== undefined) {
     const v = b.speedAlert === null ? null : Math.max(40, Math.min(200, Math.round(Number(b.speedAlert))));

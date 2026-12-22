@@ -22,6 +22,7 @@ const MARK: Record<string, { icon: string; bg: string }> = {
   arrived: { icon: "📍", bg: "var(--brand)" },
   left: { icon: "↗", bg: "#8a8f8c" },
   speed: { icon: "⚠️", bg: "#d64545" },
+  game: { icon: "🎲", bg: "#e0577a" },
   joined: { icon: "👋", bg: "var(--warm)" },
   drop: { icon: "🎁", bg: "#e0864a" },
   opened: { icon: "🎁", bg: "#e0864a" },
