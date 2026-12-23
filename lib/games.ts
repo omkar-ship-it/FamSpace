@@ -124,9 +124,12 @@ export function points(q: GameQ, a: { v: string; ms?: number } | null, live: boo
 
 /** Everything one person may see of a game. */
 export async function gameFor(id: string, meId: string) {
-  const [g] = await db.select().from(games).where(eq(games.id, id)).limit(1);
+  // Both at once: one round trip to the database instead of two.
+  const [[g], plays] = await Promise.all([
+    db.select().from(games).where(eq(games.id, id)).limit(1),
+    db.select().from(gamePlays).where(eq(gamePlays.gameId, id)),
+  ]);
   if (!g || (g.createdBy !== meId && !g.players.includes(meId))) return null;
-  const plays = await db.select().from(gamePlays).where(eq(gamePlays.gameId, id));
   const now = Date.now();
   const secret = g.kind === "secret" ? secretView(g, plays, meId) : null;
   const isClosed = closed(g, plays, now);
