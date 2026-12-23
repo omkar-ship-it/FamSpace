@@ -116,7 +116,7 @@ export async function guessSecret(g: Game, meId: string, raw: unknown) {
       db.update(gamePlays).set({ finishedAt: new Date() }).where(and(eq(gamePlays.gameId, g.id), eq(gamePlays.userId, meId))),
     ]);
     const tries = Math.floor(g.step / 2) + 1;
-    await pushTo([other], { title: `❓ ${await nameOf(meId)} cracked your number`, body: `${secret} in ${tries} ${tries === 1 ? "guess" : "guesses"}. Rematch?`, url: link(g), tag: `game-${g.id}` });
+    await pushTo([other], { title: `❓ ${await nameOf(meId)} cracked your number`, body: `${secret} in ${tries} ${tries === 1 ? "guess" : "guesses"}.${g.stake ? ` You owe them: ${g.stake} 🎁` : ""} Rematch?`, url: link(g), tag: `game-${g.id}` });
   }
   return { ok: true };
 }

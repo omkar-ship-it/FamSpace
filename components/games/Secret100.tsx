@@ -77,12 +77,14 @@ export function SecretRoom({ g, me, busy, name, onMove, onRematch }: { g: Played
         <span className="mt-4 text-[15px] font-black tracking-wider text-[#7b5cc4]">VS</span>
         {face(other, them)}
       </div>
+      {g.stake && !done && <p className="mt-2.5 rounded-[14px] bg-[#fff3d6] px-3.5 py-2.5 text-center text-[14px] font-medium text-[#7a5200]">🎁 Playing for: <span className="font-semibold">{g.stake}</span></p>}
 
       {done ? (
         <div className="mt-4 text-center">
           <p className="text-[40px]">{s.winner === me.id ? "🎉" : "😮"}</p>
           <p className="text-[20px] font-semibold tracking-tight">{s.winner === me.id ? "You cracked it!" : `${them} cracked your number`}</p>
           <p className="mt-0.5 text-[14px] text-[var(--soft)]">in {tries(s.winner ?? other)} {tries(s.winner ?? other) === 1 ? "guess" : "guesses"}</p>
+          {g.stake && <p className="mt-3 rounded-[14px] bg-[#fff3d6] px-3.5 py-2.5 text-[14.5px] text-[#7a5200]">🎁 {s.winner === me.id ? `${them} owes you` : `You owe ${them}`}: <span className="font-semibold">{g.stake}</span></p>}
           <div className="mt-4 grid grid-cols-2 gap-2">
             {[me.id, other].map((id) => (
               <div key={id} className="rounded-[18px] bg-white px-3 py-3 ring-1 ring-[var(--line)]">

@@ -52,12 +52,12 @@ async function members(circleId: string) {
 }
 
 /** Starts a game. Players get a notification ("Join now" for live). */
-export async function createGame(circleId: string, me: { id: string; name: string | null }, b: { kind?: unknown; title?: unknown; emoji?: unknown; questions?: unknown; pack?: unknown; players?: unknown; live?: unknown }): Promise<Game | Err> {
+export async function createGame(circleId: string, me: { id: string; name: string | null }, b: { kind?: unknown; title?: unknown; emoji?: unknown; questions?: unknown; pack?: unknown; players?: unknown; live?: unknown; stake?: unknown }): Promise<Game | Err> {
   const kind = b.kind === "quiz" || b.kind === "pack" || b.kind === "trivia" || b.kind === "secret" ? b.kind : null;
   if (!kind) return { error: "Pick a game." };
   const inCircle = await members(circleId);
   const picked = Array.isArray(b.players) ? [...new Set(b.players.filter((p): p is string => typeof p === "string" && inCircle.includes(p)))] : [];
-  if (kind === "secret") return startSecret(circleId, me, picked.filter((p) => p !== me.id), b.live === true);
+  if (kind === "secret") return startSecret(circleId, me, picked.filter((p) => p !== me.id), b.live === true, b.stake);
   // You don't play your own quiz (you know the answers); you do play packs and trivia.
   const players = kind === "quiz" ? picked.filter((p) => p !== me.id) : [...new Set([me.id, ...picked])];
   if (!players.some((p) => p !== me.id)) return { error: "Pick at least one person to play with." };
@@ -93,14 +93,16 @@ export async function createGame(circleId: string, me: { id: string; name: strin
 }
 
 /** Secret100: you and one other person; who guesses first is down to chance. */
-async function startSecret(circleId: string, me: { id: string; name: string | null }, others: string[], live: boolean): Promise<Game | Err> {
+async function startSecret(circleId: string, me: { id: string; name: string | null }, others: string[], live: boolean, rawStake?: unknown): Promise<Game | Err> {
   if (others.length !== 1) return { error: "Pick one person to challenge." };
+  // Optional bet: one short line, single spaces, no line breaks.
+  const stake = typeof rawStake === "string" ? rawStake.replace(/\s+/g, " ").trim().slice(0, 40) || null : null;
   const players = Math.random() < 0.5 ? [me.id, others[0]] : [others[0], me.id];
-  const [g] = await db.insert(games).values({ circleId, createdBy: me.id, kind: "secret", title: "Secret100", emoji: "❓", questions: [], players, live, phase: "setup" }).returning();
+  const [g] = await db.insert(games).values({ circleId, createdBy: me.id, kind: "secret", title: "Secret100", emoji: "❓", questions: [], players, live, phase: "setup", stake }).returning();
   const who = firstName(me.name);
   await pushTo(others, {
     title: live ? `⚡ ${who} challenged you to Secret100` : `❓ ${who} challenged you to Secret100`,
-    body: live ? "Join now: lock in your secret number" : "Lock in your secret number (1 to 100) and start guessing",
+    body: `${stake ? `🎁 Playing for: ${stake}. ` : ""}${live ? "Join now: lock in your secret number" : "Lock in your secret number (1 to 100) and start guessing"}`,
     url: `/?c=${circleId}&tab=games&game=${g.id}`,
     tag: `game-${g.id}`,
     note: { kind: "game", circleId, actorId: me.id, text: "challenged you to Secret100" },
@@ -171,6 +173,7 @@ export async function gameFor(id: string, meId: string) {
     scores: open ? scores : null,
     scored: g.questions.some((q) => q.answer !== undefined),
     secret,
+    stake: g.stake,
   };
 }
 export type GameFor = NonNullable<Awaited<ReturnType<typeof gameFor>>>;

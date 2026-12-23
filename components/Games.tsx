@@ -316,6 +316,9 @@ function TriviaSheet({ open, onClose, circleId, hub, onChanged, onNext }: { open
   );
 }
 
+/** Secret100 bets: the loser owes the winner one of these (or something of their own). */
+const STAKES = ["🍦 Ice cream", "☕ Chai", "🍫 Chocolate", "🍽️ Dishes duty"];
+
 /** Who plays, and how: in their own time or live, right now. */
 function StartSheet({ open, start, onClose, state, me, onStarted }: { open: boolean; start: Start | null; onClose: () => void; state: CircleState; me: Person; onStarted: (id: string) => void }) {
   const say = useToast();
@@ -323,17 +326,20 @@ function StartSheet({ open, start, onClose, state, me, onStarted }: { open: bool
   const [picked, setPicked] = useState<string[] | null>(null);
   const [live, setLive] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
+  const [stake, setStake] = useState("");
+  const [own, setOwn] = useState(false);
   const duel = start?.kind === "secret";
   const chosen = picked ?? (duel ? (others.length === 1 ? [others[0].id] : []) : others.map((m) => m.id));
   const isLive = live ?? start?.live ?? false;
-  const close = () => { setPicked(null); setLive(null); onClose(); };
+  const reset = () => { setPicked(null); setLive(null); setStake(""); setOwn(false); };
+  const close = () => { reset(); onClose(); };
   const go = async () => {
     if (!start) return;
     setBusy(true);
     try {
-      const r = await api<{ id: string }>(`/api/circles/${state.circle.id}/games`, { body: { kind: start.kind, pack: start.pack, title: start.title, questions: start.questions, players: chosen, live: isLive } });
+      const r = await api<{ id: string }>(`/api/circles/${state.circle.id}/games`, { body: { kind: start.kind, pack: start.pack, title: start.title, questions: start.questions, players: chosen, live: isLive, ...(duel && stake.trim() ? { stake: stake.trim() } : {}) } });
       say(duel ? "Challenge sent! Lock in your secret number." : isLive ? "Live game ready. Start when everyone's in." : "Sent! Everyone can play whenever they like.");
-      setPicked(null); setLive(null);
+      reset();
       onStarted(r.id);
     } catch (e) { say((e as Error).message); }
     setBusy(false);
@@ -362,6 +368,20 @@ function StartSheet({ open, start, onClose, state, me, onStarted }: { open: bool
           </button>
         ))}
       </div>
+      {duel && (
+        <>
+          <p className="mt-5 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">Playing for <span className="normal-case tracking-normal">(optional)</span></p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {STAKES.map((x) => {
+              const on = !own && stake === x;
+              return <button key={x} type="button" onClick={() => { setOwn(false); setStake(on ? "" : x); }} className="press rounded-full px-3.5 py-2 text-[13.5px] font-medium" style={{ background: on ? "#fff3d6" : "#fff", boxShadow: `inset 0 0 0 1.5px ${on ? "#e0a526" : "var(--line)"}` }}>{x}</button>;
+            })}
+            <button type="button" onClick={() => { setOwn(!own); setStake(""); }} className="press rounded-full px-3.5 py-2 text-[13.5px] font-medium" style={{ background: own ? "#fff3d6" : "#fff", boxShadow: `inset 0 0 0 1.5px ${own ? "#e0a526" : "var(--line)"}` }}>✏️ Your own</button>
+          </div>
+          {own && <input autoFocus value={stake} onChange={(e) => setStake(e.target.value.slice(0, 40))} placeholder="e.g. Pizza on Friday" aria-label="What you're playing for" className="mt-2 h-12 w-full rounded-[14px] bg-white px-4 text-[15px] ring-1 ring-[var(--line)] outline-none focus:ring-2 focus:ring-[#e0a526]" />}
+          <p className="mt-1.5 text-[12.5px] text-[var(--faint)]">{stake.trim() ? `Whoever loses owes the winner: ${stake.trim()}` : "Just for fun, or add a little treat for the winner."}</p>
+        </>
+      )}
       <button type="button" onClick={go} disabled={busy || !chosen.length} className="btn btn-primary mt-5 w-full">{busy ? "Starting…" : duel ? (chosen.length ? `Challenge ${first(others.find((m) => m.id === chosen[0])?.name)}` : "Pick someone to challenge") : isLive ? "Open the live game" : `Send to ${chosen.length} ${chosen.length === 1 ? "person" : "people"}`}</button>
     </Sheet>
   );
@@ -431,7 +451,7 @@ function GameSheet({ id, me, onClose, onSwitch }: { id: string | null; me: Perso
   const rematch = async () => {
     if (!g) return;
     setBusy(true);
-    try { const r = await api<{ id: string }>(`/api/circles/${g.circleId}/games`, { body: { kind: "secret", players: g.players.filter((p) => p !== me.id), live: g.live } }); say("Rematch sent! Lock in a new number."); onSwitch(r.id); } catch (e) { say((e as Error).message); }
+    try { const r = await api<{ id: string }>(`/api/circles/${g.circleId}/games`, { body: { kind: "secret", players: g.players.filter((p) => p !== me.id), live: g.live, stake: g.stake ?? undefined } }); say("Rematch sent! Lock in a new number."); onSwitch(r.id); } catch (e) { say((e as Error).message); }
     setBusy(false);
   };
   const next = async () => { if (!g) return; setBusy(true); await api<Played>(`/api/games/${g.id}/next`, { body: {} }).then(take).catch((e) => say((e as Error).message)); setBusy(false); };

@@ -404,6 +404,8 @@ export const games = pgTable(
     doneAt: timestamp("done_at", { withTimezone: true }),
     /** People who removed this finished game from their own list. */
     hiddenFor: jsonb("hidden_for").$type<string[]>().notNull().default([]),
+    /** Secret100: optional bet/reward the loser owes the winner ("Ice cream"). */
+    stake: text("stake"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("games_circle_idx").on(t.circleId, t.createdAt)]
