@@ -36,17 +36,30 @@ export type Notice = {
   actor: Person | null; circle: { name: string; emoji: string } | null;
 };
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  constructor(message: string, public status = 0) { super(message); }
+}
 
 export async function api<T = { ok: true }>(url: string, init?: { method?: string; body?: unknown }): Promise<T> {
-  const res = await fetch(url, {
-    method: init?.method ?? (init?.body !== undefined ? "POST" : "GET"),
-    headers: init?.body !== undefined ? { "content-type": "application/json" } : undefined,
-    body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
-    cache: "no-store",
-  });
+  // A request stuck on a weak network gives up after 20 s instead of hanging for ever.
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 20_000);
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: init?.method ?? (init?.body !== undefined ? "POST" : "GET"),
+      headers: init?.body !== undefined ? { "content-type": "application/json" } : undefined,
+      body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
+      cache: "no-store",
+      signal: ctl.signal,
+    });
+  } catch {
+    throw new ApiError(ctl.signal.aborted ? "That's taking too long. Check your connection and try again." : "You're offline. Check your connection and try again.");
+  } finally {
+    clearTimeout(timer);
+  }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(data.error ?? "Something went wrong. Try again.");
+  if (!res.ok) throw new ApiError(data.error ?? "Something went wrong. Try again.", res.status);
   return data as T;
 }
 
