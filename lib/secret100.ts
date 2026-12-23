@@ -10,7 +10,7 @@
  */
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "./db";
-import { gamePlays, games, users } from "./db/schema";
+import { gamePlays, games } from "./db/schema";
 import { pushTo } from "./push";
 import { firstName } from "./people";
 
@@ -66,57 +66,61 @@ export function secretStatus(g: Game, plays: Play[], meId: string): "your-turn" 
 }
 
 const link = (g: Game) => `/?c=${g.circleId}&tab=games&game=${g.id}`;
-const nameOf = async (id: string) => firstName((await db.select({ name: users.name }).from(users).where(eq(users.id, id)).limit(1))[0]?.name ?? null);
+type Loaded = { g: Game; plays: Play[]; people: { id: string; name: string | null; photoUrl: string | null; hue: number }[] };
+const nameIn = (f: Loaded, id: string) => firstName(f.people.find((p) => p.id === id)?.name ?? null);
 
 /** Lock your secret number. Once both are locked, guessing opens. */
-export async function lockSecret(g: Game, meId: string, raw: unknown) {
+export async function lockSecret(f: Loaded, meId: string, raw: unknown) {
+  const { g } = f;
   if (g.phase !== "setup") return { error: "Numbers are already locked." };
   const n = secretNum(raw);
   if (n === null) return { error: "Pick a number from 1 to 100." };
-  const ins = await db.insert(gamePlays).values({ gameId: g.id, userId: meId, answers: [{ v: String(n) }] }).onConflictDoNothing().returning();
-  if (!ins.length) return { error: "You've already locked your number." };
-  const [{ c }] = await db.select({ c: sql<number>`count(*)::int` }).from(gamePlays).where(eq(gamePlays.gameId, g.id));
-  if (c >= 2) {
-    const [open] = await db.update(games).set({ phase: "open", step: 0, stepAt: new Date() }).where(and(eq(games.id, g.id), eq(games.phase, "setup"))).returning();
-    // In your own time, tell the other person (whoever just locked is looking at the screen).
-    if (open && !g.live) {
-      const other = open.players.find((p) => p !== meId)!;
-      const goesFirst = open.players[0] === other;
-      await pushTo([other], goesFirst
-        ? { title: "❓ Secret100: you go first", body: `Both numbers are locked. Guess ${await nameOf(meId)}'s number!`, url: link(g), tag: `game-${g.id}` }
-        : { title: "❓ Secret100 has started", body: `Both numbers are locked. ${await nameOf(meId)} guesses first.`, url: link(g), tag: `game-${g.id}` });
-    }
+  const [ins] = await db.insert(gamePlays).values({ gameId: g.id, userId: meId, answers: [{ v: String(n) }] }).onConflictDoNothing().returning();
+  if (!ins) return { error: "You've already locked your number." };
+  // Opens only once both numbers are in (safe even if you both lock at the same moment).
+  const [open] = await db.update(games).set({ phase: "open", step: 0, stepAt: new Date() })
+    .where(and(eq(games.id, g.id), eq(games.phase, "setup"), sql`(select count(*) from game_plays where game_id = ${g.id}) >= 2`)).returning();
+  const other = g.players.find((p) => p !== meId)!;
+  const plays = [...f.plays.filter((p) => p.userId !== meId), ins];
+  // In your own time, tell the other person (whoever just locked is looking at the screen).
+  if (open && !g.live) {
+    const goesFirst = open.players[0] === other;
+    const me = nameIn(f, meId);
+    await pushTo([other], goesFirst
+      ? { title: "❓ Secret100: you go first", body: `Both numbers are locked. Guess ${me}'s number!`, url: link(g), tag: `game-${g.id}` }
+      : { title: "❓ Secret100 has started", body: `Both numbers are locked. ${me} guesses first.`, url: link(g), tag: `game-${g.id}` });
   }
-  return { ok: true };
+  // If they locked at the very same moment, their row isn't in what we loaded: let the caller fetch afresh.
+  if (open && !plays.some((p) => p.userId === other)) return { ok: true as const };
+  return { ok: true as const, loaded: { ...f, g: open ?? g, plays } };
 }
 
 /** Guess the other's number, on your turn. */
-export async function guessSecret(g: Game, meId: string, raw: unknown) {
+export async function guessSecret(f: Loaded, meId: string, raw: unknown) {
+  const { g } = f;
   if (g.phase === "done") return { error: "This game is over." };
   if (g.phase !== "open") return { error: "Wait until both numbers are locked." };
   const n = secretNum(raw);
   if (n === null) return { error: "Guess a number from 1 to 100." };
   if (g.players[g.step % 2] !== meId) return { error: "It's not your turn yet." };
-  // One statement: take the turn (only if nobody moved since) and record the guess.
-  // Their locked number never changes, so read it at the same time.
   const other = g.players.find((p) => p !== meId)!;
-  const [r, [theirs]] = await Promise.all([
-    db.execute(sql`
-      with t as (update games set step = step + 1 where id = ${g.id} and step = ${g.step} and phase = 'open' returning id)
-      update game_plays set answers = answers || ${JSON.stringify([{ v: String(n) }])}::jsonb
-      where game_id = (select id from t) and user_id = ${meId} returning user_id`),
-    db.select().from(gamePlays).where(and(eq(gamePlays.gameId, g.id), eq(gamePlays.userId, other))).limit(1),
-  ]);
+  const mine = f.plays.find((p) => p.userId === meId);
+  // Their locked number never changes, and it's already loaded.
+  const secret = secretNum(f.plays.find((p) => p.userId === other)?.answers[0]?.v);
+  if (!mine || secret === null) return { error: "Wait until both numbers are locked." };
+  const won = n === secret;
+  const now = new Date();
+  // One statement: take the turn (only if nobody moved since), record the guess and, if it's right, end the game.
+  const r = await db.execute(sql`
+    with t as (update games set step = step + 1${won ? sql`, phase = 'done', done_at = ${now}` : sql``} where id = ${g.id} and step = ${g.step} and phase = 'open' returning id)
+    update game_plays set answers = answers || ${JSON.stringify([{ v: String(n) }])}::jsonb${won ? sql`, finished_at = ${now}` : sql``}
+    where game_id = (select id from t) and user_id = ${meId} returning user_id`);
   if (!r.rows.length) return { error: "It's not your turn yet." };
-  const secret = secretNum(theirs?.answers[0]?.v);
   // No alert for every turn (too many); only when someone cracks it.
-  if (n === secret) {
-    await Promise.all([
-      db.update(games).set({ phase: "done", doneAt: new Date() }).where(eq(games.id, g.id)),
-      db.update(gamePlays).set({ finishedAt: new Date() }).where(and(eq(gamePlays.gameId, g.id), eq(gamePlays.userId, meId))),
-    ]);
+  if (won) {
     const tries = Math.floor(g.step / 2) + 1;
-    await pushTo([other], { title: `❓ ${await nameOf(meId)} cracked your number`, body: `${secret} in ${tries} ${tries === 1 ? "guess" : "guesses"}.${g.stake ? ` You owe them: ${g.stake} 🎁` : ""} Rematch?`, url: link(g), tag: `game-${g.id}` });
+    await pushTo([other], { title: `❓ ${nameIn(f, meId)} cracked your number`, body: `${secret} in ${tries} ${tries === 1 ? "guess" : "guesses"}.${g.stake ? ` You owe them: ${g.stake} 🎁` : ""} Rematch?`, url: link(g), tag: `game-${g.id}` });
   }
-  return { ok: true };
+  const plays = f.plays.map((p) => (p.userId === meId ? { ...p, answers: [...p.answers, { v: String(n) }], finishedAt: won ? now : p.finishedAt } : p));
+  return { ok: true as const, loaded: { ...f, g: { ...g, step: g.step + 1, ...(won ? { phase: "done", doneAt: now } : {}) }, plays } };
 }

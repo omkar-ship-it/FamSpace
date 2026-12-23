@@ -84,3 +84,6 @@ button { -webkit-user-select: none; user-select: none; }
 .doc a { color: var(--brand); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .doc b { font-weight: 600; }
 .doc .note { margin-top: 16px; border-radius: 16px; background: var(--brand-soft); padding: 14px 16px; color: var(--brand-ink); }
+/* Secret100 result: one gentle pop when it appears (never loops). */
+.pop-in { animation: popin 0.45s cubic-bezier(.2,1.4,.4,1) both; }
+@keyframes popin { from { transform: scale(0.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }

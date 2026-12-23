@@ -124,14 +124,30 @@ export function points(q: GameQ, a: { v: string; ms?: number } | null, live: boo
   return live ? 100 + Math.round(50 * Math.max(0, 1 - (a.ms ?? LIVE_SECS * 1000) / (LIVE_SECS * 1000))) : 1;
 }
 
-/** Everything one person may see of a game. */
-export async function gameFor(id: string, meId: string) {
-  // Both at once: one round trip to the database instead of two.
-  const [[g], plays] = await Promise.all([
+type People = { id: string; name: string | null; photoUrl: string | null; hue: number }[];
+/** A game, its plays and its people, all in one round trip to the database. */
+export type Loaded = { g: Game; plays: Play[]; people: People };
+export async function fetchGame(id: string): Promise<Loaded | null> {
+  const [[g], plays, people] = await Promise.all([
     db.select().from(games).where(eq(games.id, id)).limit(1),
     db.select().from(gamePlays).where(eq(gamePlays.gameId, id)),
+    db.select({ id: users.id, name: users.name, photoUrl: users.photoUrl, hue: users.hue }).from(users)
+      .where(sql`${users.id} in (select jsonb_array_elements_text(players)::uuid from games where id = ${id} union select created_by from games where id = ${id})`),
   ]);
-  if (!g || (g.createdBy !== meId && !g.players.includes(meId))) return null;
+  return g ? { g, plays, people } : null;
+}
+
+/** Everything one person may see of a game. */
+export async function gameFor(id: string, meId: string, pre?: Loaded | null) {
+  const f = pre === undefined ? await fetchGame(id) : pre;
+  return f ? viewOf(f, meId) : null;
+}
+
+/** What one person sees, from what's already loaded (no database). */
+export function viewOf({ g, plays: rows, people }: Loaded, meId: string) {
+  // A steady order, so nothing on screen reshuffles between refreshes.
+  const plays = [...rows].sort((a, b) => a.userId.localeCompare(b.userId));
+  if (g.createdBy !== meId && !g.players.includes(meId)) return null;
   const now = Date.now();
   const secret = g.kind === "secret" ? secretView(g, plays, meId) : null;
   const isClosed = closed(g, plays, now);
@@ -139,7 +155,6 @@ export async function gameFor(id: string, meId: string) {
   // How many questions' answers are open to see.
   const open = g.phase === "done" ? g.questions.length : g.live && phase === "reveal" ? g.step + 1 : g.live && g.phase === "question" ? g.step : 0;
   const quizMaker = g.kind === "quiz" && g.createdBy === meId;
-  const people = await db.select({ id: users.id, name: users.name, photoUrl: users.photoUrl, hue: users.hue }).from(users).where(inArray(users.id, [g.createdBy, ...g.players]));
   const mine = plays.find((p) => p.userId === meId);
   const shown = g.live ? Math.min(g.phase === "lobby" ? 0 : g.step + 1, g.questions.length) : g.questions.length;
   const scores = plays
@@ -185,17 +200,18 @@ function checkOne(q: GameQ, raw: unknown, people: string[]): string | null {
   return v ? v.slice(0, 200) : null;
 }
 
-async function load(id: string, meId: string) {
-  const [g] = await db.select().from(games).where(eq(games.id, id)).limit(1);
+async function load(id: string, meId: string, pre?: Loaded | null) {
+  const g = pre !== undefined ? pre?.g : (await db.select().from(games).where(eq(games.id, id)).limit(1))[0];
   if (!g || (g.createdBy !== meId && !g.players.includes(meId))) return { error: "Game not found.", status: 404 } as Err;
   return g;
 }
 
 /** In your own time: all answers at once. Live: one answer, to the open question. */
-export async function answerGame(id: string, me: { id: string; name: string | null }, b: { answers?: unknown; i?: unknown; v?: unknown; lock?: unknown; guess?: unknown }) {
-  const g = await load(id, me.id);
+export async function answerGame(id: string, me: { id: string; name: string | null }, b: { answers?: unknown; i?: unknown; v?: unknown; lock?: unknown; guess?: unknown }, pre?: Loaded | null): Promise<Err | { ok: true; loaded?: Loaded }> {
+  const g = await load(id, me.id, pre);
   if ("error" in g) return g;
-  if (g.kind === "secret") return b.lock !== undefined ? lockSecret(g, me.id, b.lock) : guessSecret(g, me.id, b.guess);
+  if (g.kind === "secret" && pre) return b.lock !== undefined ? lockSecret(pre, me.id, b.lock) : guessSecret(pre, me.id, b.guess);
+  if (g.kind === "secret") return { error: "Try again." };
   if (!g.players.includes(me.id)) return { error: "You made this quiz, so you can't play it." };
   const people = [g.createdBy, ...g.players];
   if (!g.live) {

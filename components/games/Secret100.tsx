@@ -41,6 +41,8 @@ export function SecretRoom({ g, me, busy, name, onMove, onRematch }: { g: Played
   const person = (id: string) => g.people.find((p) => p.id === id);
   const them = name(other);
   const [val, setVal] = useState("");
+  // The guess shows straight away while the server checks it.
+  const [pending, setPending] = useState<number | null>(null);
   const n = Number(val);
   const valid = Number.isInteger(n) && n >= 1 && n <= 100 && val.trim() !== "";
   const { lo, hi } = secretRange(me.id, s.guesses);
@@ -48,9 +50,14 @@ export function SecretRoom({ g, me, busy, name, onMove, onRematch }: { g: Played
   const done = Boolean(s.winner) || g.phase === "done";
   const tries = (id: string) => s.guesses.filter((x) => x.by === id).length;
   const myLast = [...s.guesses].reverse().find((x) => x.by === me.id);
+  const won = Boolean(s.winner) && s.winner === me.id;
   const submit = async () => {
-    if (!valid || busy) return;
-    if (await onMove(s.mySecret === null ? { lock: n } : { guess: n })) setVal("");
+    if (!valid || busy || pending !== null) return;
+    if (s.mySecret === null) { if (await onMove({ lock: n })) setVal(""); return; }
+    setPending(n); setVal("");
+    const ok = await onMove({ guess: n });
+    setPending(null);
+    if (!ok) setVal(String(n));
   };
   const face = (id: string, label: string) => {
     const p = person(id);
@@ -81,10 +88,24 @@ export function SecretRoom({ g, me, busy, name, onMove, onRematch }: { g: Played
 
       {done ? (
         <div className="mt-4 text-center">
-          <p className="text-[40px]">{s.winner === me.id ? "🎉" : "😮"}</p>
-          <p className="text-[20px] font-semibold tracking-tight">{s.winner === me.id ? "You cracked it!" : `${them} cracked your number`}</p>
-          <p className="mt-0.5 text-[14px] text-[var(--soft)]">in {tries(s.winner ?? other)} {tries(s.winner ?? other) === 1 ? "guess" : "guesses"}</p>
-          {g.stake && <p className="mt-3 rounded-[14px] bg-[#fff3d6] px-3.5 py-2.5 text-[14.5px] text-[#7a5200]">🎁 {s.winner === me.id ? `${them} owes you` : `You owe ${them}`}: <span className="font-semibold">{g.stake}</span></p>}
+          {won ? (
+            <div className="pop-in rounded-[24px] px-5 py-6 text-white" style={{ background: "linear-gradient(145deg,#6a45c4,#c2417a)" }}>
+              <p className="text-[56px] leading-none">🏆</p>
+              <p className="mt-2 text-[28px] font-extrabold tracking-tight">You won!</p>
+              <p className="mt-1 text-[14.5px] text-white/85">You cracked {them}&apos;s number in {tries(me.id)} {tries(me.id) === 1 ? "guess" : "guesses"}</p>
+              <p className="mt-3 text-[24px] tracking-[0.3em]">🎉✨🎊</p>
+            </div>
+          ) : s.winner ? (
+            <div className="pop-in rounded-[24px] bg-[#eceef3] px-5 py-6">
+              <p className="text-[56px] leading-none">😔</p>
+              <p className="mt-2 text-[26px] font-bold tracking-tight">You lost this one</p>
+              <p className="mt-1 text-[14.5px] text-[var(--soft)]">{them} cracked your number in {tries(other)} {tries(other) === 1 ? "guess" : "guesses"}</p>
+              {lo < hi && <p className="mt-1 text-[13.5px] text-[var(--faint)]">You had theirs down to {lo}–{hi}</p>}
+            </div>
+          ) : (
+            <p className="text-[20px] font-semibold tracking-tight">Game over</p>
+          )}
+          {g.stake && s.winner && <p className="mt-3 rounded-[14px] bg-[#fff3d6] px-3.5 py-2.5 text-[14.5px] text-[#7a5200]">🎁 {won ? `${them} owes you` : `You owe ${them}`}: <span className="font-semibold">{g.stake}</span></p>}
           <div className="mt-4 grid grid-cols-2 gap-2">
             {[me.id, other].map((id) => (
               <div key={id} className="rounded-[18px] bg-white px-3 py-3 ring-1 ring-[var(--line)]">
@@ -93,7 +114,7 @@ export function SecretRoom({ g, me, busy, name, onMove, onRematch }: { g: Played
               </div>
             ))}
           </div>
-          <button type="button" onClick={onRematch} disabled={busy} className="btn btn-primary mt-4 w-full disabled:opacity-50" style={{ background: "#5b3f8f" }}>Rematch 🔁</button>
+          <button type="button" onClick={onRematch} disabled={busy} className="btn btn-primary mt-4 w-full disabled:opacity-50" style={{ background: "#5b3f8f" }}>{won ? "Play again 🔁" : "Rematch: get your revenge 🔁"}</button>
         </div>
       ) : s.mySecret === null ? (
         <div className="mt-5">
@@ -118,7 +139,9 @@ export function SecretRoom({ g, me, busy, name, onMove, onRematch }: { g: Played
             <div className="mt-1 flex justify-between text-[11px] text-[var(--faint)]"><span>1</span><span>100</span></div>
           </div>
           {myLast && <p className="mt-3 text-center text-[14.5px] font-semibold">Your last guess {myLast.n}: <span className="text-[#7b5cc4]">{hintText(myLast.hint)}</span></p>}
-          {myTurn ? (
+          {pending !== null ? (
+            <p className="mt-4 rounded-[16px] bg-[#f3effb] px-4 py-3 text-center text-[14.5px] font-semibold text-[#5b3f8f]">Checking {pending}…</p>
+          ) : myTurn ? (
             <div className="mt-3"><p className="text-[15px] font-semibold">Your turn: guess {them}&apos;s number</p>{pad}</div>
           ) : (
             <p className="mt-4 rounded-[16px] bg-[var(--sunk)] px-4 py-3 text-center text-[14px] text-[var(--soft)]">{them} is guessing your number…</p>
@@ -126,10 +149,18 @@ export function SecretRoom({ g, me, busy, name, onMove, onRematch }: { g: Played
         </div>
       )}
 
-      {s.guesses.length > 0 && (
+      {(s.guesses.length > 0 || pending !== null) && (
         <>
           <p className="mb-2 mt-6 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">Guesses</p>
           <ul className="space-y-1.5">
+            {pending !== null && (
+              <li className="flex items-center gap-2.5 rounded-[14px] bg-white px-3 py-2 opacity-70 ring-1 ring-[var(--line)]">
+                {person(me.id) ? <Avatar p={person(me.id)!} size={26} /> : null}
+                <span className="flex-1 text-[13.5px] text-[var(--soft)]">You guessed</span>
+                <span className="w-9 text-right text-[17px] font-bold">{pending}</span>
+                <span className="w-[104px] text-right text-[13px] font-semibold text-[var(--faint)]">checking…</span>
+              </li>
+            )}
             {[...s.guesses].reverse().map((x, i) => (
               <li key={s.guesses.length - i} className="flex items-center gap-2.5 rounded-[14px] bg-white px-3 py-2 ring-1 ring-[var(--line)]">
                 {person(x.by) ? <Avatar p={person(x.by)!} size={26} /> : null}

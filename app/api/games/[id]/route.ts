@@ -1,5 +1,5 @@
 import { fail, json, signedIn } from "@/lib/http";
-import { deleteGame, gameFor } from "@/lib/games";
+import { deleteGame, fetchGame, gameFor } from "@/lib/games";
 
 export const dynamic = "force-dynamic";
 type P = { params: Promise<{ id: string }> };
@@ -8,9 +8,11 @@ const ok = (id: string) => /^[0-9a-f-]{36}$/i.test(id);
 /** A game as you see it (polled every second or two while live). */
 export async function GET(_: Request, { params }: P) {
   const { id } = await params;
-  const me = await signedIn();
+  if (!ok(id)) return fail("Game not found.", 404);
+  // Who you are and the game, at the same time: one wait instead of two.
+  const [me, pre] = await Promise.all([signedIn(), fetchGame(id)]);
   if (me instanceof Response) return me;
-  const g = ok(id) ? await gameFor(id, me.id) : null;
+  const g = await gameFor(id, me.id, pre);
   return g ? json(g) : fail("Game not found.", 404);
 }
 
