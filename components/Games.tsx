@@ -103,16 +103,6 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
           </>
         )}
 
-        <h2 className="mb-2.5 mt-7 px-1.5 text-[12px] font-semibold uppercase tracking-[0.09em] text-[var(--faint)]">Games</h2>
-        <div className="grid grid-cols-3 gap-2.5">
-          <SecretTile onClick={() => secret100(false)} />
-          {[0, 1].map((k) => (
-            <div key={k} className="grid aspect-square place-items-center rounded-[22px] border-[1.5px] border-dashed border-[rgba(22,32,27,.14)] text-center">
-              <span><span className="block text-[24px] opacity-45">🎮</span><span className="mt-1 block text-[12px] font-semibold text-[var(--faint)]">Coming soon</span></span>
-            </div>
-          ))}
-        </div>
-
         <div className="mb-2.5 mt-7 flex items-center px-1.5">
           <h2 className="flex-1 text-[12px] font-semibold uppercase tracking-[0.09em] text-[var(--faint)]">Quizzes</h2>
           <button type="button" onClick={() => setFlow({ t: "live" })} className="press flex items-center gap-1 rounded-full bg-[#fde8ee] px-2.5 py-1 text-[12.5px] font-semibold text-[#c23a63]">⚡ Play live</button>
@@ -124,6 +114,16 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
               <p className="mt-1.5 line-clamp-2 text-[14px] font-semibold leading-tight">{x.t}</p>
               <p className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-[var(--soft)]">{x.sub}</p>
             </button>
+          ))}
+        </div>
+
+        <h2 className="mb-2.5 mt-7 px-1.5 text-[12px] font-semibold uppercase tracking-[0.09em] text-[var(--faint)]">Games</h2>
+        <div className="grid grid-cols-3 gap-2.5">
+          <SecretTile onClick={() => secret100(false)} />
+          {[0, 1].map((k) => (
+            <div key={k} className="grid aspect-square place-items-center rounded-[22px] border-[1.5px] border-dashed border-[rgba(22,32,27,.14)] text-center">
+              <span><span className="block text-[24px] opacity-45">🎮</span><span className="mt-1 block text-[12px] font-semibold text-[var(--faint)]">Coming soon</span></span>
+            </div>
           ))}
         </div>
 
