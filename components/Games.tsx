@@ -470,7 +470,7 @@ function GameSheet({ id, me, onClose, onSwitch }: { id: string | null; me: Perso
     if (!g) return false;
     setBusy(true);
     let ok = false;
-    try { const r = await api<{ game: Played }>(`/api/games/${g.id}/answer`, { body: b }); take(r.game); ok = true; navigator.vibrate?.(r.game.secret?.winner ? [30, 60, 30] : 15); } catch (e) { say((e as Error).message); load(true); }
+    try { const r = await api<{ game: Played }>(`/api/games/${g.id}/answer`, { body: "guess" in b ? { ...b, at: g.step } : b }); take(r.game); ok = true; navigator.vibrate?.(r.game.secret?.winner ? [30, 60, 30] : 15); } catch (e) { say((e as Error).message); load(true); }
     setBusy(false);
     return ok;
   };

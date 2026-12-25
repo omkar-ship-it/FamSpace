@@ -406,9 +406,11 @@ export const games = pgTable(
     hiddenFor: jsonb("hidden_for").$type<string[]>().notNull().default([]),
     /** Secret100: optional bet/reward the loser owes the winner ("Ice cream"). */
     stake: text("stake"),
+    /** Secret100 while waiting for numbers: the two players' ids, sorted. One waiting game per pair. */
+    pairKey: text("pair_key"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("games_circle_idx").on(t.circleId, t.createdAt)]
+  (t) => [index("games_circle_idx").on(t.circleId, t.createdAt), uniqueIndex("games_waiting_pair_idx").on(t.circleId, t.pairKey).where(sql`pair_key is not null`)]
 );
 
 /** One player's answers to a game; each { v, ms } (ms: how fast, live only), null until answered. */

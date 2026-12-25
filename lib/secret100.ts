@@ -72,13 +72,16 @@ const nameIn = (f: Loaded, id: string) => firstName(f.people.find((p) => p.id ==
 /** Lock your secret number. Once both are locked, guessing opens. */
 export async function lockSecret(f: Loaded, meId: string, raw: unknown) {
   const { g } = f;
-  if (g.phase !== "setup") return { error: "Numbers are already locked." };
   const n = secretNum(raw);
+  // The same lock sent again (a retry after a stalled connection): it's already done.
+  const mine = f.plays.find((p) => p.userId === meId)?.answers[0]?.v;
+  if (n !== null && mine === String(n)) return { ok: true as const, loaded: f };
+  if (g.phase !== "setup") return { error: "Numbers are already locked." };
   if (n === null) return { error: "Pick a number from 1 to 100." };
   const [ins] = await db.insert(gamePlays).values({ gameId: g.id, userId: meId, answers: [{ v: String(n) }] }).onConflictDoNothing().returning();
   if (!ins) return { error: "You've already locked your number." };
   // Opens only once both numbers are in (safe even if you both lock at the same moment).
-  const [open] = await db.update(games).set({ phase: "open", step: 0, stepAt: new Date() })
+  const [open] = await db.update(games).set({ phase: "open", step: 0, stepAt: new Date(), pairKey: null })
     .where(and(eq(games.id, g.id), eq(games.phase, "setup"), sql`(select count(*) from game_plays where game_id = ${g.id}) >= 2`)).returning();
   const other = g.players.find((p) => p !== meId)!;
   const plays = [...f.plays.filter((p) => p.userId !== meId), ins];
@@ -96,11 +99,19 @@ export async function lockSecret(f: Loaded, meId: string, raw: unknown) {
 }
 
 /** Guess the other's number, on your turn. */
-export async function guessSecret(f: Loaded, meId: string, raw: unknown) {
+export async function guessSecret(f: Loaded, meId: string, raw: unknown, at?: unknown) {
   const { g } = f;
+  const n = secretNum(raw);
+  // The same guess sent again (a retry after a stalled connection, `at` = the turn it was made on):
+  // if that turn already holds this guess from you, it went through the first time.
+  if (n !== null && typeof at === "number" && Number.isInteger(at) && at >= 0 && at < g.step && g.players[at % 2] === meId) {
+    const sent = f.plays.find((p) => p.userId === meId)?.answers[1 + Math.floor(at / 2)]?.v;
+    if (sent === String(n)) return { ok: true as const, loaded: f };
+  }
   if (g.phase === "done") return { error: "This game is over." };
   if (g.phase !== "open") return { error: "Wait until both numbers are locked." };
-  const n = secretNum(raw);
+  // Sent for a turn that has already gone (a stale screen): don't count it as this turn's guess.
+  if (typeof at === "number" && at !== g.step) return { error: "That turn has passed." };
   if (n === null) return { error: "Guess a number from 1 to 100." };
   if (g.players[g.step % 2] !== meId) return { error: "It's not your turn yet." };
   const other = g.players.find((p) => p !== meId)!;

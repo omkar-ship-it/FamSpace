@@ -97,8 +97,21 @@ async function startSecret(circleId: string, me: { id: string; name: string | nu
   if (others.length !== 1) return { error: "Pick one person to challenge." };
   // Optional bet: one short line, single spaces, no line breaks.
   const stake = typeof rawStake === "string" ? rawStake.replace(/\s+/g, " ").trim().slice(0, 40) || null : null;
+  // One game waiting for numbers per pair (the database enforces it): if you both tap Rematch at
+  // once, or "Start" is sent again after a stalled connection, you land in the same game.
+  const pairKey = [me.id, others[0]].sort().join(":");
   const players = Math.random() < 0.5 ? [me.id, others[0]] : [others[0], me.id];
-  const [g] = await db.insert(games).values({ circleId, createdBy: me.id, kind: "secret", title: "Secret100", emoji: "❓", questions: [], players, live, phase: "setup", stake }).returning();
+  const create = () => db.insert(games).values({ circleId, createdBy: me.id, kind: "secret", title: "Secret100", emoji: "❓", questions: [], players, live, phase: "setup", stake, pairKey }).onConflictDoNothing().returning();
+  const waiting = () => db.select().from(games).where(and(eq(games.circleId, circleId), eq(games.pairKey, pairKey))).limit(1);
+  let [g] = await create();
+  if (!g) {
+    const [w] = await waiting();
+    if (w && w.phase === "setup" && w.createdAt.getTime() > Date.now() - 10 * 60_000) return w;
+    // Left waiting over 10 minutes (or already under way): let it go and start a fresh one.
+    if (w) await db.update(games).set({ pairKey: null }).where(eq(games.id, w.id));
+    [g] = await create();
+    if (!g) { const [again] = await waiting(); if (again) return again; return { error: "Try again." }; }
+  }
   const who = firstName(me.name);
   await pushTo(others, {
     title: live ? `⚡ ${who} challenged you to Secret100` : `❓ ${who} challenged you to Secret100`,
@@ -207,10 +220,10 @@ async function load(id: string, meId: string, pre?: Loaded | null) {
 }
 
 /** In your own time: all answers at once. Live: one answer, to the open question. */
-export async function answerGame(id: string, me: { id: string; name: string | null }, b: { answers?: unknown; i?: unknown; v?: unknown; lock?: unknown; guess?: unknown }, pre?: Loaded | null): Promise<Err | { ok: true; loaded?: Loaded }> {
+export async function answerGame(id: string, me: { id: string; name: string | null }, b: { answers?: unknown; i?: unknown; v?: unknown; lock?: unknown; guess?: unknown; at?: unknown }, pre?: Loaded | null): Promise<Err | { ok: true; loaded?: Loaded }> {
   const g = await load(id, me.id, pre);
   if ("error" in g) return g;
-  if (g.kind === "secret" && pre) return b.lock !== undefined ? lockSecret(pre, me.id, b.lock) : guessSecret(pre, me.id, b.guess);
+  if (g.kind === "secret" && pre) return b.lock !== undefined ? lockSecret(pre, me.id, b.lock) : guessSecret(pre, me.id, b.guess, b.at);
   if (g.kind === "secret") return { error: "Try again." };
   if (!g.players.includes(me.id)) return { error: "You made this quiz, so you can't play it." };
   const people = [g.createdBy, ...g.players];
