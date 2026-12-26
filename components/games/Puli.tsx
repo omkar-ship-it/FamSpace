@@ -34,7 +34,7 @@ export function PuliMark({ size = 40 }: { size?: number }) {
 
 /** Its picture in the Games grid: the triangle board, a tiger at the peak and goats below. */
 export function PuliArt() {
-  const sx = (x: number) => 8 + (x / BOX.w) * 84, sy = (y: number) => 6 + (y / BOX.h) * 84;
+  const sx = (x: number) => 10 + (x / BOX.w) * 80, sy = (y: number) => 16 + (y / BOX.h) * 76;
   return (
     <span className="relative block h-full w-full" style={{ background: `radial-gradient(circle at 50% 40%, ${MINT.a}, ${MINT.b})` }}>
       <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full" aria-hidden>

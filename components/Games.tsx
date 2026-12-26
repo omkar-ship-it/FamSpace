@@ -54,7 +54,7 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
   const secret100 = (live: boolean) => setFlow({ t: "start", start: { kind: "secret", title: "Secret100", emoji: "❓", live } });
   // 9 Men's Morris is played live: both of you, on the board, now.
   const morris = () => setFlow({ t: "start", start: { kind: "morris", title: "9 Men's Morris", emoji: "⚪", live: true } });
-  const puli = () => setFlow({ t: "start", start: { kind: "puli", title: "Puli Meka", emoji: "🐯", live: true } });
+  const puli = () => setFlow({ t: "start", start: { kind: "puli", title: "Tigers vs Goats", emoji: "🐯", live: true } });
   // Playing now = not finished, with games waiting on me first. Finished ones live in Past games.
   const MINE: GameRow["status"][] = ["your-turn", "lobby", "live"];
   const playing = (hub?.games ?? []).filter((g) => g.status !== "results").sort((x, y) => Number(MINE.includes(y.status)) - Number(MINE.includes(x.status)));
@@ -123,7 +123,7 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
         <div className="grid grid-cols-3 gap-3">
           <GameTile art={<SecretArt />} name="Secret100" sub="Guess the number" onClick={() => secret100(false)} />
           <GameTile art={<MorrisArt />} name="9 Men's Morris" sub="Daadi · strategy" onClick={morris} />
-          <GameTile art={<PuliArt />} name="Puli Meka" sub="Tigers vs goats" onClick={puli} />
+          <GameTile art={<PuliArt />} name="Tigers vs Goats" sub="Puli Meka · strategy" onClick={puli} />
         </div>
 
         {recent.length > 0 && (

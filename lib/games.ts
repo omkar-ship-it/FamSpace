@@ -19,7 +19,7 @@ import { pushTo } from "./push";
 import { firstName } from "./people";
 import { guessSecret, lockSecret, secretStatus, secretView } from "./secret100";
 import { morrisStatus, morrisView, playMorris, resignMorris, startMorris } from "./morris";
-import { movePuli, puliStatus, puliView, startPuli } from "./puli";
+import { PULI, movePuli, puliStatus, puliView, startPuli } from "./puli";
 
 export const LIVE_SECS = 20;
 const GRACE = 2_000;
@@ -184,7 +184,7 @@ export function viewOf({ g, plays: rows, people }: Loaded, meId: string) {
     id: g.id,
     circleId: g.circleId,
     kind: g.kind,
-    title: g.title,
+    title: g.kind === "puli" ? PULI.title : g.title,
     emoji: g.emoji,
     createdBy: g.createdBy,
     live: g.live,
@@ -321,6 +321,6 @@ export async function myGames(circleId: string, meId: string) {
     const p = mine.find((m) => m.gameId === g.id);
     const finished = done.find((d) => d.g === g.id)?.n ?? 0;
     const status = g.kind === "secret" ? secretStatus(g, secretPlays.filter((x) => x.gameId === g.id), meId) : g.kind === "morris" ? morrisStatus(g, secretPlays.filter((x) => x.gameId === g.id), meId) : g.kind === "puli" ? puliStatus(g, secretPlays.filter((x) => x.gameId === g.id), meId) : g.phase === "done" ? "results" : g.live ? (g.phase === "lobby" ? "lobby" : "live") : g.players.includes(meId) && !p?.finishedAt ? "your-turn" : "waiting";
-    return { id: g.id, kind: g.kind, title: g.title, emoji: g.emoji, createdBy: g.createdBy, live: g.live, status, players: g.players.length, finished, createdAt: g.createdAt.toISOString() };
+    return { id: g.id, kind: g.kind, title: g.kind === "puli" ? PULI.title : g.title, emoji: g.emoji, createdBy: g.createdBy, live: g.live, status, players: g.players.length, finished, createdAt: g.createdAt.toISOString() };
   });
 }

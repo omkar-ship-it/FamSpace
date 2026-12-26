@@ -24,7 +24,7 @@ type Play = typeof gamePlays.$inferSelect;
 type Loaded = { g: Game; plays: Play[]; people: { id: string; name: string | null; photoUrl: string | null; hue: number }[] };
 type Err = { error: string; status?: number };
 
-export const PULI = { title: "Puli Meka", emoji: "🐯" };
+export const PULI = { title: "Tigers vs Goats", emoji: "🐯" };
 const GOAT = 0, TIGER = 1;
 const link = (g: Game) => `/?c=${g.circleId}&tab=games&game=${g.id}`;
 const nameIn = (f: Loaded, id: string) => firstName(f.people.find((p) => p.id === id)?.name ?? null);
@@ -140,10 +140,10 @@ export async function startPuli(circleId: string, me: { id: string; name: string
   const who = firstName(me.name);
   const theirSide = players[GOAT] === them ? "the goats 🐐 (you go first)" : "the tigers 🐯";
   await pushTo([them], {
-    title: `⚡ ${who} challenged you to Puli Meka`,
+    title: `⚡ ${who} challenged you to Tigers vs Goats`,
     body: `${stake ? `🎁 Playing for: ${stake}. ` : ""}You're ${theirSide}. Join now`,
     url: link(g), tag: `game-${g.id}`,
-    note: { kind: "game", circleId, actorId: me.id, text: "challenged you to Puli Meka" },
+    note: { kind: "game", circleId, actorId: me.id, text: "challenged you to Tigers vs Goats" },
   });
   return g;
 }
@@ -174,7 +174,7 @@ export async function movePuli(f: Loaded, meId: string, raw: unknown, at: unknow
     const other = g.players[1 - side];
     const won = r.s.winner === side;
     const words = r.s.end === "draw" ? `${DRAW_AFTER} turns without a catch` : r.s.end === "caught" ? "The tigers caught 6 goats" : r.s.end === "trapped" ? "The goats trapped every tiger" : "The goats had nowhere to go";
-    await pushTo([other], { title: r.s.end === "draw" ? "🐯 Puli Meka: it's a draw" : won ? `🐯 ${nameIn(f, meId)} won Puli Meka` : "🐯 You won Puli Meka!", body: `${words}.${g.stake && won ? ` You owe them: ${g.stake} 🎁` : ""} Rematch?`, url: link(g), tag: `game-${g.id}` });
+    await pushTo([other], { title: r.s.end === "draw" ? "🐯 Tigers vs Goats: it's a draw" : won ? `🐯 ${nameIn(f, meId)} won Tigers vs Goats` : "🐯 You won Tigers vs Goats!", body: `${words}.${g.stake && won ? ` You owe them: ${g.stake} 🎁` : ""} Rematch?`, url: link(g), tag: `game-${g.id}` });
   }
   const plays = f.plays.map((p) => (p.userId === meId ? { ...p, answers: [...p.answers, { v }] } : p));
   return { ok: true, loaded: { ...f, g: { ...g, step: g.step + 1, stepAt: now, pairKey: null, ...(over ? { phase: "done", doneAt: now } : {}) }, plays } };
