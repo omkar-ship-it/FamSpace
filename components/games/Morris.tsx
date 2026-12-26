@@ -87,7 +87,7 @@ export function MorrisArt() {
 }
 
 /** The board: pastel mint on the light page (the page is the quiet space around it), thin sage lines, small dots where pieces go. Nothing to pull the eye from the game. Drawn once. */
-const STONE = { a: "#eef7f1", b: "#dcede2", line: "#93ae9c" };
+const STONE = { a: "#e4f2e9", b: "#cde6d6", line: "#86a490" };
 const Board = memo(function Board() {
   const c = (v: number) => 50 + v * 100;
   const lines = MILLS.map((m) => [m[0], m[2]]);
@@ -253,7 +253,7 @@ export function MorrisRoom({ g, me, busy, name, onMove, onRematch }: Props) {
         )}
         {last && last.by !== mine && last.from !== null && <span className="pointer-events-none absolute h-[5%] w-[5%] -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-[#8a8170]/40" style={at(last.from)} />}
         {last?.take !== null && last?.take !== undefined && (
-          <span key={`gone${m.turns.length}`} className="morris-poof pointer-events-none absolute h-[13.6%] w-[13.6%]" style={at(last.take)}><Coin who={1 - last.by} /></span>
+          <span key={`gone${m.turns.length}`} className="morris-poof pointer-events-none absolute h-[12%] w-[12%]" style={at(last.take)}><Coin who={1 - last.by} /></span>
         )}
         {targets.map((p) => <span key={`t${p}`} className="morris-target pointer-events-none absolute h-[7%] w-[7%] rounded-full" style={at(p)} />)}
         {board.map((v, p) => {
@@ -261,7 +261,7 @@ export function MorrisRoom({ g, me, busy, name, onMove, onRematch }: Props) {
           const ring = sel === p ? "#f08a3c" : canTake.includes(p) ? "#e5484d" : glow?.includes(p) ? "rgba(240,138,60,.45)" : last && last.by !== mine && last.to === p ? "rgba(90,84,72,.3)" : null;
           const drop = (ids[p] === m.turns.length - (sending ? 0 : 1) && (sending ? parseTurn(sending)?.kind : s.last?.kind) === "place" && !pend) || (pend !== null && pend.from === null && pend.to === p);
           return (
-            <span key={`id${ids[p]}`} className={`morris-piece pointer-events-none absolute h-[13.6%] w-[13.6%] ${drop ? "morris-drop" : ""} ${canTake.includes(p) ? "morris-wiggle" : ""}`} style={{ ...at(p), ["--lift" as string]: sel === p ? "1.15" : "1", filter: sel === p ? "drop-shadow(0 8px 8px rgba(0,0,0,.45))" : undefined }}>
+            <span key={`id${ids[p]}`} className={`morris-piece pointer-events-none absolute h-[12%] w-[12%] ${drop ? "morris-drop" : ""} ${canTake.includes(p) ? "morris-wiggle" : ""}`} style={{ ...at(p), ["--lift" as string]: sel === p ? "1.15" : "1", filter: sel === p ? "drop-shadow(0 8px 8px rgba(0,0,0,.45))" : undefined }}>
               {ring && <span className={`absolute inset-[-7%] rounded-full ${glow?.includes(p) && !sel ? "shadow-[0_0_14px_3px_rgba(240,138,60,.35)]" : ""}`} style={{ border: `3px solid ${ring}` }} />}
               <Coin who={v} />
             </span>
