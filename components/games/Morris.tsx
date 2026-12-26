@@ -44,7 +44,7 @@ function useSounds() {
 /** The 9 Men's Morris mark: a little wooden board with two pieces. */
 export function MorrisMark({ size = 40 }: { size?: number }) {
   return (
-    <span className="relative block flex-none overflow-hidden" style={{ width: size, height: size, borderRadius: size * 0.32, background: "linear-gradient(145deg,#7a4a26,#3d2210)", boxShadow: `inset 0 -${size * 0.07}px 0 rgba(0,0,0,.2), inset 0 ${size * 0.05}px 0 rgba(255,255,255,.3)` }}>
+    <span className="relative block flex-none overflow-hidden" style={{ width: size, height: size, borderRadius: size * 0.32, background: "linear-gradient(145deg,#1f7a62,#0b3f33)", boxShadow: `inset 0 -${size * 0.07}px 0 rgba(0,0,0,.2), inset 0 ${size * 0.05}px 0 rgba(255,255,255,.3)` }}>
       <svg viewBox="0 0 40 40" className="absolute inset-0 h-full w-full">
         <g fill="none" stroke="#e2bb6e" strokeWidth="2.2" opacity=".9"><rect x="7" y="7" width="26" height="26" rx="1" /><rect x="14" y="14" width="12" height="12" rx="1" /><path d="M20 7v7M20 26v7M7 20h7M26 20h7" /></g>
       </svg>
@@ -57,7 +57,7 @@ export function MorrisMark({ size = 40 }: { size?: number }) {
 /** Its square in the Games grid. */
 export function MorrisTile({ onClick }: { onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="press flex aspect-square min-w-0 flex-col justify-between overflow-hidden rounded-[22px] p-3 text-left text-white" style={{ background: "linear-gradient(145deg,#2e1809,#8a5428)" }}>
+    <button type="button" onClick={onClick} className="press flex aspect-square min-w-0 flex-col justify-between overflow-hidden rounded-[22px] p-3 text-left text-white" style={{ background: "linear-gradient(145deg,#0b3f33,#1f7a62)" }}>
       <MorrisMark size={34} />
       <span className="block min-w-0">
         <span className="block truncate text-[14.5px] font-extrabold">9 Men&apos;s Morris</span>
@@ -67,33 +67,36 @@ export function MorrisTile({ onClick }: { onClick: () => void }) {
   );
 }
 
-/** The walnut board: brass inlay lines and recessed holes. Drawn once per size (never on a refresh). */
-const Wood = memo(function Wood() {
+/** Board colours: emerald is the default; the 🎨 button cycles them (remembered on this device). */
+const THEMES = [
+  { id: "emerald", name: "Emerald", a: "#1f7a62", b: "#0b3f33", line: "#d9ae5c" },
+  { id: "navy", name: "Midnight", a: "#2b3f78", b: "#121b3d", line: "#d9ae5c" },
+  { id: "plum", name: "Plum", a: "#5b2f63", b: "#2a1230", line: "#d9ae5c" },
+  { id: "sand", name: "Sand", a: "#efd9b0", b: "#d2b07a", line: "#8a5a26" },
+] as const;
+type Theme = (typeof THEMES)[number];
+
+/** The board: a soft-lit felt, gold inlay lines and recessed holes. Drawn once per colour, never on a refresh. */
+const Board = memo(function Board({ t }: { t: Theme }) {
   const c = (v: number) => 50 + v * 100;
   const lines = MILLS.map((m) => [m[0], m[2]]);
   return (
     <svg viewBox="0 0 700 700" className="absolute inset-0 h-full w-full" aria-hidden>
       <defs>
-        <linearGradient id="mf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#5e351a" /><stop offset="1" stopColor="#2a1608" /></linearGradient>
-        <linearGradient id="mw" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stopColor="#8a5530" /><stop offset=".55" stopColor="#6b3f20" /><stop offset="1" stopColor="#4a2a13" /></linearGradient>
-        <linearGradient id="mb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f6dc9c" /><stop offset=".5" stopColor="#d9ae5c" /><stop offset="1" stopColor="#b88a3c" /></linearGradient>
-        <radialGradient id="mh" cx=".5" cy=".38" r=".62"><stop offset="0" stopColor="#0d0602" /><stop offset=".75" stopColor="#24130a" /><stop offset="1" stopColor="#3a2312" /></radialGradient>
+        <radialGradient id={`mf-${t.id}`} cx=".5" cy=".45" r=".75"><stop offset="0" stopColor={t.a} /><stop offset="1" stopColor={t.b} /></radialGradient>
+        <radialGradient id="mh" cx=".5" cy=".38" r=".62"><stop offset="0" stopColor="#000" stopOpacity=".78" /><stop offset="1" stopColor="#000" stopOpacity=".28" /></radialGradient>
       </defs>
-      <rect width="700" height="700" rx="40" fill="url(#mf)" />
-      <rect x="14" y="14" width="672" height="672" rx="30" fill="url(#mw)" />
-      <rect x="14.5" y="14.5" width="671" height="671" rx="30" fill="none" stroke="#c89a55" strokeOpacity=".35" strokeWidth="1.5" />
-      <g fill="none" stroke="#f3d3a0" strokeOpacity=".07" strokeWidth="3">
-        {[70, 130, 205, 290, 365, 440, 515, 590, 650].map((y, i) => <path key={y} d={`M14 ${y} C 190 ${y + (i % 2 ? 16 : -12)}, 430 ${y + (i % 2 ? -14 : 18)}, 686 ${y + 5}`} />)}
-      </g>
+      <rect width="700" height="700" rx="28" fill={`url(#mf-${t.id})`} />
+      <rect x="12" y="12" width="676" height="676" rx="20" fill="none" stroke={t.line} strokeOpacity=".35" strokeWidth="2" />
       <g strokeLinecap="round">
-        {lines.map(([a, b], i) => <line key={`s${i}`} x1={c(POINTS[a][0])} y1={c(POINTS[a][1]) + 2.5} x2={c(POINTS[b][0])} y2={c(POINTS[b][1]) + 2.5} stroke="#1b0d04" strokeOpacity=".7" strokeWidth="7" />)}
-        {lines.map(([a, b], i) => <line key={`l${i}`} x1={c(POINTS[a][0])} y1={c(POINTS[a][1])} x2={c(POINTS[b][0])} y2={c(POINTS[b][1])} stroke="url(#mb)" strokeWidth="5.5" />)}
+        {lines.map(([a, b], i) => <line key={`s${i}`} x1={c(POINTS[a][0])} y1={c(POINTS[a][1]) + 2.5} x2={c(POINTS[b][0])} y2={c(POINTS[b][1]) + 2.5} stroke="#000" strokeOpacity=".3" strokeWidth="7" />)}
+        {lines.map(([a, b], i) => <line key={`l${i}`} x1={c(POINTS[a][0])} y1={c(POINTS[a][1])} x2={c(POINTS[b][0])} y2={c(POINTS[b][1])} stroke={t.line} strokeWidth="5.5" />)}
       </g>
       {POINTS.map(([x, y], i) => (
         <g key={i}>
-          <circle cx={c(x)} cy={c(y)} r="21" fill="url(#mb)" />
+          <circle cx={c(x)} cy={c(y)} r="21" fill={t.line} />
           <circle cx={c(x)} cy={c(y)} r="16.5" fill="url(#mh)" />
-          <path d={`M${c(x) - 12} ${c(y) + 9} A 15 15 0 0 0 ${c(x) + 12} ${c(y) + 9}`} fill="none" stroke="#f6dc9c" strokeOpacity=".25" strokeWidth="2" />
+          <path d={`M${c(x) - 12} ${c(y) + 9} A 15 15 0 0 0 ${c(x) + 12} ${c(y) + 9}`} fill="none" stroke="#fff" strokeOpacity=".18" strokeWidth="2" />
         </g>
       ))}
     </svg>
@@ -115,6 +118,9 @@ export function MorrisRoom({ g, me, busy, name, onMove, onResign, onRematch }: P
   // Made a mill: the piece is down, now pick one of theirs to take.
   const [pend, setPend] = useState<{ from: number | null; to: number } | null>(null);
   const [rules, setRules] = useState(false);
+  const [themeId, setThemeId] = useState<string>(() => { try { return localStorage.getItem("fc-board") ?? "emerald"; } catch { return "emerald"; } });
+  const theme = THEMES.find((x) => x.id === themeId) ?? THEMES[0];
+  const nextTheme = () => { const t = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]; setThemeId(t.id); try { localStorage.setItem("fc-board", t.id); } catch { /* private mode */ } };
   const [sure, setSure] = useState(false);
   const optimistic = sending ? play(base, parseTurn(sending)!, m.turns.length) : null;
   const s: MorrisState = optimistic && "s" in optimistic ? optimistic.s : base;
@@ -206,10 +212,10 @@ export function MorrisRoom({ g, me, busy, name, onMove, onResign, onRematch }: P
   };
 
   return (
-    <div className="pt-1">
+    <div className="flex flex-1 flex-col pt-1">
       <div className="flex items-center gap-2">
         {side(0)}
-        <span className="flex-none text-[12px] font-black tracking-wider text-[#a8672f]">VS</span>
+        <span className="flex-none text-[12px] font-black tracking-wider text-[var(--faint)]">VS</span>
         {side(1)}
       </div>
       {g.stake && !done && <p className="mt-2.5 rounded-[14px] bg-[#fff3d6] px-3.5 py-2 text-center text-[13.5px] font-medium text-[#7a5200]">🎁 Playing for: <span className="font-semibold">{g.stake}</span></p>}
@@ -217,7 +223,7 @@ export function MorrisRoom({ g, me, busy, name, onMove, onResign, onRematch }: P
       {done && (
         <div className="mt-3 text-center">
           {won ? (
-            <div className="pop-in relative rounded-[24px] px-5 py-5 text-white" style={{ background: "linear-gradient(145deg,#7a4a20,#c2417a)" }}>
+            <div className="pop-in relative rounded-[24px] px-5 py-5 text-white" style={{ background: `linear-gradient(145deg,${theme.b},#c2417a)` }}>
               <p className="text-[48px] leading-none">🏆</p>
               <p className="mt-1.5 text-[26px] font-extrabold tracking-tight">You won!</p>
               <p className="mt-0.5 text-[14px] text-white/85">{reason}</p>
@@ -240,9 +246,10 @@ export function MorrisRoom({ g, me, busy, name, onMove, onResign, onRematch }: P
         </div>
       )}
 
-      {/* The board */}
-      <div className="relative -mx-3 mt-3 aspect-square select-none rounded-[24px] shadow-[0_12px_30px_rgba(46,24,9,.35)] sm:mx-auto sm:max-w-[560px]">
-        <Wood />
+      {/* The board: as wide as the screen, in the middle of the space left */}
+      <div className="flex flex-1 items-center py-3">
+      <div className="relative -mx-3.5 aspect-square w-[calc(100%+28px)] select-none rounded-[22px] shadow-[0_12px_30px_rgba(0,0,0,.28)] sm:mx-auto sm:w-full sm:max-w-[560px]">
+        <Board t={theme} />
         {glow && (
           <svg viewBox="0 0 700 700" className="morris-glow pointer-events-none absolute inset-0 h-full w-full" key={glow.join() + m.turns.length + (pend ? "p" : "")} aria-hidden>
             <line x1={50 + POINTS[glow[0]][0] * 100} y1={50 + POINTS[glow[0]][1] * 100} x2={50 + POINTS[glow[2]][0] * 100} y2={50 + POINTS[glow[2]][1] * 100} stroke="#ffd65a" strokeWidth="22" strokeLinecap="round" opacity=".55" style={{ filter: "blur(6px)" }} />
@@ -270,16 +277,18 @@ export function MorrisRoom({ g, me, busy, name, onMove, onResign, onRematch }: P
           <button key={`b${p}`} type="button" aria-label={`Point ${p + 1}`} onClick={() => tap(p)} disabled={!myTurn} className="absolute h-[13%] w-[13%] -translate-x-1/2 -translate-y-1/2 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#ffd65a]" style={at(p)} />
         ))}
       </div>
+      </div>
 
-      {status && <p className={`mt-3 rounded-[16px] px-4 py-3 text-center text-[14.5px] font-semibold ${pend ? "bg-[#fff1c9] text-[#7a5200]" : myTurn ? "bg-[#f6ead8] text-[#6b3f17]" : "bg-[var(--sunk)] text-[var(--soft)]"}`}>{status}</p>}
+      {status && <p className={`rounded-[16px] px-4 py-3 text-center text-[14.5px] font-semibold ${pend ? "bg-[#fff1c9] text-[#7a5200]" : myTurn ? "bg-[#f6ead8] text-[#6b3f17]" : "bg-[var(--sunk)] text-[var(--soft)]"}`}>{status}</p>}
       {!done && pend && <button type="button" onClick={() => setPend(null)} className="press mt-1.5 w-full text-[13px] font-medium text-[var(--soft)]">Undo that move</button>}
       {!done && s.hand[0] + s.hand[1] === 0 && s.quiet >= DRAW_AFTER - 20 && <p className="mt-2 text-center text-[12.5px] text-[var(--faint)]">{DRAW_AFTER - s.quiet} moves left without a capture before it&apos;s a draw</p>}
 
-      {done && <button type="button" onClick={onRematch} disabled={busy} className="btn btn-primary mt-4 w-full disabled:opacity-50" style={{ background: "#7a4a20" }}>{won ? "Play again 🔁" : "Rematch: get your revenge 🔁"}</button>}
+      {done && <button type="button" onClick={onRematch} disabled={busy} className="btn btn-primary mt-4 w-full disabled:opacity-50" style={{ background: theme.b }}>{won ? "Play again 🔁" : "Rematch: get your revenge 🔁"}</button>}
 
       <div className="mt-4 flex items-center justify-center gap-5 text-[13px] font-medium text-[var(--soft)]">
         <button type="button" onClick={() => sound.setOn(!sound.on)} className="press">{sound.on ? "🔊 Sound on" : "🔇 Sound off"}</button>
-        <button type="button" onClick={() => setRules(!rules)} className="press">📖 How to play</button>
+        <button type="button" onClick={nextTheme} className="press" aria-label={`Board colour: ${theme.name}`}>🎨 {theme.name}</button>
+        <button type="button" onClick={() => setRules(!rules)} className="press">📖 Rules</button>
         {!done && mine >= 0 && <button type="button" onClick={() => { if (sure) { setSure(false); onResign(); } else setSure(true); }} onBlur={() => setSure(false)} className={`press ${sure ? "text-[#c0392b]" : ""}`}>{sure ? "Tap again to give up" : "🏳️ Give up"}</button>}
       </div>
       {rules && (

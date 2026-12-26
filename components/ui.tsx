@@ -28,7 +28,8 @@ export function Avatar({ p, size = 44, ring = 0, className = "" }: { p: { name: 
 }
 
 /** A bottom sheet, sized to the app frame. */
-export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title?: string; children: React.ReactNode; wide?: boolean }) {
+/** `full`: covers the whole screen (games), content stretched to fill it. */
+export function Sheet({ open, onClose, title, children, full = false }: { open: boolean; onClose: () => void; title?: string; children: React.ReactNode; wide?: boolean; full?: boolean }) {
   useEffect(() => {
     if (!open) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -43,7 +44,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
           <motion.div
             role="dialog"
             aria-label={title}
-            className="relative flex max-h-[92%] w-full flex-col overflow-hidden rounded-t-[28px] bg-[var(--bg)] pb-[env(safe-area-inset-bottom)] shadow-2xl"
+            className={`relative flex w-full flex-col overflow-hidden bg-[var(--bg)] pb-[env(safe-area-inset-bottom)] shadow-2xl ${full ? "h-full max-h-full pt-[env(safe-area-inset-top)] sm:max-w-[640px] sm:rounded-t-[28px]" : "max-h-[92%] rounded-t-[28px]"}`}
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
@@ -60,7 +61,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
                 <button type="button" onClick={onClose} aria-label="Close" className="press grid h-9 w-9 place-items-center rounded-full bg-[var(--sunk)]"><X size={18} /></button>
               </div>
             )}
-            <div className="scroll min-h-0 flex-1 px-5 pb-6 pt-2">{children}</div>
+            <div className={`scroll min-h-0 flex-1 px-5 pb-6 pt-2 ${full ? "flex flex-col" : ""}`}>{children}</div>
           </motion.div>
         </motion.div>
       )}

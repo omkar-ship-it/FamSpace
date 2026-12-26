@@ -501,7 +501,7 @@ function GameSheet({ id, me, onClose, onSwitch }: { id: string | null; me: Perso
   const next = async () => { if (!g) return; setBusy(true); await api<Played>(`/api/games/${g.id}/next`, { body: {} }).then(take).catch((e) => say((e as Error).message)); setBusy(false); };
 
   return (
-    <Sheet open={Boolean(id)} onClose={() => { setSure(false); onClose(); }} title={g ? (g.kind === "secret" || g.kind === "morris" ? g.title : `${g.emoji} ${g.title}`) : "Game"}>
+    <Sheet open={Boolean(id)} onClose={() => { setSure(false); onClose(); }} title={g ? (g.kind === "secret" || g.kind === "morris" ? g.title : `${g.emoji} ${g.title}`) : "Game"} full={g?.kind === "morris"}>
       {!g ? <div className="h-40" /> : g.kind === "secret" && g.secret ? (
         <SecretRoom key={g.id} g={g} me={me} busy={busy} name={name} onMove={secretMove} onRematch={rematch} />
       ) : g.kind === "morris" && g.morris ? (
