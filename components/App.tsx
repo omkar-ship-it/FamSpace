@@ -16,6 +16,7 @@ import { Frame, useInstall } from "./Frame";
 import { useInbox } from "./Inbox";
 import { Updater } from "./Updater";
 import { BuzzOverlay, LoveSheet } from "./Delight";
+import { fromEmoji, gesture } from "@/lib/gestures";
 import { CalendarTab, TodayStrip, type Plan } from "./Calendar";
 
 type MeData = { me: Me | null; circles?: CircleSummary[]; testMode: boolean };
@@ -361,28 +362,30 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
     setTab("map");
     if (n.actor) setFocus(n.actor.id);
   };
-  type Buzz = { person: Person; circleId: string | null; emoji: string; text: string | null };
+  type Buzz = { person: Person; circleId: string | null; gesture: string; text: string | null };
   const [buzzFrom, setBuzzFrom] = useState<Buzz | null>(null);
   const [loveTo, setLoveTo] = useState<{ person: Person; circleId: string } | null>(null);
   const lastBuzz = useRef<{ key: string; at: number } | null>(null);
   /** Show a buzz once, however it arrives (worker hand-off, inbox check, or a tapped notification). */
   const showBuzz = (person: Person, url: string | null, circleId: string | null) => {
     const q = new URL(url ?? "/", window.location.origin).searchParams;
-    const emoji = q.get("e") || "❤️", text = q.get("m");
-    const key = `${person.id}|${emoji}|${text ?? ""}`;
+    // Newer alerts name the gesture; older ones only carry an emoji.
+    const g = q.get("g") ? gesture(q.get("g")) : fromEmoji(q.get("e")), text = q.get("m");
+    const key = `${person.id}|${g.id}|${text ?? ""}`;
     if (lastBuzz.current && lastBuzz.current.key === key && Date.now() - lastBuzz.current.at < 60_000) return;
     lastBuzz.current = { key, at: Date.now() };
-    setBuzzFrom({ person, circleId, emoji, text });
+    setBuzzFrom({ person, circleId, gesture: g.id, text });
   };
   const onBuzzIn = (n: Notice) => { if (n.actor) showBuzz(n.actor, n.url, n.circleId); };
   const inbox = useInbox(me.id, goTo, onBuzzIn);
   const { data: planData, refresh: refreshPlans } = usePoll<{ plans: Plan[] }>(`/api/circles/${current.id}/events`, tab === "calendar" ? 15_000 : 60_000);
   /** Feels instant: say it's sent straight away, send in the background. */
-  const buzz = (to: { id: string; name: string | null }, circleId = current.id, emoji = "❤️", text = "") => {
+  const buzz = (to: { id: string; name: string | null }, circleId = current.id, gid = "love", text = "") => {
+    const g = gesture(gid);
     navigator.vibrate?.([60, 80, 120]);
-    say(text ? `Sent to ${first(to.name)} ${emoji}` : `${first(to.name)} will feel it ${emoji}`);
-    api<{ again?: boolean }>(`/api/circles/${circleId}/buzz`, { body: { userId: to.id, emoji, text } })
-      .then((r) => { if (r.again) say(`You just sent ${first(to.name)} one. Give it a moment ${emoji}`); })
+    say(g.id === "love" && !text ? `${first(to.name)} will feel it ❤️` : `Sent to ${first(to.name)} ${g.emoji}`);
+    api<{ again?: boolean }>(`/api/circles/${circleId}/buzz`, { body: { userId: to.id, gesture: g.id, emoji: g.emoji, text } })
+      .then((r) => { if (r.again) say(`You just sent ${first(to.name)} that. Give it a moment ${g.emoji}`); })
       .catch((e) => say(e.message));
   };
   // The worker hands over alerts the moment they land, so the app reacts without waiting for its next check.
@@ -520,8 +523,8 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
         <button type="button" onClick={() => { setSheet(null); onAddCircle(); }} className="btn btn-soft mt-3 w-full"><Plus size={18} />Start or join a circle</button>
       </Sheet>
       {inbox.ui}
-      <BuzzOverlay from={buzzFrom?.person ?? null} emoji={buzzFrom?.emoji} text={buzzFrom?.text} onClose={() => setBuzzFrom(null)} onBack={() => buzzFrom && buzz(buzzFrom.person, buzzFrom.circleId ?? current.id, buzzFrom.emoji)} onNote={() => buzzFrom && setLoveTo({ person: buzzFrom.person, circleId: buzzFrom.circleId ?? current.id })} />
-      <LoveSheet to={loveTo?.person ?? null} onClose={() => setLoveTo(null)} onSend={(emoji, text) => loveTo && buzz(loveTo.person, loveTo.circleId, emoji, text)} />
+      <BuzzOverlay from={buzzFrom?.person ?? null} gesture={buzzFrom?.gesture} text={buzzFrom?.text} onClose={() => setBuzzFrom(null)} onBack={(reply) => buzzFrom && buzz(buzzFrom.person, buzzFrom.circleId ?? current.id, reply)} onNote={() => buzzFrom && setLoveTo({ person: buzzFrom.person, circleId: buzzFrom.circleId ?? current.id })} />
+      <LoveSheet to={loveTo?.person ?? null} onClose={() => setLoveTo(null)} onSend={(gid, text) => loveTo && buzz(loveTo.person, loveTo.circleId, gid, text)} />
       <MeSheet open={sheet === "me"} onClose={() => setSheet(null)} me={me} reload={reload} sharingStatus={share.status} />
       <CheckinSheet open={sheet === "checkin"} onClose={() => setSheet(null)} circleId={current.id} now={share.now} state={state} onDone={() => { setPostKey((k) => k + 1); reload(); }} />
       <AnimatePresence>{mySos && <MySos key="mysos" state={state} onResolve={resolve} />}</AnimatePresence>

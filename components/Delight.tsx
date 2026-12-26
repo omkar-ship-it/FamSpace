@@ -5,6 +5,7 @@ import { Heart, Lock } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { first, type Member, type Person, type Post } from "./client";
 import { Avatar, spring } from "./ui";
+import { MORE, TONES, TOP, gesture } from "@/lib/gestures";
 
 /* ------------------------------------------------------------------ time */
 
@@ -215,39 +216,65 @@ export function HoldHeart({ name, onSend, onNote }: { name: string; onSend: () =
         <svg className="pointer-events-none absolute -inset-1.5" viewBox="0 0 92 92" width="92" height="92"><motion.circle cx="46" cy="46" r="43" fill="none" stroke="#e2304f" strokeWidth="4" strokeLinecap="round" initial={false} animate={{ pathLength: holding ? 1 : 0 }} transition={{ duration: holding ? 0.7 : 0.2, ease: "linear" }} style={{ rotate: -90, transformOrigin: "50% 50%" }} /></svg>
         <FloatHeart show={sent} />
       </button>
-      <p className="mt-2 text-[14px] font-medium text-[var(--soft)]">{sent ? `${name} will feel it ❤️` : "Hold to send “thinking of you”"}</p>
-      <button type="button" onClick={onNote} className="mt-1 text-[14px] font-semibold text-[#d23a57]">Or send a note with it</button>
+      <p className="mt-2 text-[14px] font-medium text-[var(--soft)]">{sent ? `${name} will feel it ❤️` : "Hold to send love"}</p>
+      <button type="button" onClick={onNote} className="mt-1 text-[14px] font-semibold text-[#d23a57]">🤗 😘 👊 💐 More ways to send love</button>
     </div>
   );
 }
 
-/** What arrives: their face inside a beating heart (or their emoji), their words, and a way back. */
-export function BuzzOverlay({ from, emoji = "❤️", text, onClose, onBack, onNote }: { from: Person | null; emoji?: string; text?: string | null; onClose: () => void; onBack: () => void; onNote: () => void }) {
+/** Bits that shower down (flowers, confetti) or stream up (kisses, thanks) behind the gesture. */
+function Shower({ bits, up }: { bits: string[]; up: boolean }) {
+  const all = Array.from({ length: 16 }, (_, i) => ({ e: bits[i % bits.length], x: (i * 37) % 100, d: (i % 5) * 0.45, s: 24 + ((i * 7) % 18), dur: 3.2 + (i % 4) * 0.5 }));
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+      {all.map((b, i) => (
+        <motion.span key={i} className="absolute" style={{ left: `${b.x}%`, fontSize: b.s, top: up ? "100%" : "-8%" }}
+          animate={{ y: up ? ["0vh", "-112vh"] : ["0vh", "112vh"], x: [0, (i % 2 ? 1 : -1) * 24, 0], rotate: [0, (i % 2 ? 1 : -1) * 40] }}
+          transition={{ duration: b.dur, delay: b.d, repeat: Infinity, ease: up ? "easeOut" : "linear" }}>{b.e}</motion.span>
+      ))}
+    </div>
+  );
+}
+
+/** What arrives: the gesture, moving the way it feels (a heartbeat, a squeeze, a punch, flowers falling), their words, and a reply in one tap. */
+export function BuzzOverlay({ from, gesture: gid, text, onClose, onBack, onNote }: { from: Person | null; gesture?: string; text?: string | null; onClose: () => void; onBack: (reply: string) => void; onNote: () => void }) {
   const [back, setBack] = useState(false);
+  const g = gesture(gid);
+  const tone = TONES[g.tone];
   useEffect(() => {
     if (!from) return;
-    navigator.vibrate?.([90, 110, 160, 650, 90, 110, 160]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setBack(false);
+    navigator.vibrate?.(g.vibrate);
     const t = window.setTimeout(onClose, text ? 11000 : 7000);
     return () => window.clearTimeout(t);
-  }, [from, onClose, text]);
+  }, [from, onClose, text, g]);
+  const ring = g.motion === "beat" || g.motion === "squeeze";
+  const move = g.motion === "beat" ? { animate: { scale: [1, 1.12, 1, 1.16, 1] }, transition: { duration: 1.4, repeat: Infinity, times: [0, 0.12, 0.3, 0.42, 1] } }
+    : g.motion === "squeeze" ? { animate: { scale: [1, 1.28, 1.22, 1], rotate: [0, -4, 4, 0] }, transition: { duration: 2.2, repeat: Infinity, ease: "easeInOut" as const } }
+    : g.motion === "punch" ? { initial: { scale: 4, opacity: 0 }, animate: { scale: [4, 0.85, 1.08, 1], opacity: 1 }, transition: { duration: 0.45, ease: "easeOut" as const } }
+    : { animate: { scale: 1, y: [0, -10, 0], rotate: [0, -3, 3, 0] }, transition: { scale: spring, y: { duration: 2.4, repeat: Infinity, ease: "easeInOut" as const }, rotate: { duration: 2.4, repeat: Infinity, ease: "easeInOut" as const } } };
   return (
     <AnimatePresence>
       {from && (
-        <motion.div className="fixed inset-0 z-[65] flex flex-col items-center justify-center px-8 text-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={{ background: "radial-gradient(circle at 50% 38%, rgba(255,222,226,.97), rgba(255,145,165,.97) 55%, rgba(214,70,110,.97))" }} onClick={onClose}>
+        <motion.div className="fixed inset-0 z-[65] flex flex-col items-center justify-center overflow-hidden px-8 text-center" initial={{ opacity: 0 }} animate={g.motion === "punch" ? { opacity: 1, x: [0, 0, -16, 14, -10, 7, -3, 0] } : { opacity: 1 }} transition={g.motion === "punch" ? { duration: 0.75, times: [0, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 1] } : undefined} exit={{ opacity: 0 }} style={{ background: `radial-gradient(circle at 50% 38%, ${tone.bg[0]}f7, ${tone.bg[1]}f7 55%, ${tone.bg[2]}f7)` }} onClick={onClose}>
+          {(g.motion === "rain" || g.motion === "rise") && g.bits && <Shower bits={g.bits} up={g.motion === "rise"} />}
           <div className="relative grid h-56 w-56 place-items-center">
-            {[0, 1, 2].map((i) => (
-              <motion.span key={i} className="absolute inset-0 rounded-full border-2 border-white/60" initial={{ scale: 0.6, opacity: 0.8 }} animate={{ scale: 1.5, opacity: 0 }} transition={{ duration: 2.2, repeat: Infinity, delay: i * 0.7, ease: "easeOut" }} />
+            {ring && [0, 1, 2].map((i) => (
+              <motion.span key={i} className="absolute inset-0 rounded-full border-2 border-white/60" initial={{ scale: 0.6, opacity: 0.8 }} animate={{ scale: 1.5, opacity: 0 }} transition={{ duration: g.motion === "squeeze" ? 3 : 2.2, repeat: Infinity, delay: i * 0.7, ease: "easeOut" }} />
             ))}
-            <motion.span initial={{ scale: 0.3 }} animate={{ scale: [1, 1.12, 1, 1.16, 1] }} transition={{ duration: 1.4, repeat: Infinity, times: [0, 0.12, 0.3, 0.42, 1] }} className="absolute text-[190px] leading-none drop-shadow-[0_14px_30px_rgba(150,20,50,.35)]">{emoji}</motion.span>
+            <motion.span key={g.id} initial={{ scale: 0.3 }} {...move} className="absolute text-[180px] leading-none drop-shadow-[0_14px_30px_rgba(0,0,0,.25)]">{g.emoji}</motion.span>
             <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ ...spring, delay: 0.15 }} className="relative mt-2"><Avatar p={from} size={84} ring={4} /></motion.span>
           </div>
-          <motion.h2 initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.2 }} className="mt-6 text-[29px] font-bold leading-tight tracking-[-0.02em] text-[#4a0f1e]">{text ? `From ${first(from.name)}` : `${first(from.name)} is thinking of you`}</motion.h2>
-          {text && <motion.p initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.3 }} className="mt-3 max-w-[320px] rounded-[22px] bg-white/85 px-5 py-3.5 text-[19px] font-medium leading-snug text-[#4a0f1e] shadow-sm">“{text}”</motion.p>}
-          <motion.button type="button" initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.35 }} onClick={(e) => { e.stopPropagation(); if (!back) { setBack(true); onBack(); window.setTimeout(onClose, 1100); } }} className="press mt-7 min-h-[54px] rounded-full bg-white px-7 text-[17px] font-bold text-[#d23a57] shadow-lg">
-            {back ? "Sent ❤️" : "Send one back ❤️"}
-          </motion.button>
-          <button type="button" onClick={(e) => { e.stopPropagation(); onClose(); onNote(); }} className="mt-3 text-[15px] font-semibold text-[#4a0f1e]/80">Reply with a note</button>
-          <p className="mt-5 text-[13px] text-[#4a0f1e]/60">Tap anywhere to close</p>
+          <motion.h2 initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.2 }} className="relative mt-6 text-[29px] font-bold leading-tight tracking-[-0.02em]" style={{ color: tone.ink }}>{g.line(first(from.name))}</motion.h2>
+          {text && <motion.p initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.3 }} className="relative mt-3 max-w-[320px] rounded-[22px] bg-white/85 px-5 py-3.5 text-[19px] font-medium leading-snug shadow-sm" style={{ color: "#2a1a1f" }}>“{text}”</motion.p>}
+          {g.reply && (
+            <motion.button type="button" initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.35 }} onClick={(e) => { e.stopPropagation(); if (!back && g.reply) { setBack(true); onBack(g.reply.id); window.setTimeout(onClose, 1100); } }} className="press relative mt-7 min-h-[54px] rounded-full bg-white px-7 text-[17px] font-bold shadow-lg" style={{ color: tone.button }}>
+              {back ? `Sent ${gesture(g.reply.id).emoji}` : g.reply.label}
+            </motion.button>
+          )}
+          <button type="button" onClick={(e) => { e.stopPropagation(); onClose(); onNote(); }} className="relative mt-3 text-[15px] font-semibold opacity-80" style={{ color: tone.ink }}>Reply with something else</button>
+          <p className="relative mt-5 text-[13px] opacity-60" style={{ color: tone.ink }}>Tap anywhere to close</p>
         </motion.div>
       )}
     </AnimatePresence>
@@ -256,38 +283,47 @@ export function BuzzOverlay({ from, emoji = "❤️", text, onClose, onBack, onN
 
 /* ------------------------------------------------------------------ send love */
 
-export const LOVE = ["❤️", "💛", "🤗", "😘", "🥹", "🙏", "☕", "🌙"];
-const PHRASES = ["Thinking of you", "Miss you", "Love you", "Proud of you", "Call me when free", "Chai later?", "Good night", "Take care"];
-
-/** A buzz with something to say: pick a feeling, a few words if you like. */
-export function LoveSheet({ to, onClose, onSend }: { to: Person | null; onClose: () => void; onSend: (emoji: string, text: string) => void }) {
-  const [emoji, setEmoji] = useState("❤️");
+/** Send Love: the six everyday gestures big, the rest one glance below, a few words if you like. */
+export function LoveSheet({ to, onClose, onSend }: { to: Person | null; onClose: () => void; onSend: (gesture: string, text: string) => void }) {
+  const [pick, setPick] = useState("love");
   const [text, setText] = useState("");
-  const send = () => { onSend(emoji, text.trim()); setText(""); setEmoji("❤️"); onClose(); };
+  const g = gesture(pick);
+  const choose = (id: string) => { navigator.vibrate?.(8); setPick(id); };
+  const send = () => { onSend(pick, text.trim()); setText(""); setPick("love"); onClose(); };
   return (
     <AnimatePresence>
       {to && (
         <motion.div className="fixed inset-0 z-50 flex items-end justify-center" initial={{ opacity: 1 }} exit={{ opacity: 1 }}>
           <motion.button type="button" aria-label="Close" className="absolute inset-0 bg-[#16201b]/40 backdrop-blur-[2px]" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
-          <motion.div role="dialog" aria-label={`Send love to ${first(to.name)}`} className="relative w-full rounded-t-[28px] bg-[var(--bg)] px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-3" initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={spring}>
+          <motion.div role="dialog" aria-label={`Send love to ${first(to.name)}`} className="scroll relative max-h-[92%] w-full overflow-y-auto rounded-t-[28px] bg-[var(--bg)] px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-3" initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={spring}>
             <div className="mx-auto h-1.5 w-10 rounded-full bg-[var(--line)]" />
             <div className="mt-4 flex items-center gap-3">
-              <span className="relative"><Avatar p={to} size={48} /><span className="absolute -bottom-1 -right-1 text-[20px]">{emoji}</span></span>
-              <div className="min-w-0 flex-1"><p className="text-[19px] font-semibold tracking-[-0.01em]">Send love to {first(to.name)}</p><p className="text-[13.5px] text-[var(--soft)]">Their phone buzzes with a heartbeat</p></div>
+              <span className="relative"><Avatar p={to} size={48} /><motion.span key={pick} initial={{ scale: 0.4 }} animate={{ scale: 1 }} transition={spring} className="absolute -bottom-1 -right-1 text-[22px]">{g.emoji}</motion.span></span>
+              <div className="min-w-0 flex-1"><p className="text-[19px] font-semibold tracking-[-0.01em]">Send to {first(to.name)}</p><p className="truncate text-[13.5px] text-[var(--soft)]">{g.label} · {g.body}</p></div>
             </div>
-            <div className="mt-4 grid grid-cols-8 gap-1.5">
-              {LOVE.map((e) => (
-                <motion.button key={e} type="button" whileTap={{ scale: 1.25 }} aria-label={`Send ${e}`} aria-pressed={emoji === e} onClick={() => setEmoji(e)} className="grid aspect-square place-items-center rounded-[14px] text-[24px] transition-colors" style={{ background: emoji === e ? "#ffe3e8" : "var(--card)", boxShadow: emoji === e ? "inset 0 0 0 2px #e2304f" : "none" }}>{e}</motion.button>
+            <div className="mt-4 grid grid-cols-3 gap-2">
+              {TOP.map((x) => (
+                <motion.button key={x.id} type="button" whileTap={{ scale: 0.94 }} aria-pressed={pick === x.id} onClick={() => choose(x.id)} className="flex flex-col items-center justify-center gap-1 rounded-[18px] py-3 transition-colors" style={{ background: pick === x.id ? "#ffe3e8" : "var(--card)", boxShadow: pick === x.id ? "inset 0 0 0 2px #e2304f" : "0 1px 2px rgba(22,32,27,.05)" }}>
+                  <span className="text-[30px] leading-none">{x.emoji}</span>
+                  <span className="text-[13.5px] font-semibold">{x.label}</span>
+                </motion.button>
               ))}
             </div>
-            <div className="scroll -mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-1">
-              {PHRASES.map((ph) => (
-                <button key={ph} type="button" onClick={() => setText(ph)} className="press flex-none rounded-full px-3.5 py-2 text-[14px] font-medium" style={{ background: text === ph ? "#e2304f" : "var(--card)", color: text === ph ? "#fff" : "var(--ink)" }}>{ph}</button>
-              ))}
-            </div>
-            <form className="mt-3 flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
-              <input aria-label="Add a few words" value={text} maxLength={80} onChange={(e) => setText(e.target.value)} placeholder="Add a few words (optional)" className="field min-h-[50px] flex-1 text-[16px]" />
-              <button type="submit" className="press flex min-h-[50px] flex-none items-center gap-1.5 rounded-full px-5 text-[16px] font-bold text-white" style={{ background: "linear-gradient(135deg,#ff6f86,#e2304f)" }}>Send {emoji}</button>
+            {MORE.map((sec) => (
+              <div key={sec.name} className="mt-3.5">
+                <p className="px-1 text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">{sec.name}</p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {sec.items.map((x) => (
+                    <button key={x.id} type="button" aria-pressed={pick === x.id} onClick={() => choose(x.id)} className="press flex items-center gap-1.5 rounded-full px-3 py-2 text-[13.5px] font-medium" style={{ background: pick === x.id ? "#e2304f" : "var(--card)", color: pick === x.id ? "#fff" : "var(--ink)" }}>
+                      <span className="text-[16px] leading-none">{x.emoji}</span>{x.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+            <form className="mt-4 flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
+              <input aria-label="Add a few words" value={text} maxLength={80} onChange={(e) => setText(e.target.value)} placeholder="Add a few words (optional)" className="field min-h-[50px] min-w-0 flex-1 text-[16px]" />
+              <button type="submit" className="press flex min-h-[50px] flex-none items-center gap-1.5 rounded-full px-5 text-[16px] font-bold text-white" style={{ background: "linear-gradient(135deg,#ff6f86,#e2304f)" }}>Send {g.emoji}</button>
             </form>
             <p className="mt-2 px-1 text-right text-[12px] text-[var(--faint)]"><span className="num">{text.length}</span>/80</p>
           </motion.div>
