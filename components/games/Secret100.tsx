@@ -2,7 +2,8 @@
 
 /**
  * Secret100: lock a number from 1 to 100, then take turns guessing the other's
- * with higher/lower hints. Kept plain on purpose: no looping animations, so the
+ * with higher/lower hints. Kept plain on purpose: no looping animations (the
+ * win confetti plays once), so the
  * room stays quick on any phone. Each game lives in its own file like this one.
  * Mirrors the app's src/components/games/Secret100.tsx.
  */
@@ -10,6 +11,7 @@ import { useState } from "react";
 import { secretRange, type Played } from "@/lib/gameKinds";
 import type { Person } from "../client";
 import { Avatar } from "../ui";
+import { Confetti } from "../Confetti";
 
 /** The Secret100 mark: a purple square with a big question mark. */
 export function SecretMark({ size = 40 }: { size?: number }) {
@@ -89,11 +91,12 @@ export function SecretRoom({ g, me, busy, name, onMove, onRematch }: { g: Played
       {done ? (
         <div className="mt-4 text-center">
           {won ? (
-            <div className="pop-in rounded-[24px] px-5 py-6 text-white" style={{ background: "linear-gradient(145deg,#6a45c4,#c2417a)" }}>
+            <div className="pop-in relative rounded-[24px] px-5 py-6 text-white" style={{ background: "linear-gradient(145deg,#6a45c4,#c2417a)" }}>
               <p className="text-[56px] leading-none">🏆</p>
               <p className="mt-2 text-[28px] font-extrabold tracking-tight">You won!</p>
               <p className="mt-1 text-[14.5px] text-white/85">You cracked {them}&apos;s number in {tries(me.id)} {tries(me.id) === 1 ? "guess" : "guesses"}</p>
               <p className="mt-3 text-[24px] tracking-[0.3em]">🎉✨🎊</p>
+              <Confetti top={52} />
             </div>
           ) : s.winner ? (
             <div className="pop-in rounded-[24px] bg-[#eceef3] px-5 py-6">
