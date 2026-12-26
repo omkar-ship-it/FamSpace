@@ -13,9 +13,10 @@ import { Avatar, Sheet, spring, useToast } from "./ui";
 import { Ask, GameCard, Reveal, Stepper } from "./Game";
 import { SecretArt, SecretMark, SecretRoom } from "./games/Secret100";
 import { MorrisArt, MorrisMark, MorrisRoom, SoundToggle } from "./games/Morris";
+import { PuliArt, PuliMark, PuliRoom } from "./games/Puli";
 import { type GameRow, type GamesHub, type Played } from "@/lib/gameKinds";
 
-type Start = { kind: "quiz" | "pack" | "trivia" | "secret" | "morris"; pack?: string; title?: string; emoji?: string; questions?: Draft[]; live: boolean };
+type Start = { kind: "quiz" | "pack" | "trivia" | "secret" | "morris" | "puli"; pack?: string; title?: string; emoji?: string; questions?: Draft[]; live: boolean };
 type Draft = { text: string; options: string[]; answer: number | null };
 type Flow = null | { t: "quiz"; live: boolean } | { t: "trivia"; live: boolean } | { t: "live" } | { t: "start"; start: Start };
 
@@ -53,6 +54,7 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
   const secret100 = (live: boolean) => setFlow({ t: "start", start: { kind: "secret", title: "Secret100", emoji: "❓", live } });
   // 9 Men's Morris is played live: both of you, on the board, now.
   const morris = () => setFlow({ t: "start", start: { kind: "morris", title: "9 Men's Morris", emoji: "⚪", live: true } });
+  const puli = () => setFlow({ t: "start", start: { kind: "puli", title: "Puli Meka", emoji: "🐯", live: true } });
   // Playing now = not finished, with games waiting on me first. Finished ones live in Past games.
   const MINE: GameRow["status"][] = ["your-turn", "lobby", "live"];
   const playing = (hub?.games ?? []).filter((g) => g.status !== "results").sort((x, y) => Number(MINE.includes(y.status)) - Number(MINE.includes(x.status)));
@@ -62,14 +64,14 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
       {rows.map((g, i) => (
         <li key={g.id} className={`flex items-center ${i ? "border-t border-[var(--line)]" : ""}`}>
           <button type="button" onClick={() => { setPast(false); setOpen(g.id); }} className="press flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 pr-2 text-left">
-            {g.kind === "secret" ? <SecretMark size={40} /> : g.kind === "morris" ? <MorrisMark size={40} /> : <span className="grid h-10 w-10 flex-none place-items-center rounded-[13px] bg-[var(--sunk)] text-[20px]">{g.emoji}</span>}
+            {g.kind === "secret" ? <SecretMark size={40} /> : g.kind === "morris" ? <MorrisMark size={40} /> : g.kind === "puli" ? <PuliMark size={40} /> : <span className="grid h-10 w-10 flex-none place-items-center rounded-[13px] bg-[var(--sunk)] text-[20px]">{g.emoji}</span>}
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[15px] font-semibold">{g.title}</span>
-              <span className="block truncate text-[12.5px] text-[var(--soft)]">{g.kind === "secret" || g.kind === "morris" ? `${g.createdBy === me.id ? "You challenged" : `${first(state.members.find((m) => m.id === g.createdBy)?.name)} challenged you`}${g.live ? " · live" : ""}` : `${g.createdBy === me.id ? "You started it" : `From ${first(state.members.find((m) => m.id === g.createdBy)?.name)}`} · ${g.live ? "live" : `${g.finished} of ${g.players} played`}`}</span>
+              <span className="block truncate text-[12.5px] text-[var(--soft)]">{g.kind === "secret" || g.kind === "morris" || g.kind === "puli" ? `${g.createdBy === me.id ? "You challenged" : `${first(state.members.find((m) => m.id === g.createdBy)?.name)} challenged you`}${g.live ? " · live" : ""}` : `${g.createdBy === me.id ? "You started it" : `From ${first(state.members.find((m) => m.id === g.createdBy)?.name)}`} · ${g.live ? "live" : `${g.finished} of ${g.players} played`}`}</span>
             </span>
             {confirm !== g.id && (MINE.includes(g.status)
               ? <span className="flex-none rounded-full px-3 py-1.5 text-[12.5px] font-semibold text-white" style={{ background: g.status === "your-turn" ? "var(--brand)" : "#e0577a" }}>{g.status === "your-turn" ? "Play" : "Join"}</span>
-              : <span className="text-[12.5px] font-semibold" style={{ color: STATUS[g.status].tone }}>{(g.kind === "secret" || g.kind === "morris") && g.status === "waiting" ? "Their turn" : STATUS[g.status].label}</span>)}
+              : <span className="text-[12.5px] font-semibold" style={{ color: STATUS[g.status].tone }}>{(g.kind === "secret" || g.kind === "morris" || g.kind === "puli") && g.status === "waiting" ? "Their turn" : STATUS[g.status].label}</span>)}
           </button>
           {g.status === "results" && (confirm === g.id ? (
             <span className="flex flex-none items-center gap-1.5 pr-3">
@@ -121,10 +123,7 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
         <div className="grid grid-cols-3 gap-3">
           <GameTile art={<SecretArt />} name="Secret100" sub="Guess the number" onClick={() => secret100(false)} />
           <GameTile art={<MorrisArt />} name="9 Men's Morris" sub="Daadi · strategy" onClick={morris} />
-          <div className="min-w-0">
-            <div className="grid aspect-square place-items-center rounded-[24px] border-[1.5px] border-dashed border-[rgba(22,32,27,.14)]"><span className="text-[28px] opacity-40">🎲</span></div>
-            <p className="mt-2 truncate px-0.5 text-[14px] font-semibold text-[var(--faint)]">More soon</p>
-          </div>
+          <GameTile art={<PuliArt />} name="Puli Meka" sub="Tigers vs goats" onClick={puli} />
         </div>
 
         {recent.length > 0 && (
@@ -361,10 +360,10 @@ function StartSheet({ open, start, onClose, state, me, onStarted }: { open: bool
   const [busy, setBusy] = useState(false);
   const [stake, setStake] = useState("");
   const [own, setOwn] = useState(false);
-  const duel = start?.kind === "secret" || start?.kind === "morris";
+  const duel = start?.kind === "secret" || start?.kind === "morris" || start?.kind === "puli";
   const chosen = picked ?? (duel ? (others.length === 1 ? [others[0].id] : []) : others.map((m) => m.id));
   // 9 Men's Morris is live only, so there's nothing to choose.
-  const liveOnly = start?.kind === "morris";
+  const liveOnly = start?.kind === "morris" || start?.kind === "puli";
   const isLive = liveOnly || (live ?? start?.live ?? false);
   const reset = () => { setPicked(null); setLive(null); setStake(""); setOwn(false); };
   const close = () => { reset(); onClose(); };
@@ -373,7 +372,7 @@ function StartSheet({ open, start, onClose, state, me, onStarted }: { open: bool
     setBusy(true);
     try {
       const r = await api<{ id: string }>(`/api/circles/${state.circle.id}/games`, { body: { kind: start.kind, pack: start.pack, title: start.title, questions: start.questions, players: chosen, live: isLive, ...(duel && stake.trim() ? { stake: stake.trim() } : {}) } });
-      say(start.kind === "morris" ? "Challenge sent! Waiting for them on the board." : duel ? "Challenge sent! Lock in your secret number." : isLive ? "Live game ready. Start when everyone's in." : "Sent! Everyone can play whenever they like.");
+      say(start.kind === "morris" || start.kind === "puli" ? "Challenge sent! Waiting for them on the board." : duel ? "Challenge sent! Lock in your secret number." : isLive ? "Live game ready. Start when everyone's in." : "Sent! Everyone can play whenever they like.");
       reset();
       onStarted(r.id);
     } catch (e) { say((e as Error).message); }
@@ -381,6 +380,7 @@ function StartSheet({ open, start, onClose, state, me, onStarted }: { open: bool
   };
   return (
     <Sheet open={open} onClose={close} title={start ? `${start.emoji ?? ""} ${start.title ?? ""}`.trim() : "Start"}>
+      {start?.kind === "puli" && <p className="pb-4 text-[14px] leading-snug text-[var(--soft)]">Tigers and goats, played live. One of you has 3 tigers, the other 15 goats. Tigers jump goats to catch them; goats work together to trap every tiger. Catch 6 goats, or trap all the tigers, to win. You swap sides each rematch.</p>}
       {start?.kind === "morris" && <p className="pb-4 text-[14px] leading-snug text-[var(--soft)]">The classic Daadi board. Take turns placing your 9 pieces, then slide them. Three in a row is a mill: take one of theirs. Leave them with 2 pieces, or no moves, to win.</p>}
       {start?.kind === "secret" && <p className="pb-4 text-[14px] leading-snug text-[var(--soft)]">You each lock a secret number from 1 to 100, then take turns guessing the other&apos;s. Every guess gets ⬆️ higher or ⬇️ lower. Crack theirs first to win.</p>}
       <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">{duel ? "Who do you challenge?" : "Who plays"}</p>
@@ -460,7 +460,7 @@ function GameSheet({ id, me, onClose, onSwitch }: { id: string | null; me: Perso
           if (stop) return;
           const meId = latest.current.meId;
           // Live: you're in the room as soon as you open it.
-          if (got.live && got.kind !== "secret" && got.kind !== "morris" && got.players.includes(meId) && !got.joined.includes(meId) && got.phase !== "done") take(await api<Played>(`/api/games/${id}/join`, { body: {} }));
+          if (got.live && got.kind !== "secret" && got.kind !== "morris" && got.kind !== "puli" && got.players.includes(meId) && !got.joined.includes(meId) && got.phase !== "done") take(await api<Played>(`/api/games/${id}/join`, { body: {} }));
           else take(got);
           return;
         } catch (e) {
@@ -474,7 +474,7 @@ function GameSheet({ id, me, onClose, onSwitch }: { id: string | null; me: Perso
     return () => { stop = true; };
   }, [id, take]);
   // Secret100: check often while the other person moves; on my own turn nothing changes, so rarely.
-  const every = !g || g.phase === "done" ? 0 : g.kind === "secret" ? (g.secret?.turn === me.id ? 15_000 : 2000) : g.kind === "morris" ? (g.morris?.turn === me.id ? 15_000 : 1000) : g.live ? 1500 : 5000;
+  const every = !g || g.phase === "done" ? 0 : g.kind === "secret" ? (g.secret?.turn === me.id ? 15_000 : 2000) : g.kind === "morris" ? (g.morris?.turn === me.id ? 15_000 : 1000) : g.kind === "puli" ? (g.puli?.turn === me.id ? 15_000 : 1000) : g.live ? 1500 : 5000;
   useEffect(() => {
     if (!every) return;
     const t = window.setInterval(() => load(), every);
@@ -516,22 +516,24 @@ function GameSheet({ id, me, onClose, onSwitch }: { id: string | null; me: Perso
     if (!g) return false;
     setBusy(true);
     let ok = false;
-    try { const r = await api<{ game: Played }>(`/api/games/${g.id}/answer`, { body: { move, at } }); take(r.game); ok = true; navigator.vibrate?.(r.game.morris?.end ? [30, 60, 30] : 12); } catch (e) { say((e as Error).message); load(true); }
+    try { const r = await api<{ game: Played }>(`/api/games/${g.id}/answer`, { body: { move, at } }); take(r.game); ok = true; navigator.vibrate?.(r.game.morris?.end || r.game.puli?.end ? [30, 60, 30] : 12); } catch (e) { say((e as Error).message); load(true); }
     setBusy(false);
     return ok;
   };
   const rematch = async () => {
     if (!g) return;
     setBusy(true);
-    try { const r = await api<{ id: string }>(`/api/circles/${g.circleId}/games`, { body: { kind: g.kind === "morris" ? "morris" : "secret", players: g.players.filter((p) => p !== me.id), live: g.live, stake: g.stake ?? undefined } }); say(g.kind === "morris" ? "Rematch! Fresh board." : "Rematch sent! Lock in a new number."); onSwitch(r.id); } catch (e) { say((e as Error).message); }
+    try { const r = await api<{ id: string }>(`/api/circles/${g.circleId}/games`, { body: { kind: g.kind === "morris" || g.kind === "puli" ? g.kind : "secret", players: g.players.filter((p) => p !== me.id), live: g.live, stake: g.stake ?? undefined } }); say(g.kind === "morris" || g.kind === "puli" ? "Rematch! Fresh board." : "Rematch sent! Lock in a new number."); onSwitch(r.id); } catch (e) { say((e as Error).message); }
     setBusy(false);
   };
   const next = async () => { if (!g) return; setBusy(true); await api<Played>(`/api/games/${g.id}/next`, { body: {} }).then(take).catch((e) => say((e as Error).message)); setBusy(false); };
 
   return (
-    <Sheet open={Boolean(id)} onClose={() => { setSure(false); onClose(); }} title={g ? (g.kind === "secret" || g.kind === "morris" ? g.title : `${g.emoji} ${g.title}`) : "Game"} full={g?.kind === "morris"} action={g?.kind === "morris" ? <SoundToggle /> : undefined}>
+    <Sheet open={Boolean(id)} onClose={() => { setSure(false); onClose(); }} title={g ? (g.kind === "secret" || g.kind === "morris" || g.kind === "puli" ? g.title : `${g.emoji} ${g.title}`) : "Game"} full={g?.kind === "morris" || g?.kind === "puli"} action={g?.kind === "morris" || g?.kind === "puli" ? <SoundToggle /> : undefined}>
       {!g ? <div className="h-40" /> : g.kind === "secret" && g.secret ? (
         <SecretRoom key={g.id} g={g} me={me} busy={busy} name={name} onMove={secretMove} onRematch={rematch} />
+      ) : g.kind === "puli" && g.puli ? (
+        <PuliRoom key={g.id} g={g} me={me} busy={busy} name={name} onMove={morrisMove} onRematch={rematch} />
       ) : g.kind === "morris" && g.morris ? (
         <MorrisRoom key={g.id} g={g} me={me} busy={busy} name={name} onMove={morrisMove} onRematch={rematch} />
       ) : g.live ? (

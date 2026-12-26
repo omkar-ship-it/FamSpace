@@ -23,7 +23,7 @@ const Coin = ({ who, size, className = "" }: { who: number; size?: number; class
 const at = (p: number) => ({ left: `${((POINTS[p][0] + 0.5) / 7) * 100}%`, top: `${((POINTS[p][1] + 0.5) / 7) * 100}%` });
 
 /** Little wooden sounds. One mute switch for the whole game (the 🔊 at the top), remembered on this device. */
-type Sound = "place" | "their" | "slide" | "mill" | "take" | "win" | "lose" | "nope";
+export type Sound = "place" | "their" | "slide" | "mill" | "take" | "win" | "lose" | "nope";
 let soundOn = (() => { try { return localStorage.getItem("fc-sound") !== "off"; } catch { return true; } })();
 const hearing = new Set<() => void>();
 const listen = (f: () => void) => { hearing.add(f); return () => { hearing.delete(f); }; };
@@ -37,7 +37,7 @@ export function SoundToggle() {
     </button>
   );
 }
-function useSounds() {
+export function useSounds() {
   const cache = useRef<Partial<Record<Sound, HTMLAudioElement>>>({});
   const play = (s: Sound) => {
     if (!soundOn) return;

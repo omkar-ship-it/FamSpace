@@ -49,7 +49,7 @@ export function Sheet({ open, onClose, title, children, full = false, action }: 
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
             transition={spring}
-            drag="y"
+            drag={full ? false : "y"}
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0, bottom: 0.6 }}
             onDragEnd={(_, i) => (i.offset.y > 110 || i.velocity.y > 600) && onClose()}
