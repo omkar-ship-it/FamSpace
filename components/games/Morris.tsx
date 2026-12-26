@@ -86,8 +86,8 @@ export function MorrisArt() {
   );
 }
 
-/** The board: soft stone, thin quiet lines, small dots where pieces go. Nothing to pull the eye from the game. Drawn once. */
-const STONE = { a: "#f3f2ee", b: "#e4e2db", line: "#aca596" };
+/** The board: pastel mint on the light page (the page is the quiet space around it), thin sage lines, small dots where pieces go. Nothing to pull the eye from the game. Drawn once. */
+const STONE = { a: "#eef7f1", b: "#dcede2", line: "#93ae9c" };
 const Board = memo(function Board() {
   const c = (v: number) => 50 + v * 100;
   const lines = MILLS.map((m) => [m[0], m[2]]);
@@ -243,7 +243,7 @@ export function MorrisRoom({ g, me, busy, name, onMove, onRematch }: Props) {
 
       {/* The board: as wide as the screen, in the middle of the space left */}
       <div className="flex flex-1 items-center py-3">
-      <div className="relative -mx-3.5 aspect-square w-[calc(100%+28px)] select-none rounded-[22px] shadow-[0_12px_30px_rgba(0,0,0,.28)] sm:mx-auto sm:w-full sm:max-w-[560px]">
+      <div className="relative -mx-3.5 aspect-square w-[calc(100%+28px)] select-none rounded-[22px] shadow-[0_10px_28px_rgba(63,107,80,.18)] sm:mx-auto sm:w-full sm:max-w-[560px]">
         <Board />
         {glow && (
           <svg viewBox="0 0 700 700" className="morris-glow pointer-events-none absolute inset-0 h-full w-full" key={glow.join() + m.turns.length + (pend ? "p" : "")} aria-hidden>
