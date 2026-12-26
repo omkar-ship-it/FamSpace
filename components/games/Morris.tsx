@@ -6,16 +6,19 @@
  * Rules live in lib/morrisRules (the server checks every move with the same
  * code). Mirrors the app's src/components/games/Morris.tsx.
  */
-import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { ADJ, DRAW_AFTER, MILLS, PIECES, POINTS, makesMill, movable, parseTurn, play, replay, slides, takeable, type MorrisState } from "@/lib/morrisRules";
+import { memo, useEffect, useRef, useState } from "react";
+import { ADJ, DRAW_AFTER, MILLS, POINTS, makesMill, movable, parseTurn, play, replay, slides, takeable, type MorrisState } from "@/lib/morrisRules";
 import type { Played } from "@/lib/gameKinds";
 import type { Person } from "../client";
 import { Avatar } from "../ui";
 import { Confetti } from "../Confetti";
 
-const IVORY = "radial-gradient(circle at 34% 28%, #ffffff 0, #fbf5e6 28%, #e6d9bc 68%, #b9a684 100%)";
-const EBONY = "radial-gradient(circle at 34% 28%, #8a8494 0, #3a3542 30%, #1b1820 72%, #08070a 100%)";
-const skin = (who: number) => (who === 0 ? IVORY : EBONY);
+/** Pearl and ruby coins, drawn once as pictures (light to show, same on every screen). */
+const COIN = ["/morris/pearl.png", "/morris/ruby.png"];
+const Coin = ({ who, size, className = "" }: { who: number; size?: number; className?: string }) => (
+  // eslint-disable-next-line @next/next/no-img-element
+  <img src={COIN[who]} alt="" draggable={false} className={`block select-none ${className}`} style={size ? { width: size, height: size } : { width: "100%", height: "100%" }} />
+);
 const at = (p: number) => ({ left: `${((POINTS[p][0] + 0.5) / 7) * 100}%`, top: `${((POINTS[p][1] + 0.5) / 7) * 100}%` });
 
 /** Little wooden sounds, with a mute switch that remembers itself. */
@@ -41,12 +44,12 @@ function useSounds() {
 /** The 9 Men's Morris mark: a little wooden board with two pieces. */
 export function MorrisMark({ size = 40 }: { size?: number }) {
   return (
-    <span className="relative block flex-none overflow-hidden" style={{ width: size, height: size, borderRadius: size * 0.32, background: "linear-gradient(145deg,#e0a868,#a8672f)", boxShadow: `inset 0 -${size * 0.07}px 0 rgba(0,0,0,.2), inset 0 ${size * 0.05}px 0 rgba(255,255,255,.3)` }}>
+    <span className="relative block flex-none overflow-hidden" style={{ width: size, height: size, borderRadius: size * 0.32, background: "linear-gradient(145deg,#7a4a26,#3d2210)", boxShadow: `inset 0 -${size * 0.07}px 0 rgba(0,0,0,.2), inset 0 ${size * 0.05}px 0 rgba(255,255,255,.3)` }}>
       <svg viewBox="0 0 40 40" className="absolute inset-0 h-full w-full">
-        <g fill="none" stroke="#5b3517" strokeWidth="2.2" opacity=".85"><rect x="7" y="7" width="26" height="26" rx="1" /><rect x="14" y="14" width="12" height="12" rx="1" /><path d="M20 7v7M20 26v7M7 20h7M26 20h7" /></g>
+        <g fill="none" stroke="#e2bb6e" strokeWidth="2.2" opacity=".9"><rect x="7" y="7" width="26" height="26" rx="1" /><rect x="14" y="14" width="12" height="12" rx="1" /><path d="M20 7v7M20 26v7M7 20h7M26 20h7" /></g>
       </svg>
-      <span className="absolute rounded-full" style={{ width: size * 0.3, height: size * 0.3, left: size * 0.08, top: size * 0.08, background: IVORY, boxShadow: "0 1px 2px rgba(0,0,0,.4)" }} />
-      <span className="absolute rounded-full" style={{ width: size * 0.3, height: size * 0.3, right: size * 0.08, bottom: size * 0.08, background: EBONY, boxShadow: "0 1px 2px rgba(0,0,0,.4)" }} />
+      <span className="absolute" style={{ left: size * 0.06, top: size * 0.06 }}><Coin who={0} size={size * 0.36} /></span>
+      <span className="absolute" style={{ right: size * 0.06, bottom: size * 0.06 }}><Coin who={1} size={size * 0.36} /></span>
     </span>
   );
 }
@@ -54,7 +57,7 @@ export function MorrisMark({ size = 40 }: { size?: number }) {
 /** Its square in the Games grid. */
 export function MorrisTile({ onClick }: { onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="press flex aspect-square min-w-0 flex-col justify-between overflow-hidden rounded-[22px] p-3 text-left text-white" style={{ background: "linear-gradient(145deg,#5a3418,#b8773d)" }}>
+    <button type="button" onClick={onClick} className="press flex aspect-square min-w-0 flex-col justify-between overflow-hidden rounded-[22px] p-3 text-left text-white" style={{ background: "linear-gradient(145deg,#2e1809,#8a5428)" }}>
       <MorrisMark size={34} />
       <span className="block min-w-0">
         <span className="block truncate text-[14.5px] font-extrabold">9 Men&apos;s Morris</span>
@@ -64,28 +67,38 @@ export function MorrisTile({ onClick }: { onClick: () => void }) {
   );
 }
 
-/** The wooden board: engraved lines and sockets. */
-function Wood() {
+/** The walnut board: brass inlay lines and recessed holes. Drawn once per size (never on a refresh). */
+const Wood = memo(function Wood() {
   const c = (v: number) => 50 + v * 100;
   const lines = MILLS.map((m) => [m[0], m[2]]);
   return (
     <svg viewBox="0 0 700 700" className="absolute inset-0 h-full w-full" aria-hidden>
       <defs>
-        <linearGradient id="mw" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#e9b878" /><stop offset=".5" stopColor="#d29a5a" /><stop offset="1" stopColor="#b57a3e" /></linearGradient>
-        <radialGradient id="ms" cx=".5" cy=".42" r=".6"><stop offset="0" stopColor="#3b2210" /><stop offset="1" stopColor="#6e4522" /></radialGradient>
+        <linearGradient id="mf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#5e351a" /><stop offset="1" stopColor="#2a1608" /></linearGradient>
+        <linearGradient id="mw" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stopColor="#8a5530" /><stop offset=".55" stopColor="#6b3f20" /><stop offset="1" stopColor="#4a2a13" /></linearGradient>
+        <linearGradient id="mb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f6dc9c" /><stop offset=".5" stopColor="#d9ae5c" /><stop offset="1" stopColor="#b88a3c" /></linearGradient>
+        <radialGradient id="mh" cx=".5" cy=".38" r=".62"><stop offset="0" stopColor="#0d0602" /><stop offset=".75" stopColor="#24130a" /><stop offset="1" stopColor="#3a2312" /></radialGradient>
       </defs>
-      <rect width="700" height="700" rx="44" fill="url(#mw)" />
-      <g fill="none" stroke="#fff3dd" strokeOpacity=".13" strokeWidth="3">
-        {[90, 170, 260, 380, 470, 560, 640].map((y, i) => <path key={y} d={`M0 ${y} C 180 ${y + (i % 2 ? 18 : -14)}, 420 ${y + (i % 2 ? -16 : 20)}, 700 ${y + 6}`} />)}
+      <rect width="700" height="700" rx="40" fill="url(#mf)" />
+      <rect x="14" y="14" width="672" height="672" rx="30" fill="url(#mw)" />
+      <rect x="14.5" y="14.5" width="671" height="671" rx="30" fill="none" stroke="#c89a55" strokeOpacity=".35" strokeWidth="1.5" />
+      <g fill="none" stroke="#f3d3a0" strokeOpacity=".07" strokeWidth="3">
+        {[70, 130, 205, 290, 365, 440, 515, 590, 650].map((y, i) => <path key={y} d={`M14 ${y} C 190 ${y + (i % 2 ? 16 : -12)}, 430 ${y + (i % 2 ? -14 : 18)}, 686 ${y + 5}`} />)}
       </g>
       <g strokeLinecap="round">
-        {lines.map(([a, b], i) => <line key={`h${i}`} x1={c(POINTS[a][0])} y1={c(POINTS[a][1]) + 2} x2={c(POINTS[b][0])} y2={c(POINTS[b][1]) + 2} stroke="#f7dcae" strokeOpacity=".55" strokeWidth="7" />)}
-        {lines.map(([a, b], i) => <line key={`l${i}`} x1={c(POINTS[a][0])} y1={c(POINTS[a][1])} x2={c(POINTS[b][0])} y2={c(POINTS[b][1])} stroke="#5e3716" strokeWidth="7" />)}
+        {lines.map(([a, b], i) => <line key={`s${i}`} x1={c(POINTS[a][0])} y1={c(POINTS[a][1]) + 2.5} x2={c(POINTS[b][0])} y2={c(POINTS[b][1]) + 2.5} stroke="#1b0d04" strokeOpacity=".7" strokeWidth="7" />)}
+        {lines.map(([a, b], i) => <line key={`l${i}`} x1={c(POINTS[a][0])} y1={c(POINTS[a][1])} x2={c(POINTS[b][0])} y2={c(POINTS[b][1])} stroke="url(#mb)" strokeWidth="5.5" />)}
       </g>
-      {POINTS.map(([x, y], i) => <circle key={i} cx={c(x)} cy={c(y)} r="15" fill="url(#ms)" stroke="#f7dcae" strokeOpacity=".45" strokeWidth="2" />)}
+      {POINTS.map(([x, y], i) => (
+        <g key={i}>
+          <circle cx={c(x)} cy={c(y)} r="21" fill="url(#mb)" />
+          <circle cx={c(x)} cy={c(y)} r="16.5" fill="url(#mh)" />
+          <path d={`M${c(x) - 12} ${c(y) + 9} A 15 15 0 0 0 ${c(x) + 12} ${c(y) + 9}`} fill="none" stroke="#f6dc9c" strokeOpacity=".25" strokeWidth="2" />
+        </g>
+      ))}
     </svg>
   );
-}
+});
 
 type Props = { g: Played; me: Person; busy: boolean; name: (id: string) => string; onMove: (move: string, at: number) => Promise<boolean>; onResign: () => void; onRematch: () => void };
 
@@ -113,7 +126,8 @@ export function MorrisRoom({ g, me, busy, name, onMove, onResign, onRematch }: P
   const board = [...s.board], ids = [...s.ids];
   if (pend) { if (pend.from !== null) { board[pend.from] = -1; ids[pend.from] = -1; } board[pend.to] = mine; ids[pend.to] = pend.from !== null ? s.ids[pend.from] : m.turns.length; }
   const canTake = pend ? takeable(board, them) : [];
-  const targets = myTurn && !pend ? (placing ? board.flatMap((v, i) => (v === -1 ? [i] : [])) : sel !== null ? slides(board, sel) : []) : [];
+  // Gold spots only where a picked piece can slide (while placing, every empty hole is fair game).
+  const targets = myTurn && !pend && !placing && sel !== null ? slides(board, sel) : [];
   const canMove = myTurn && !placing && !pend ? movable(s, mine) : [];
 
   // Sounds for the other player's moves and the ending (not on first open).
@@ -182,14 +196,10 @@ export function MorrisRoom({ g, me, busy, name, onMove, onResign, onRematch }: P
     const turn = !done && m.turn === id;
     return (
       <div className={`flex min-w-0 flex-1 items-center gap-2 rounded-[18px] px-2.5 py-2 transition-colors ${turn ? "bg-white shadow-[0_2px_10px_rgba(90,52,24,.15)] ring-2 ring-[#c98a4b]" : "bg-white/50"}`}>
-        <span className="relative flex-none">{p ? <Avatar p={p} size={36} /> : null}<span className="absolute -bottom-0.5 -right-0.5 h-4 w-4 rounded-full ring-2 ring-white" style={{ background: skin(who) }} /></span>
+        <span className="relative flex-none">{p ? <Avatar p={p} size={36} /> : null}<span className="absolute -bottom-1 -right-1"><Coin who={who} size={18} /></span></span>
         <span className="min-w-0">
           <span className="block truncate text-[13.5px] font-semibold">{id === me.id ? "You" : name(id)}</span>
-          <span className="flex items-center gap-[3px]" aria-label={`${s.hand[who]} to place, ${onBoard(who)} on the board`}>
-            {Array.from({ length: PIECES }, (_, i) => (
-              <span key={i} className="h-[7px] w-[7px] rounded-full" style={{ background: i < s.hand[who] ? skin(who) : i < s.hand[who] + onBoard(who) ? "#c9a37a" : "transparent", boxShadow: i < s.hand[who] + onBoard(who) ? "0 0.5px 1px rgba(0,0,0,.35)" : "inset 0 0 0 1px rgba(90,52,24,.25)" }} />
-            ))}
-          </span>
+          <span className="block truncate text-[11.5px] text-[var(--soft)]">{s.hand[who] > 0 ? `${s.hand[who]} to place` : `${onBoard(who)} on board`}{s.taken[who] ? ` · lost ${s.taken[who]}` : ""}</span>
         </span>
       </div>
     );
@@ -231,7 +241,7 @@ export function MorrisRoom({ g, me, busy, name, onMove, onResign, onRematch }: P
       )}
 
       {/* The board */}
-      <div className="relative mx-auto mt-3 aspect-square w-full max-w-[460px] select-none rounded-[26px] shadow-[0_10px_28px_rgba(90,52,24,.28),inset_0_0_0_1px_rgba(0,0,0,.05)]">
+      <div className="relative -mx-3 mt-3 aspect-square select-none rounded-[24px] shadow-[0_12px_30px_rgba(46,24,9,.35)] sm:mx-auto sm:max-w-[560px]">
         <Wood />
         {glow && (
           <svg viewBox="0 0 700 700" className="morris-glow pointer-events-none absolute inset-0 h-full w-full" key={glow.join() + m.turns.length + (pend ? "p" : "")} aria-hidden>
@@ -239,20 +249,22 @@ export function MorrisRoom({ g, me, busy, name, onMove, onResign, onRematch }: P
             <line x1={50 + POINTS[glow[0]][0] * 100} y1={50 + POINTS[glow[0]][1] * 100} x2={50 + POINTS[glow[2]][0] * 100} y2={50 + POINTS[glow[2]][1] * 100} stroke="#ffe9a3" strokeWidth="7" strokeLinecap="round" />
           </svg>
         )}
-        {last?.from !== null && last?.from !== undefined && <span className="pointer-events-none absolute h-[5%] w-[5%] -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-[#fff3dd]/70" style={at(last.from)} />}
+        {last && last.by !== mine && last.from !== null && <span className="pointer-events-none absolute h-[5%] w-[5%] -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-[#f6dc9c]/70" style={at(last.from)} />}
         {last?.take !== null && last?.take !== undefined && (
-          <span key={`gone${m.turns.length}`} className="morris-poof pointer-events-none absolute h-[11%] w-[11%] rounded-full" style={{ ...at(last.take), background: skin(1 - last.by) }} />
+          <span key={`gone${m.turns.length}`} className="morris-poof pointer-events-none absolute h-[12.5%] w-[12.5%]" style={at(last.take)}><Coin who={1 - last.by} /></span>
         )}
-        {targets.map((p) => <span key={`t${p}`} className="morris-target pointer-events-none absolute h-[6.5%] w-[6.5%] rounded-full" style={at(p)} />)}
-        {board.map((v, p) => (v === -1 ? null : (
-          <span
-            key={`id${ids[p]}`}
-            className={`morris-piece pointer-events-none absolute h-[11%] w-[11%] rounded-full ${ids[p] === m.turns.length - (sending ? 0 : 1) && (sending ? parseTurn(sending)?.kind : s.last?.kind) === "place" && !pend ? "morris-drop" : ""} ${pend && pend.from === null && pend.to === p ? "morris-drop" : ""} ${canTake.includes(p) ? "morris-wiggle" : ""}`}
-            style={{ ...at(p), background: skin(v), "--lift": sel === p ? "1.14" : "1", boxShadow: sel === p ? "0 0 0 3px #ffd65a, 0 9px 14px rgba(40,20,5,.45), inset 0 -3px 5px rgba(0,0,0,.25)" : canTake.includes(p) ? "0 0 0 3px #ff5d5d, 0 3px 6px rgba(40,20,5,.4), inset 0 -3px 5px rgba(0,0,0,.25)" : glow?.includes(p) ? "0 0 0 3px #ffd65a, 0 0 16px 3px rgba(255,214,90,.75), inset 0 -3px 5px rgba(0,0,0,.25)" : last?.to === p ? "0 0 0 2.5px rgba(255,243,221,.85), 0 3px 6px rgba(40,20,5,.4), inset 0 -3px 5px rgba(0,0,0,.25)" : "0 3px 6px rgba(40,20,5,.4), inset 0 -3px 5px rgba(0,0,0,.25)" } as CSSProperties}
-          >
-            <span className="absolute inset-[22%] rounded-full" style={{ boxShadow: v === 0 ? "inset 0 0 0 1.5px rgba(150,120,80,.25)" : "inset 0 0 0 1.5px rgba(255,255,255,.08)" }} />
-          </span>
-        )))}
+        {targets.map((p) => <span key={`t${p}`} className="morris-target pointer-events-none absolute h-[7%] w-[7%] rounded-full" style={at(p)} />)}
+        {board.map((v, p) => {
+          if (v === -1) return null;
+          const ring = sel === p ? "#ffe08a" : canTake.includes(p) ? "#ffffff" : glow?.includes(p) ? "rgba(255,214,90,.55)" : last && last.by !== mine && last.to === p ? "rgba(246,220,156,.8)" : null;
+          const drop = (ids[p] === m.turns.length - (sending ? 0 : 1) && (sending ? parseTurn(sending)?.kind : s.last?.kind) === "place" && !pend) || (pend !== null && pend.from === null && pend.to === p);
+          return (
+            <span key={`id${ids[p]}`} className={`morris-piece pointer-events-none absolute h-[12.5%] w-[12.5%] ${drop ? "morris-drop" : ""} ${canTake.includes(p) ? "morris-wiggle" : ""}`} style={{ ...at(p), ["--lift" as string]: sel === p ? "1.15" : "1", filter: sel === p ? "drop-shadow(0 8px 8px rgba(0,0,0,.45))" : undefined }}>
+              {ring && <span className={`absolute inset-[-7%] rounded-full ${glow?.includes(p) && !sel ? "shadow-[0_0_16px_4px_rgba(255,214,90,.6)]" : ""}`} style={{ border: `3px solid ${ring}` }} />}
+              <Coin who={v} />
+            </span>
+          );
+        })}
         {/* Tap targets on every point */}
         {POINTS.map((_, p) => (
           <button key={`b${p}`} type="button" aria-label={`Point ${p + 1}`} onClick={() => tap(p)} disabled={!myTurn} className="absolute h-[13%] w-[13%] -translate-x-1/2 -translate-y-1/2 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#ffd65a]" style={at(p)} />
