@@ -54,16 +54,24 @@ export function MorrisMark({ size = 40 }: { size?: number }) {
   );
 }
 
-/** Its square in the Games grid. */
-export function MorrisTile({ onClick }: { onClick: () => void }) {
+/** Its picture in the Games grid: the board itself in gold on emerald, a pearl and a ruby in play. */
+export function MorrisArt() {
+  const P = (v: number) => 14 + v * 12;
+  const sq = [0, 1, 2].map((r) => ({ x: P(r), w: P(6 - r) - P(r) }));
+  const at = (x: number, y: number) => ({ left: `${P(x)}%`, top: `${P(y)}%` });
   return (
-    <button type="button" onClick={onClick} className="press flex aspect-square min-w-0 flex-col justify-between overflow-hidden rounded-[22px] p-3 text-left text-white" style={{ background: "linear-gradient(145deg,#0b3f33,#1f7a62)" }}>
-      <MorrisMark size={34} />
-      <span className="block min-w-0">
-        <span className="block truncate text-[14.5px] font-extrabold">9 Men&apos;s Morris</span>
-        <span className="block truncate text-[11.5px] text-white/75">1 vs 1 · Daadi</span>
-      </span>
-    </button>
+    <span className="relative block h-full w-full" style={{ background: "radial-gradient(circle at 50% 40%, #2a8f72 0, #146050 55%, #0a3a30 100%)" }}>
+      <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full" aria-hidden>
+        <g fill="none" stroke="#e2bb6e" strokeWidth="1.6" strokeLinecap="round">
+          {sq.map((q, i) => <rect key={i} x={q.x} y={q.x} width={q.w} height={q.w} rx="0.8" />)}
+          <path d={`M50 ${P(0)}V${P(2)}M50 ${P(4)}V${P(6)}M${P(0)} 50H${P(2)}M${P(4)} 50H${P(6)}`} />
+        </g>
+        {[0, 1, 2].flatMap((r) => [[r, r], [3, r], [6 - r, r], [6 - r, 3], [6 - r, 6 - r], [3, 6 - r], [r, 6 - r], [r, 3]]).map(([x, y], i) => <circle key={i} cx={P(x)} cy={P(y)} r="2.4" fill="#e2bb6e" />)}
+      </svg>
+      {([[0, 0, 0], [3, 1, 1], [6, 3, 0], [3, 4, 1]] as const).map(([x, y, w], i) => (
+        <span key={i} className={`absolute h-[19%] w-[19%] -translate-x-1/2 -translate-y-1/2 ${i === 3 ? "morris-hop" : ""}`} style={at(x, y)}><Coin who={w} /></span>
+      ))}
+    </span>
   );
 }
 

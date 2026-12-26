@@ -22,16 +22,16 @@ export function SecretMark({ size = 40 }: { size?: number }) {
   );
 }
 
-/** Its square in the Games grid. */
-export function SecretTile({ onClick }: { onClick: () => void }) {
+/** Its picture in the Games grid: two secret numbers floating on a violet night, little question marks around. */
+export function SecretArt() {
   return (
-    <button type="button" onClick={onClick} className="press flex aspect-square min-w-0 flex-col justify-between overflow-hidden rounded-[22px] p-3 text-left text-white" style={{ background: "linear-gradient(145deg,#2b1d55,#6a45c4)" }}>
-      <SecretMark size={34} />
-      <span className="block min-w-0">
-        <span className="block truncate text-[14.5px] font-extrabold">Secret100</span>
-        <span className="block truncate text-[11.5px] text-white/75">1 vs 1</span>
-      </span>
-    </button>
+    <span className="relative block h-full w-full overflow-hidden" style={{ background: "radial-gradient(circle at 28% 22%, #a487ff 0, #6a45e0 45%, #2c1a72 100%)" }}>
+      {[["12%", "62%", 14, 0.25], ["70%", "14%", 12, 0.3], ["80%", "70%", 16, 0.2], ["40%", "40%", 11, 0.18]].map(([l, t, f, o], i) => (
+        <span key={i} className="absolute font-black text-white" style={{ left: l as string, top: t as string, fontSize: f as number, opacity: o as number }}>?</span>
+      ))}
+      <span className="secret-float absolute left-[10%] top-[14%] rounded-[12px] bg-white px-[0.32em] py-[0.08em] text-[clamp(22px,7vw,38px)] font-black leading-tight tracking-tight text-[#5b36c9] shadow-[0_6px_14px_rgba(20,8,60,.45)]">27</span>
+      <span className="secret-float2 absolute bottom-[13%] right-[9%] rounded-[12px] bg-[#ffd65a] px-[0.32em] py-[0.08em] text-[clamp(22px,7vw,38px)] font-black leading-tight tracking-tight text-[#4a2a99] shadow-[0_6px_14px_rgba(20,8,60,.45)]">84</span>
+    </span>
   );
 }
 

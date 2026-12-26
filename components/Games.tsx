@@ -1,18 +1,18 @@
 "use client";
 
 /**
- * The Games tab on the website: Today's Game, games to start together (make a
- * quiz, festival packs, family trivia, play live), and your games. Mirrors the
+ * The Games tab on the website: Today's Game, quizzes (make one from the
+ * library, family trivia, play live), the games, and your games. Mirrors the
  * app's src/components/Games.tsx.
  */
 import { AnimatePresence, motion } from "framer-motion";
-import { BookOpen, Check, ChevronRight, History, Plus, Trash2, X } from "lucide-react";
+import { Check, ChevronRight, History, Plus, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, first, usePoll, type CircleState, type Person } from "./client";
 import { Avatar, Sheet, spring, useToast } from "./ui";
 import { Ask, GameCard, Reveal, Stepper } from "./Game";
-import { SecretMark, SecretRoom, SecretTile } from "./games/Secret100";
-import { MorrisMark, MorrisRoom, MorrisTile } from "./games/Morris";
+import { SecretArt, SecretMark, SecretRoom } from "./games/Secret100";
+import { MorrisArt, MorrisMark, MorrisRoom } from "./games/Morris";
 import { type GameRow, type GamesHub, type Played } from "@/lib/gameKinds";
 
 type Start = { kind: "quiz" | "pack" | "trivia" | "secret" | "morris"; pack?: string; title?: string; emoji?: string; questions?: Draft[]; live: boolean };
@@ -45,12 +45,10 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
     setOpen(focusGame);
     onFocused?.();
   }, [focusGame, onFocused]);
-  const pack = hub?.packs[0];
   const triviaReady = (hub?.trivia.calendar ?? 0) + (hub?.trivia.facts ?? 0);
-  const tiles = [
-    { e: "✍️", t: "Make a quiz", sub: "Your own questions", go: () => setFlow({ t: "quiz", live: false }) },
-    { e: pack?.emoji ?? "🎆", t: pack?.title ?? "Festival pack", sub: pack ? `${pack.count} questions` : "", go: () => pack && setFlow({ t: "start", start: { kind: "pack", pack: pack.id, title: pack.title, emoji: pack.emoji, live: false } }) },
-    { e: "🧠", t: "Family trivia", sub: triviaReady ? `${triviaReady} questions` : "About your family", go: () => setFlow({ t: "trivia", live: false }) },
+  const quizzes = [
+    { e: "✍️", t: "Make a quiz", sub: "Pick questions about you", bg: "linear-gradient(145deg,#fff1e0,#ffd9b0)", go: () => setFlow({ t: "quiz", live: false }) },
+    { e: "🧠", t: "Family trivia", sub: triviaReady ? `${triviaReady} questions ready` : "About your family", bg: "linear-gradient(145deg,#ffe8f0,#ffc4d8)", go: () => setFlow({ t: "trivia", live: false }) },
   ];
   const secret100 = (live: boolean) => setFlow({ t: "start", start: { kind: "secret", title: "Secret100", emoji: "❓", live } });
   const morris = () => setFlow({ t: "start", start: { kind: "morris", title: "9 Men's Morris", emoji: "⚪", live: false } });
@@ -109,25 +107,23 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
           <h2 className="flex-1 text-[12px] font-semibold uppercase tracking-[0.09em] text-[var(--faint)]">Quizzes</h2>
           <button type="button" onClick={() => setFlow({ t: "live" })} className="press flex items-center gap-1 rounded-full bg-[#fde8ee] px-2.5 py-1 text-[12.5px] font-semibold text-[#c23a63]">⚡ Play live</button>
         </div>
-        <div className="grid grid-cols-3 gap-2.5">
-          {tiles.map((x) => (
-            <button key={x.t} type="button" onClick={x.go} className="press min-w-0 rounded-[20px] bg-white p-3 text-left ring-1 ring-[rgba(22,32,27,.06)]">
-              <span className="text-[24px]">{x.e}</span>
-              <p className="mt-1.5 line-clamp-2 text-[14px] font-semibold leading-tight">{x.t}</p>
-              <p className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-[var(--soft)]">{x.sub}</p>
+        <div className="grid grid-cols-2 gap-2.5">
+          {quizzes.map((x) => (
+            <button key={x.t} type="button" onClick={x.go} className="press flex min-w-0 items-center gap-3 rounded-[20px] bg-white p-3 text-left ring-1 ring-[rgba(22,32,27,.06)]">
+              <span className="grid h-12 w-12 flex-none place-items-center rounded-[16px] text-[26px]" style={{ background: x.bg }}>{x.e}</span>
+              <span className="min-w-0"><span className="block truncate text-[14.5px] font-semibold leading-tight">{x.t}</span><span className="mt-0.5 block line-clamp-2 text-[12px] leading-snug text-[var(--soft)]">{x.sub}</span></span>
             </button>
           ))}
         </div>
 
         <h2 className="mb-2.5 mt-7 px-1.5 text-[12px] font-semibold uppercase tracking-[0.09em] text-[var(--faint)]">Games</h2>
-        <div className="grid grid-cols-3 gap-2.5">
-          <SecretTile onClick={() => secret100(false)} />
-          <MorrisTile onClick={morris} />
-          {[0].map((k) => (
-            <div key={k} className="grid aspect-square place-items-center rounded-[22px] border-[1.5px] border-dashed border-[rgba(22,32,27,.14)] text-center">
-              <span><span className="block text-[24px] opacity-45">🎮</span><span className="mt-1 block text-[12px] font-semibold text-[var(--faint)]">Coming soon</span></span>
-            </div>
-          ))}
+        <div className="grid grid-cols-3 gap-3">
+          <GameTile art={<SecretArt />} name="Secret100" sub="Guess the number" onClick={() => secret100(false)} />
+          <GameTile art={<MorrisArt />} name="9 Men's Morris" sub="Daadi · strategy" onClick={morris} />
+          <div className="min-w-0">
+            <div className="grid aspect-square place-items-center rounded-[24px] border-[1.5px] border-dashed border-[rgba(22,32,27,.14)]"><span className="text-[28px] opacity-40">🎲</span></div>
+            <p className="mt-2 truncate px-0.5 text-[14px] font-semibold text-[var(--faint)]">More soon</p>
+          </div>
         </div>
 
         {recent.length > 0 && (
@@ -149,7 +145,6 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
         <p className="pb-3 text-[14px] leading-snug text-[var(--soft)]">Everyone plays at the same time on their own phone, 20 seconds a question, scores after each one. What shall we play?</p>
         <div className="space-y-2 pb-2">
           {[
-            ...(pack ? [{ e: pack.emoji, t: pack.title, go: () => setFlow({ t: "start", start: { kind: "pack", pack: pack.id, title: pack.title, emoji: pack.emoji, live: true } }) }] : []),
             { e: "🧠", t: "Family trivia", go: () => setFlow({ t: "trivia", live: true }) },
             { e: "✍️", t: "Make a quiz first", go: () => setFlow({ t: "quiz", live: true }) },
           ].map((x) => (
@@ -165,68 +160,14 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
   );
 }
 
-/** Write a quiz: up to 10 questions, 2–4 answers, tap the right one. */
-function QuizSheet({ open, onClose, onNext, circleId }: { open: boolean; onClose: () => void; circleId: string; onNext: (title: string, q: Draft[]) => void }) {
-  const say = useToast();
-  const blank = (): Draft => ({ text: "", options: ["", ""], answer: null });
-  const [title, setTitle] = useState("");
-  const [qs, setQs] = useState<Draft[]>([blank()]);
-  const [browsing, setBrowsing] = useState(false);
-  const set = (i: number, d: Partial<Draft>) => setQs((x) => x.map((q, k) => (k === i ? { ...q, ...d } : q)));
-  /** From the library: fills an empty question first, else adds one (up to 10). */
-  const addFromLibrary = (item: LibItem) => {
-    const d: Draft = { text: item.text, options: [...item.options], answer: null };
-    setQs((x) => {
-      const empty = x.findIndex((q) => !q.text.trim() && q.options.every((o) => !o.trim()));
-      if (empty >= 0) return x.map((q, k) => (k === empty ? d : q));
-      return x.length >= 10 ? x : [...x, d];
-    });
-  };
-  const added = new Set(qs.map((q) => q.text.trim()).filter(Boolean));
-  const next = () => {
-    const ready = qs.filter((q) => q.text.trim() || q.options.some((o) => o.trim()));
-    for (const [i, q] of ready.entries()) {
-      if (!q.text.trim()) return say(`Question ${i + 1} needs words.`);
-      if (q.options.filter((o) => o.trim()).length < 2) return say(`Question ${i + 1} needs at least 2 answers.`);
-      if (q.answer === null || !q.options[q.answer]?.trim()) return say(`Tap the right answer for question ${i + 1}.`);
-    }
-    if (!ready.length) return say("Add a question.");
-    onNext(title.trim(), ready.map((q) => { const opts = q.options.map((o) => o.trim()); const kept = opts.filter(Boolean); return { text: q.text.trim(), options: kept, answer: kept.indexOf(opts[q.answer!]) }; }));
-  };
+/** A game in the Games grid: its picture, its name underneath. */
+function GameTile({ art, name, sub, onClick }: { art: React.ReactNode; name: string; sub: string; onClick: () => void }) {
   return (
-    <Sheet open={open} onClose={() => { setBrowsing(false); onClose(); }} title={browsing ? "Add from library" : "Make a quiz"}>
-      {browsing ? <Library circleId={circleId} added={added} full={qs.length >= 10 && !qs.some((q) => !q.text.trim())} onAdd={addFromLibrary} onDone={() => setBrowsing(false)} /> : <>
-      <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} placeholder="Name it, e.g. How well do you know me?" className="field w-full" />
-      <div className="mt-3 space-y-3">
-        {qs.map((q, i) => (
-          <div key={i} className="rounded-[20px] bg-white p-3.5 ring-1 ring-[var(--line)]">
-            <div className="flex items-center gap-2">
-              <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">Question {i + 1}</span>
-              <span className="flex-1" />
-              {qs.length > 1 && <button type="button" aria-label="Remove question" onClick={() => setQs((x) => x.filter((_, k) => k !== i))} className="press text-[var(--faint)]"><Trash2 size={16} /></button>}
-            </div>
-            <input value={q.text} onChange={(e) => set(i, { text: e.target.value })} maxLength={140} placeholder="e.g. What's my favourite sweet?" className="field mt-2 w-full" />
-            <div className="mt-2 space-y-1.5">
-              {q.options.map((o, k) => (
-                <div key={k} className="flex items-center gap-2">
-                  <button type="button" aria-label="Right answer" onClick={() => set(i, { answer: k })} className="press grid h-7 w-7 flex-none place-items-center rounded-full ring-2" style={{ background: q.answer === k ? "#2e9e6e" : "#fff", ["--tw-ring-color" as string]: q.answer === k ? "#2e9e6e" : "var(--line)" }}>{q.answer === k && <Check size={15} className="text-white" strokeWidth={3} />}</button>
-                  <input value={o} onChange={(e) => set(i, { options: q.options.map((x, n) => (n === k ? e.target.value : x)) })} maxLength={60} placeholder={`Answer ${k + 1}`} className="field min-w-0 flex-1 !py-2" />
-                  {q.options.length > 2 && <button type="button" aria-label="Remove answer" onClick={() => set(i, { options: q.options.filter((_, n) => n !== k), answer: q.answer === k ? null : q.answer !== null && q.answer > k ? q.answer - 1 : q.answer })} className="press text-[var(--faint)]"><X size={16} /></button>}
-                </div>
-              ))}
-              {q.options.length < 4 && <button type="button" onClick={() => set(i, { options: [...q.options, ""] })} className="press pl-9 text-[13px] font-medium text-[var(--brand)]">+ Add an answer</button>}
-            </div>
-            <p className="mt-1.5 pl-9 text-[12px] text-[var(--faint)]">Tap the circle next to the right answer.</p>
-          </div>
-        ))}
-      </div>
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => setBrowsing(true)} className="press flex items-center justify-center gap-1.5 rounded-[16px] bg-[var(--brand-soft)] py-3 text-[14.5px] font-semibold text-[var(--brand-ink)]"><BookOpen size={16} />Add from library</button>
-        <button type="button" disabled={qs.length >= 10} onClick={() => setQs((x) => [...x, blank()])} className="press flex items-center justify-center gap-1.5 rounded-[16px] py-3 text-[14.5px] font-semibold text-[var(--brand)] ring-1 ring-[var(--line)] disabled:opacity-40"><Plus size={16} />Write my own</button>
-      </div>
-      <button type="button" onClick={next} className="btn btn-primary mt-3 w-full">Next: choose who plays</button>
-      </>}
-    </Sheet>
+    <button type="button" onClick={onClick} className="press group min-w-0 text-left">
+      <span aria-hidden className="block aspect-square overflow-hidden rounded-[24px] shadow-[0_12px_24px_-14px_rgba(20,10,40,.55)] transition-transform group-active:scale-[.97]">{art}</span>
+      <span className="mt-2 block truncate px-0.5 text-[14.5px] font-bold tracking-[-0.01em]">{name}</span>
+      <span className="block truncate px-0.5 text-[12px] text-[var(--soft)]">{sub}</span>
+    </button>
   );
 }
 
@@ -234,43 +175,131 @@ type LibItem = { text: string; options: string[] };
 type Topic = { id: string; title: string; emoji: string; items: LibItem[] };
 const topicsCache = new Map<string, Topic[]>();
 
-/** The question library: pick a topic, tap questions to add them to your quiz. */
-function Library({ circleId, added, full, onAdd, onDone }: { circleId: string; added: Set<string>; full: boolean; onAdd: (item: LibItem) => void; onDone: () => void }) {
+/**
+ * Make a quiz in two easy steps: pick questions from the library (or let it pick
+ * five), then tap your own answer to each. Writing or editing a question is
+ * there if you want it, never in the way.
+ */
+function QuizSheet({ open, onClose, onNext, circleId }: { open: boolean; onClose: () => void; circleId: string; onNext: (title: string, q: Draft[]) => void }) {
+  const say = useToast();
+  const blank = (): Draft => ({ text: "", options: ["", ""], answer: null });
+  const [step, setStep] = useState<"pick" | "answer">("pick");
+  const [title, setTitle] = useState("");
+  const [qs, setQs] = useState<Draft[]>([]);
+  const [editing, setEditing] = useState<number | null>(null);
   const [topics, setTopics] = useState<Topic[] | null>(() => topicsCache.get(circleId) ?? null);
   const [topic, setTopic] = useState<string | null>(null);
   useEffect(() => {
-    if (topicsCache.has(circleId)) return;
+    if (!open || topicsCache.has(circleId)) return;
     api<{ topics: Topic[] }>(`/api/quiz-library?circle=${circleId}`).then((d) => { topicsCache.set(circleId, d.topics); setTopics(d.topics); }).catch(() => {});
-  }, [circleId]);
+  }, [open, circleId]);
   const current = topic ?? topics?.[0]?.id;
   const items = topics?.find((t) => t.id === current)?.items ?? [];
+  const picked = new Set(qs.map((q) => q.text));
+  const fromLib = (it: LibItem): Draft => ({ text: it.text, options: [...it.options], answer: null });
+  const toggle = (it: LibItem) => {
+    if (picked.has(it.text)) { setQs((x) => x.filter((q) => q.text !== it.text)); return; }
+    if (qs.length >= 10) { say("Up to 10 questions."); return; }
+    navigator.vibrate?.(8);
+    setQs((x) => [...x, fromLib(it)]);
+  };
+  const pickFive = () => {
+    const left = items.filter((i) => !picked.has(i.text)).map((i) => ({ i, r: Math.random() })).sort((a, b) => a.r - b.r).map((x) => x.i);
+    const n = Math.min(5, 10 - qs.length, left.length);
+    if (!n) { say(qs.length >= 10 ? "Up to 10 questions." : "You've picked them all here. Try another topic."); return; }
+    setQs((x) => [...x, ...left.slice(0, n).map(fromLib)]);
+  };
+  const writeOwn = () => { if (qs.length >= 10) { say("Up to 10 questions."); return; } setEditing(qs.length); setQs((x) => [...x, blank()]); setStep("answer"); };
+  const set = (i: number, d: Partial<Draft>) => setQs((x) => x.map((q, k) => (k === i ? { ...q, ...d } : q)));
+  const close = () => { setStep("pick"); setEditing(null); onClose(); };
+  const next = () => {
+    const ready = qs.filter((q) => q.text.trim() || q.options.some((o) => o.trim()));
+    for (const [i, q] of ready.entries()) {
+      if (!q.text.trim()) return say(`Question ${i + 1} needs words.`);
+      if (q.options.filter((o) => o.trim()).length < 2) return say(`Question ${i + 1} needs at least 2 answers.`);
+      if (q.answer === null || !q.options[q.answer]?.trim()) return say(`Tap your answer for question ${i + 1}.`);
+    }
+    if (!ready.length) return say("Add a question.");
+    onNext(title.trim(), ready.map((q) => { const opts = q.options.map((o) => o.trim()); const kept = opts.filter(Boolean); return { text: q.text.trim(), options: kept, answer: kept.indexOf(opts[q.answer!]) }; }));
+    setQs([]); setTitle(""); setStep("pick"); setEditing(null);
+  };
+  const answered = qs.filter((q) => q.answer !== null).length;
   return (
-    <div>
-      <p className="text-[13.5px] leading-snug text-[var(--soft)]">Tap questions to add them. You can change the answers, then mark the right one.</p>
-      <div className="-mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-1">
-        {(topics ?? []).map((t) => (
-          <button key={t.id} type="button" onClick={() => setTopic(t.id)} className="press flex-none rounded-full px-3 py-1.5 text-[13.5px] font-medium" style={{ background: current === t.id ? "var(--brand)" : "#fff", color: current === t.id ? "#fff" : "var(--ink)", boxShadow: current === t.id ? undefined : "inset 0 0 0 1px var(--line)" }}>{t.emoji} {t.title}</button>
-        ))}
-      </div>
-      {!topics ? <div className="mt-4 h-40 animate-pulse rounded-[18px] bg-white/70" /> : (
-        <ul className="mt-3 space-y-2">
-          {items.map((it) => {
-            const on = added.has(it.text);
-            return (
-              <li key={it.text}>
-                <button type="button" disabled={on || full} onClick={() => onAdd(it)} className="press flex w-full items-start gap-3 rounded-[16px] bg-white px-3.5 py-3 text-left ring-1 ring-[var(--line)] disabled:cursor-default" style={{ opacity: !on && full ? 0.5 : 1 }}>
-                  <span className="min-w-0 flex-1"><span className="block text-[14.5px] font-medium leading-snug">{it.text}</span><span className="mt-0.5 block text-[12.5px] leading-snug text-[var(--faint)]">{it.options.join(" · ")}</span></span>
-                  <span className="mt-0.5 grid h-6 w-6 flex-none place-items-center rounded-full" style={{ background: on ? "#2e9e6e" : "var(--brand-soft)", color: on ? "#fff" : "var(--brand-ink)" }}>{on ? <Check size={14} strokeWidth={3} /> : <Plus size={14} strokeWidth={2.6} />}</span>
-                </button>
+    <Sheet open={open} onClose={close} title={step === "pick" ? "Make a quiz" : "Your answers"}>
+      {step === "pick" ? (
+        <div>
+          <p className="text-[14px] leading-snug text-[var(--soft)]">Pick questions about you. Your family guesses what you&apos;d say.</p>
+          <div className="-mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-1">
+            {(topics ?? []).map((t) => (
+              <button key={t.id} type="button" onClick={() => setTopic(t.id)} className="press flex-none rounded-full px-3 py-1.5 text-[13.5px] font-medium" style={{ background: current === t.id ? "var(--brand)" : "#fff", color: current === t.id ? "#fff" : "var(--ink)", boxShadow: current === t.id ? undefined : "inset 0 0 0 1px var(--line)" }}>{t.emoji} {t.title}</button>
+            ))}
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button type="button" onClick={pickFive} className="press flex items-center justify-center gap-1.5 rounded-[16px] bg-[var(--brand-soft)] py-3 text-[14.5px] font-semibold text-[var(--brand-ink)]">🎲 Pick 5 for me</button>
+            <button type="button" onClick={writeOwn} className="press flex items-center justify-center gap-1.5 rounded-[16px] py-3 text-[14.5px] font-semibold text-[var(--brand)] ring-1 ring-[var(--line)]">✍️ Write your own</button>
+          </div>
+          {!topics ? <div className="mt-4 h-40 animate-pulse rounded-[18px] bg-white/70" /> : (
+            <ul className="mt-3 space-y-2">
+              {items.map((it) => {
+                const on = picked.has(it.text);
+                return (
+                  <li key={it.text}>
+                    <button type="button" aria-pressed={on} onClick={() => toggle(it)} className="press flex w-full items-start gap-3 rounded-[16px] px-3.5 py-3 text-left transition-colors" style={{ background: on ? "#e8f5ee" : "#fff", boxShadow: `inset 0 0 0 ${on ? 2 : 1}px ${on ? "#2e9e6e" : "var(--line)"}` }}>
+                      <span className="min-w-0 flex-1"><span className="block text-[14.5px] font-medium leading-snug">{it.text}</span><span className="mt-0.5 block text-[12.5px] leading-snug text-[var(--faint)]">{it.options.join(" · ")}</span></span>
+                      <span className="mt-0.5 grid h-6 w-6 flex-none place-items-center rounded-full" style={{ background: on ? "#2e9e6e" : "var(--brand-soft)", color: on ? "#fff" : "var(--brand-ink)" }}>{on ? <Check size={14} strokeWidth={3} /> : <Plus size={14} strokeWidth={2.6} />}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div className="sticky bottom-0 -mx-5 mt-3 bg-[var(--bg)] px-5 pb-1 pt-2">
+            <button type="button" disabled={!qs.length} onClick={() => setStep("answer")} className="btn btn-primary w-full disabled:opacity-50">{qs.length ? `Next: your answers · ${qs.length} picked` : "Tap questions to pick them"}</button>
+          </div>
+        </div>
+      ) : (
+        <div>
+          <button type="button" onClick={() => { setEditing(null); setStep("pick"); }} className="press -ml-1 px-1 text-[14px] font-semibold text-[var(--brand)]">← Pick more questions</button>
+          <input value={title} onChange={(e) => setTitle(e.target.value.slice(0, 60))} placeholder="Name it (optional), e.g. How well do you know me?" className="field mt-2 w-full" />
+          <p className="mt-3 text-[13.5px] text-[var(--soft)]">Tap your answer to each one. That&apos;s what your family has to guess.</p>
+          <ul className="mt-2 space-y-2.5">
+            {qs.map((q, i) => (
+              <li key={i} className="rounded-[20px] bg-white p-3.5 ring-1 ring-[var(--line)]">
+                <div className="flex items-start gap-2">
+                  <span className="mt-0.5 grid h-6 w-6 flex-none place-items-center rounded-full text-[12px] font-bold" style={{ background: q.answer !== null ? "#2e9e6e" : "var(--sunk)", color: q.answer !== null ? "#fff" : "var(--soft)" }}>{q.answer !== null ? <Check size={13} strokeWidth={3} /> : i + 1}</span>
+                  {editing === i ? <input autoFocus value={q.text} onChange={(e) => set(i, { text: e.target.value.slice(0, 140) })} placeholder="e.g. What's my favourite sweet?" className="field min-w-0 flex-1 py-2" /> : <p className="min-w-0 flex-1 text-[15px] font-semibold leading-snug">{q.text}</p>}
+                  <button type="button" aria-label={editing === i ? "Done editing" : "Edit question"} onClick={() => setEditing(editing === i ? null : i)} className="press flex-none px-1 text-[13px] font-semibold text-[var(--brand)]">{editing === i ? "Done" : "Edit"}</button>
+                  <button type="button" aria-label="Remove question" onClick={() => { setEditing(null); setQs((x) => x.filter((_, k) => k !== i)); }} className="press flex-none text-[var(--faint)]"><Trash2 size={16} /></button>
+                </div>
+                {editing === i ? (
+                  <div className="mt-2 space-y-1.5 pl-8">
+                    {q.options.map((o, k) => (
+                      <div key={k} className="flex items-center gap-2">
+                        <button type="button" aria-label="My answer" onClick={() => set(i, { answer: k })} className="grid h-7 w-7 flex-none place-items-center rounded-full border-2" style={{ borderColor: q.answer === k ? "#2e9e6e" : "var(--line)", background: q.answer === k ? "#2e9e6e" : "#fff" }}>{q.answer === k && <Check size={15} className="text-white" strokeWidth={3} />}</button>
+                        <input value={o} onChange={(e) => set(i, { options: q.options.map((x, n) => (n === k ? e.target.value.slice(0, 60) : x)) })} placeholder={`Answer ${k + 1}`} className="field min-w-0 flex-1 py-2" />
+                        {q.options.length > 2 && <button type="button" aria-label="Remove answer" onClick={() => set(i, { options: q.options.filter((_, n) => n !== k), answer: q.answer === k ? null : q.answer !== null && q.answer > k ? q.answer - 1 : q.answer })} className="text-[var(--faint)]"><X size={16} /></button>}
+                      </div>
+                    ))}
+                    {q.options.length < 4 && <button type="button" onClick={() => set(i, { options: [...q.options, ""] })} className="pl-9 text-[13px] font-medium text-[var(--brand)]">+ Add an answer</button>}
+                  </div>
+                ) : (
+                  <div className="mt-2.5 flex flex-wrap gap-1.5 pl-8">
+                    {q.options.map((o, k) => {
+                      const on = q.answer === k;
+                      return <button key={k} type="button" onClick={() => { navigator.vibrate?.(8); set(i, { answer: k }); }} className="press flex items-center gap-1 rounded-full px-3.5 py-2 text-[14px] font-medium" style={{ background: on ? "#2e9e6e" : "var(--sunk)", color: on ? "#fff" : "var(--ink)" }}>{on && <Check size={14} strokeWidth={3} />}{o}</button>;
+                    })}
+                  </div>
+                )}
               </li>
-            );
-          })}
-        </ul>
+            ))}
+          </ul>
+          {qs.length < 10 && <button type="button" onClick={writeOwn} className="press mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-[16px] py-3 text-[14.5px] font-semibold text-[var(--brand)] ring-1 ring-[var(--line)]"><Plus size={16} />Write another question</button>}
+          <div className="sticky bottom-0 -mx-5 mt-3 bg-[var(--bg)] px-5 pb-1 pt-2">
+            <button type="button" onClick={next} className="btn btn-primary w-full">{answered < qs.length ? `Next · ${answered} of ${qs.length} answered` : "Next: choose who plays"}</button>
+          </div>
+        </div>
       )}
-      <div className="sticky bottom-0 -mx-5 mt-3 bg-[var(--bg)] px-5 pb-1 pt-2">
-        <button type="button" onClick={onDone} className="btn btn-primary w-full">{added.size ? `Done · ${added.size} in your quiz` : "Back to my quiz"}</button>
-      </div>
-    </div>
+    </Sheet>
   );
 }
 

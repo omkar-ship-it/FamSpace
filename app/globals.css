@@ -95,6 +95,14 @@ button { -webkit-user-select: none; user-select: none; }
   100% { opacity: 0; transform: translate(var(--x), var(--down)) rotate(var(--r)) rotateX(720deg); }
 }
 @media (prefers-reduced-motion: reduce) { .confetti-bit { display: none; } }
+/* Games grid art */
+.secret-float { animation: secret-float 3.4s ease-in-out infinite; transform: rotate(-9deg); }
+.secret-float2 { animation: secret-float2 3.8s ease-in-out infinite; transform: rotate(8deg); }
+@keyframes secret-float { 0%, 100% { transform: translateY(0) rotate(-9deg); } 50% { transform: translateY(-8%) rotate(-4deg); } }
+@keyframes secret-float2 { 0%, 100% { transform: translateY(0) rotate(8deg); } 50% { transform: translateY(9%) rotate(3deg); } }
+.morris-hop { animation: morris-hop 3.6s ease-in-out infinite; }
+@keyframes morris-hop { 0%, 70%, 100% { transform: translate(-50%, -50%); } 80% { transform: translate(-50%, -78%); } 90% { transform: translate(-50%, -50%); } }
+@media (prefers-reduced-motion: reduce) { .secret-float, .secret-float2, .morris-hop { animation: none; } }
 /* 9 Men's Morris */
 .morris-piece { transform: translate(-50%, -50%) scale(var(--lift, 1)); transition: left .32s cubic-bezier(.3,.8,.3,1), top .32s cubic-bezier(.3,.8,.3,1), transform .18s, box-shadow .18s; }
 .morris-drop { animation: morris-drop .34s cubic-bezier(.2,1.5,.4,1) backwards; }

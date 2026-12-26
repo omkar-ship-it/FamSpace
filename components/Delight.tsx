@@ -5,7 +5,7 @@ import { Heart, Lock } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { first, type Member, type Person, type Post } from "./client";
 import { Avatar, spring } from "./ui";
-import { MORE, TONES, TOP, gesture } from "@/lib/gestures";
+import { MORE, TONES, TOP, faceInside, gesture } from "@/lib/gestures";
 
 /* ------------------------------------------------------------------ time */
 
@@ -236,6 +236,22 @@ function Shower({ bits, up }: { bits: string[]; up: boolean }) {
   );
 }
 
+/** Drops flying out from the middle (a splash), again and again. */
+function Splash({ bits }: { bits: string[] }) {
+  return (
+    <div className="pointer-events-none absolute inset-0 grid place-items-center" aria-hidden>
+      {Array.from({ length: 12 }, (_, i) => {
+        const a = (i / 12) * Math.PI * 2, r = 130 + (i % 3) * 30;
+        return (
+          <motion.span key={i} className="absolute" style={{ fontSize: 26 + (i % 3) * 6 }}
+            animate={{ x: [0, Math.cos(a) * r], y: [0, Math.sin(a) * r + 40], opacity: [0, 1, 0], scale: [0.4, 1, 0.8] }}
+            transition={{ duration: 1.1, repeat: Infinity, repeatDelay: 0.5, delay: (i % 4) * 0.05, ease: "easeOut" }}>{bits[i % bits.length]}</motion.span>
+        );
+      })}
+    </div>
+  );
+}
+
 /** What arrives: the gesture, moving the way it feels (a heartbeat, a squeeze, a punch, flowers falling), their words, and a reply in one tap. */
 export function BuzzOverlay({ from, gesture: gid, text, onClose, onBack, onNote }: { from: Person | null; gesture?: string; text?: string | null; onClose: () => void; onBack: (reply: string) => void; onNote: () => void }) {
   const [back, setBack] = useState(false);
@@ -253,18 +269,25 @@ export function BuzzOverlay({ from, gesture: gid, text, onClose, onBack, onNote 
   const move = g.motion === "beat" ? { animate: { scale: [1, 1.12, 1, 1.16, 1] }, transition: { duration: 1.4, repeat: Infinity, times: [0, 0.12, 0.3, 0.42, 1] } }
     : g.motion === "squeeze" ? { animate: { scale: [1, 1.28, 1.22, 1], rotate: [0, -4, 4, 0] }, transition: { duration: 2.2, repeat: Infinity, ease: "easeInOut" as const } }
     : g.motion === "punch" ? { initial: { scale: 4, opacity: 0 }, animate: { scale: [4, 0.85, 1.08, 1], opacity: 1 }, transition: { duration: 0.45, ease: "easeOut" as const } }
+    : g.motion === "jab" ? { initial: { x: 260, scale: 1 }, animate: { x: [260, -14, 0, 0, 90, -10, 0], rotate: [-25, 0, 0, 0, -12, 0, 0] }, transition: { duration: 1.5, times: [0, 0.16, 0.26, 0.55, 0.68, 0.8, 0.9], repeat: Infinity, repeatDelay: 0.9 } }
+    : g.motion === "wiggle" ? { animate: { scale: 1, rotate: [0, -14, 14, -12, 12, -8, 8, 0] }, transition: { scale: spring, rotate: { duration: 0.7, repeat: Infinity, repeatDelay: 0.35 } } }
+    : g.motion === "clap" ? { initial: { scale: 2.6, opacity: 0 }, animate: { scale: [2.6, 0.9, 1.15, 1], opacity: 1 }, transition: { duration: 0.5, repeat: Infinity, repeatDelay: 1.1, ease: "easeOut" as const } }
     : { animate: { scale: 1, y: [0, -10, 0], rotate: [0, -3, 3, 0] }, transition: { scale: spring, y: { duration: 2.4, repeat: Infinity, ease: "easeInOut" as const }, rotate: { duration: 2.4, repeat: Infinity, ease: "easeInOut" as const } } };
   return (
     <AnimatePresence>
       {from && (
-        <motion.div className="fixed inset-0 z-[65] flex flex-col items-center justify-center overflow-hidden px-8 text-center" initial={{ opacity: 0 }} animate={g.motion === "punch" ? { opacity: 1, x: [0, 0, -16, 14, -10, 7, -3, 0] } : { opacity: 1 }} transition={g.motion === "punch" ? { duration: 0.75, times: [0, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 1] } : undefined} exit={{ opacity: 0 }} style={{ background: `radial-gradient(circle at 50% 38%, ${tone.bg[0]}f7, ${tone.bg[1]}f7 55%, ${tone.bg[2]}f7)` }} onClick={onClose}>
+        <motion.div className="fixed inset-0 z-[65] flex flex-col items-center justify-center overflow-hidden px-8 text-center" initial={{ opacity: 0 }} animate={g.motion === "punch" ? { opacity: 1, x: [0, 0, -16, 14, -10, 7, -3, 0] } : g.motion === "jab" ? { opacity: 1, x: [0, 0, -10, 0] } : { opacity: 1 }} transition={g.motion === "punch" ? { duration: 0.75, times: [0, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 1] } : g.motion === "jab" ? { duration: 0.5, times: [0, 0.4, 0.55, 1] } : undefined} exit={{ opacity: 0 }} style={{ background: `radial-gradient(circle at 50% 38%, ${tone.bg[0]}f7, ${tone.bg[1]}f7 55%, ${tone.bg[2]}f7)` }} onClick={onClose}>
           {(g.motion === "rain" || g.motion === "rise") && g.bits && <Shower bits={g.bits} up={g.motion === "rise"} />}
+          {g.motion === "burst" && g.bits && <Splash bits={g.bits} />}
           <div className="relative grid h-56 w-56 place-items-center">
+            {g.motion === "clap" && <motion.span className="absolute inset-4 rounded-full border-[5px] border-white/80" initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: [0.4, 0.4, 1.6], opacity: [0, 1, 0] }} transition={{ duration: 0.75, times: [0, 0.3, 1], repeat: Infinity, repeatDelay: 0.85 }} />}
             {ring && [0, 1, 2].map((i) => (
               <motion.span key={i} className="absolute inset-0 rounded-full border-2 border-white/60" initial={{ scale: 0.6, opacity: 0.8 }} animate={{ scale: 1.5, opacity: 0 }} transition={{ duration: g.motion === "squeeze" ? 3 : 2.2, repeat: Infinity, delay: i * 0.7, ease: "easeOut" }} />
             ))}
             <motion.span key={g.id} initial={{ scale: 0.3 }} {...move} className="absolute text-[180px] leading-none drop-shadow-[0_14px_30px_rgba(0,0,0,.25)]">{g.emoji}</motion.span>
-            <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ ...spring, delay: 0.15 }} className="relative mt-2"><Avatar p={from} size={84} ring={4} /></motion.span>
+            {faceInside(g)
+              ? <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ ...spring, delay: 0.15 }} className="relative mt-2"><Avatar p={from} size={84} ring={4} /></motion.span>
+              : <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ ...spring, delay: 0.35 }} className="absolute -bottom-3 -right-3"><Avatar p={from} size={64} ring={4} /></motion.span>}
           </div>
           <motion.h2 initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.2 }} className="relative mt-6 text-[29px] font-bold leading-tight tracking-[-0.02em]" style={{ color: tone.ink }}>{g.line(first(from.name))}</motion.h2>
           {text && <motion.p initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.3 }} className="relative mt-3 max-w-[320px] rounded-[22px] bg-white/85 px-5 py-3.5 text-[19px] font-medium leading-snug shadow-sm" style={{ color: "#2a1a1f" }}>“{text}”</motion.p>}
