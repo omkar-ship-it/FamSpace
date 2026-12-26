@@ -6,30 +6,41 @@
  * Rules live in lib/morrisRules (the server checks every move with the same
  * code). Mirrors the app's src/components/games/Morris.tsx.
  */
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Volume2, VolumeX } from "lucide-react";
 import { ADJ, DRAW_AFTER, MILLS, POINTS, makesMill, movable, parseTurn, play, replay, slides, takeable, type MorrisState } from "@/lib/morrisRules";
 import type { Played } from "@/lib/gameKinds";
 import type { Person } from "../client";
 import { Avatar } from "../ui";
 import { Confetti } from "../Confetti";
 
-/** Pearl and ruby coins, drawn once as pictures (light to show, same on every screen). */
-const COIN = ["/morris/pearl.png", "/morris/ruby.png"];
+/** White and orange pieces, round and smooth, drawn once as pictures (light to show, same on every screen). */
+const COIN = ["/morris/white.png", "/morris/orange.png"];
 const Coin = ({ who, size, className = "" }: { who: number; size?: number; className?: string }) => (
   // eslint-disable-next-line @next/next/no-img-element
   <img src={COIN[who]} alt="" draggable={false} className={`block select-none ${className}`} style={size ? { width: size, height: size } : { width: "100%", height: "100%" }} />
 );
 const at = (p: number) => ({ left: `${((POINTS[p][0] + 0.5) / 7) * 100}%`, top: `${((POINTS[p][1] + 0.5) / 7) * 100}%` });
 
-/** Little wooden sounds, with a mute switch that remembers itself. */
+/** Little wooden sounds. One mute switch for the whole game (the 🔊 at the top), remembered on this device. */
 type Sound = "place" | "their" | "slide" | "mill" | "take" | "win" | "lose" | "nope";
+let soundOn = (() => { try { return localStorage.getItem("fc-sound") !== "off"; } catch { return true; } })();
+const hearing = new Set<() => void>();
+const listen = (f: () => void) => { hearing.add(f); return () => { hearing.delete(f); }; };
+function setSound(v: boolean) { soundOn = v; try { localStorage.setItem("fc-sound", v ? "on" : "off"); } catch { /* private mode */ } hearing.forEach((f) => f()); }
+/** The sound switch, a quiet icon at the top of the game. */
+export function SoundToggle() {
+  const on = useSyncExternalStore(listen, () => soundOn, () => true);
+  return (
+    <button type="button" aria-label={on ? "Sound on. Tap to mute" : "Sound off. Tap to turn on"} onClick={() => setSound(!on)} className="press grid h-9 w-9 place-items-center rounded-full bg-[var(--sunk)] text-[var(--soft)]">
+      {on ? <Volume2 size={18} /> : <VolumeX size={18} />}
+    </button>
+  );
+}
 function useSounds() {
-  const [on, setOn] = useState(() => { try { return localStorage.getItem("fc-sound") !== "off"; } catch { return true; } });
   const cache = useRef<Partial<Record<Sound, HTMLAudioElement>>>({});
-  const onRef = useRef(on);
-  useEffect(() => { onRef.current = on; try { localStorage.setItem("fc-sound", on ? "on" : "off"); } catch { /* private mode */ } }, [on]);
   const play = (s: Sound) => {
-    if (!onRef.current) return;
+    if (!soundOn) return;
     try {
       const base = cache.current[s] ?? (cache.current[s] = new Audio(`/sounds/morris-${s}.wav`));
       const a = base.paused ? base : (base.cloneNode() as HTMLAudioElement);
@@ -38,7 +49,7 @@ function useSounds() {
       void a.play().catch(() => {});
     } catch { /* no audio here */ }
   };
-  return { on, setOn, play };
+  return { play };
 }
 
 /** The 9 Men's Morris mark: a little wooden board with two pieces. */
@@ -75,45 +86,26 @@ export function MorrisArt() {
   );
 }
 
-/** Board colours: emerald is the default; the 🎨 button cycles them (remembered on this device). */
-const THEMES = [
-  { id: "emerald", name: "Emerald", a: "#1f7a62", b: "#0b3f33", line: "#d9ae5c" },
-  { id: "navy", name: "Midnight", a: "#2b3f78", b: "#121b3d", line: "#d9ae5c" },
-  { id: "plum", name: "Plum", a: "#5b2f63", b: "#2a1230", line: "#d9ae5c" },
-  { id: "sand", name: "Sand", a: "#efd9b0", b: "#d2b07a", line: "#8a5a26" },
-] as const;
-type Theme = (typeof THEMES)[number];
-
-/** The board: a soft-lit felt, gold inlay lines and recessed holes. Drawn once per colour, never on a refresh. */
-const Board = memo(function Board({ t }: { t: Theme }) {
+/** The board: soft stone, thin quiet lines, small dots where pieces go. Nothing to pull the eye from the game. Drawn once. */
+const STONE = { a: "#f3f2ee", b: "#e4e2db", line: "#aca596" };
+const Board = memo(function Board() {
   const c = (v: number) => 50 + v * 100;
   const lines = MILLS.map((m) => [m[0], m[2]]);
   return (
     <svg viewBox="0 0 700 700" className="absolute inset-0 h-full w-full" aria-hidden>
-      <defs>
-        <radialGradient id={`mf-${t.id}`} cx=".5" cy=".45" r=".75"><stop offset="0" stopColor={t.a} /><stop offset="1" stopColor={t.b} /></radialGradient>
-        <radialGradient id="mh" cx=".5" cy=".38" r=".62"><stop offset="0" stopColor="#000" stopOpacity=".78" /><stop offset="1" stopColor="#000" stopOpacity=".28" /></radialGradient>
-      </defs>
-      <rect width="700" height="700" rx="28" fill={`url(#mf-${t.id})`} />
-      <rect x="12" y="12" width="676" height="676" rx="20" fill="none" stroke={t.line} strokeOpacity=".35" strokeWidth="2" />
-      <g strokeLinecap="round">
-        {lines.map(([a, b], i) => <line key={`s${i}`} x1={c(POINTS[a][0])} y1={c(POINTS[a][1]) + 2.5} x2={c(POINTS[b][0])} y2={c(POINTS[b][1]) + 2.5} stroke="#000" strokeOpacity=".3" strokeWidth="7" />)}
-        {lines.map(([a, b], i) => <line key={`l${i}`} x1={c(POINTS[a][0])} y1={c(POINTS[a][1])} x2={c(POINTS[b][0])} y2={c(POINTS[b][1])} stroke={t.line} strokeWidth="5.5" />)}
+      <defs><radialGradient id="mf-stone" cx=".5" cy=".45" r=".75"><stop offset="0" stopColor={STONE.a} /><stop offset="1" stopColor={STONE.b} /></radialGradient></defs>
+      <rect width="700" height="700" rx="28" fill="url(#mf-stone)" />
+      <g strokeLinecap="round" stroke={STONE.line} strokeWidth="4">
+        {lines.map(([a, b], i) => <line key={i} x1={c(POINTS[a][0])} y1={c(POINTS[a][1])} x2={c(POINTS[b][0])} y2={c(POINTS[b][1])} />)}
       </g>
-      {POINTS.map(([x, y], i) => (
-        <g key={i}>
-          <circle cx={c(x)} cy={c(y)} r="21" fill={t.line} />
-          <circle cx={c(x)} cy={c(y)} r="16.5" fill="url(#mh)" />
-          <path d={`M${c(x) - 12} ${c(y) + 9} A 15 15 0 0 0 ${c(x) + 12} ${c(y) + 9}`} fill="none" stroke="#fff" strokeOpacity=".18" strokeWidth="2" />
-        </g>
-      ))}
+      {POINTS.map(([x, y], i) => <circle key={i} cx={c(x)} cy={c(y)} r="7.5" fill={STONE.line} />)}
     </svg>
   );
 });
 
-type Props = { g: Played; me: Person; busy: boolean; name: (id: string) => string; onMove: (move: string, at: number) => Promise<boolean>; onResign: () => void; onRematch: () => void };
+type Props = { g: Played; me: Person; busy: boolean; name: (id: string) => string; onMove: (move: string, at: number) => Promise<boolean>; onRematch: () => void };
 
-export function MorrisRoom({ g, me, busy, name, onMove, onResign, onRematch }: Props) {
+export function MorrisRoom({ g, me, busy, name, onMove, onRematch }: Props) {
   const m = g.morris!;
   const sound = useSounds();
   const mine = g.players.indexOf(me.id), them = 1 - mine;
@@ -125,11 +117,6 @@ export function MorrisRoom({ g, me, busy, name, onMove, onResign, onRematch }: P
   const [sel, setSel] = useState<number | null>(null);
   // Made a mill: the piece is down, now pick one of theirs to take.
   const [pend, setPend] = useState<{ from: number | null; to: number } | null>(null);
-  const [rules, setRules] = useState(false);
-  const [themeId, setThemeId] = useState<string>(() => { try { return localStorage.getItem("fc-board") ?? "emerald"; } catch { return "emerald"; } });
-  const theme = THEMES.find((x) => x.id === themeId) ?? THEMES[0];
-  const nextTheme = () => { const t = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]; setThemeId(t.id); try { localStorage.setItem("fc-board", t.id); } catch { /* private mode */ } };
-  const [sure, setSure] = useState(false);
   const optimistic = sending ? play(base, parseTurn(sending)!, m.turns.length) : null;
   const s: MorrisState = optimistic && "s" in optimistic ? optimistic.s : base;
   const done = Boolean(m.end) || g.phase === "done";
@@ -209,7 +196,7 @@ export function MorrisRoom({ g, me, busy, name, onMove, onResign, onRematch }: P
     const p = id ? person(id) : undefined;
     const turn = !done && m.turn === id;
     return (
-      <div className={`flex min-w-0 flex-1 items-center gap-2 rounded-[18px] px-2.5 py-2 transition-colors ${turn ? "bg-white shadow-[0_2px_10px_rgba(90,52,24,.15)] ring-2 ring-[#c98a4b]" : "bg-white/50"}`}>
+      <div className={`flex min-w-0 flex-1 items-center gap-2 rounded-[18px] px-2.5 py-2 transition-colors ${turn ? "bg-white shadow-[0_2px_10px_rgba(90,52,24,.15)] ring-2 ring-[#f08a3c]" : "bg-white/50"}`}>
         <span className="relative flex-none">{p ? <Avatar p={p} size={36} /> : null}<span className="absolute -bottom-1 -right-1"><Coin who={who} size={18} /></span></span>
         <span className="min-w-0">
           <span className="block truncate text-[13.5px] font-semibold">{id === me.id ? "You" : name(id)}</span>
@@ -231,7 +218,7 @@ export function MorrisRoom({ g, me, busy, name, onMove, onResign, onRematch }: P
       {done && (
         <div className="mt-3 text-center">
           {won ? (
-            <div className="pop-in relative rounded-[24px] px-5 py-5 text-white" style={{ background: `linear-gradient(145deg,${theme.b},#c2417a)` }}>
+            <div className="pop-in relative rounded-[24px] px-5 py-5 text-white" style={{ background: "linear-gradient(145deg,#f59e42,#e2508a)" }}>
               <p className="text-[48px] leading-none">🏆</p>
               <p className="mt-1.5 text-[26px] font-extrabold tracking-tight">You won!</p>
               <p className="mt-0.5 text-[14px] text-white/85">{reason}</p>
@@ -257,25 +244,25 @@ export function MorrisRoom({ g, me, busy, name, onMove, onResign, onRematch }: P
       {/* The board: as wide as the screen, in the middle of the space left */}
       <div className="flex flex-1 items-center py-3">
       <div className="relative -mx-3.5 aspect-square w-[calc(100%+28px)] select-none rounded-[22px] shadow-[0_12px_30px_rgba(0,0,0,.28)] sm:mx-auto sm:w-full sm:max-w-[560px]">
-        <Board t={theme} />
+        <Board />
         {glow && (
           <svg viewBox="0 0 700 700" className="morris-glow pointer-events-none absolute inset-0 h-full w-full" key={glow.join() + m.turns.length + (pend ? "p" : "")} aria-hidden>
-            <line x1={50 + POINTS[glow[0]][0] * 100} y1={50 + POINTS[glow[0]][1] * 100} x2={50 + POINTS[glow[2]][0] * 100} y2={50 + POINTS[glow[2]][1] * 100} stroke="#ffd65a" strokeWidth="22" strokeLinecap="round" opacity=".55" style={{ filter: "blur(6px)" }} />
-            <line x1={50 + POINTS[glow[0]][0] * 100} y1={50 + POINTS[glow[0]][1] * 100} x2={50 + POINTS[glow[2]][0] * 100} y2={50 + POINTS[glow[2]][1] * 100} stroke="#ffe9a3" strokeWidth="7" strokeLinecap="round" />
+            <line x1={50 + POINTS[glow[0]][0] * 100} y1={50 + POINTS[glow[0]][1] * 100} x2={50 + POINTS[glow[2]][0] * 100} y2={50 + POINTS[glow[2]][1] * 100} stroke="#f5a04a" strokeWidth="22" strokeLinecap="round" opacity=".55" style={{ filter: "blur(6px)" }} />
+            <line x1={50 + POINTS[glow[0]][0] * 100} y1={50 + POINTS[glow[0]][1] * 100} x2={50 + POINTS[glow[2]][0] * 100} y2={50 + POINTS[glow[2]][1] * 100} stroke="#f08a3c" strokeWidth="6" strokeLinecap="round" />
           </svg>
         )}
-        {last && last.by !== mine && last.from !== null && <span className="pointer-events-none absolute h-[5%] w-[5%] -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-[#f6dc9c]/70" style={at(last.from)} />}
+        {last && last.by !== mine && last.from !== null && <span className="pointer-events-none absolute h-[5%] w-[5%] -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-[#8a8170]/40" style={at(last.from)} />}
         {last?.take !== null && last?.take !== undefined && (
-          <span key={`gone${m.turns.length}`} className="morris-poof pointer-events-none absolute h-[12.5%] w-[12.5%]" style={at(last.take)}><Coin who={1 - last.by} /></span>
+          <span key={`gone${m.turns.length}`} className="morris-poof pointer-events-none absolute h-[13.6%] w-[13.6%]" style={at(last.take)}><Coin who={1 - last.by} /></span>
         )}
         {targets.map((p) => <span key={`t${p}`} className="morris-target pointer-events-none absolute h-[7%] w-[7%] rounded-full" style={at(p)} />)}
         {board.map((v, p) => {
           if (v === -1) return null;
-          const ring = sel === p ? "#ffe08a" : canTake.includes(p) ? "#ffffff" : glow?.includes(p) ? "rgba(255,214,90,.55)" : last && last.by !== mine && last.to === p ? "rgba(246,220,156,.8)" : null;
+          const ring = sel === p ? "#f08a3c" : canTake.includes(p) ? "#e5484d" : glow?.includes(p) ? "rgba(240,138,60,.45)" : last && last.by !== mine && last.to === p ? "rgba(90,84,72,.3)" : null;
           const drop = (ids[p] === m.turns.length - (sending ? 0 : 1) && (sending ? parseTurn(sending)?.kind : s.last?.kind) === "place" && !pend) || (pend !== null && pend.from === null && pend.to === p);
           return (
-            <span key={`id${ids[p]}`} className={`morris-piece pointer-events-none absolute h-[12.5%] w-[12.5%] ${drop ? "morris-drop" : ""} ${canTake.includes(p) ? "morris-wiggle" : ""}`} style={{ ...at(p), ["--lift" as string]: sel === p ? "1.15" : "1", filter: sel === p ? "drop-shadow(0 8px 8px rgba(0,0,0,.45))" : undefined }}>
-              {ring && <span className={`absolute inset-[-7%] rounded-full ${glow?.includes(p) && !sel ? "shadow-[0_0_16px_4px_rgba(255,214,90,.6)]" : ""}`} style={{ border: `3px solid ${ring}` }} />}
+            <span key={`id${ids[p]}`} className={`morris-piece pointer-events-none absolute h-[13.6%] w-[13.6%] ${drop ? "morris-drop" : ""} ${canTake.includes(p) ? "morris-wiggle" : ""}`} style={{ ...at(p), ["--lift" as string]: sel === p ? "1.15" : "1", filter: sel === p ? "drop-shadow(0 8px 8px rgba(0,0,0,.45))" : undefined }}>
+              {ring && <span className={`absolute inset-[-7%] rounded-full ${glow?.includes(p) && !sel ? "shadow-[0_0_14px_3px_rgba(240,138,60,.35)]" : ""}`} style={{ border: `3px solid ${ring}` }} />}
               <Coin who={v} />
             </span>
           );
@@ -287,27 +274,12 @@ export function MorrisRoom({ g, me, busy, name, onMove, onResign, onRematch }: P
       </div>
       </div>
 
-      {status && <p className={`rounded-[16px] px-4 py-3 text-center text-[14.5px] font-semibold ${pend ? "bg-[#fff1c9] text-[#7a5200]" : myTurn ? "bg-[#f6ead8] text-[#6b3f17]" : "bg-[var(--sunk)] text-[var(--soft)]"}`}>{status}</p>}
+      {status && <p className={`rounded-[16px] px-4 py-3 text-center text-[14.5px] font-semibold ${pend ? "bg-[#fff1c9] text-[#7a5200]" : myTurn ? "bg-[#fff1e6] text-[#9a4a12]" : "bg-[var(--sunk)] text-[var(--soft)]"}`}>{status}</p>}
       {!done && pend && <button type="button" onClick={() => setPend(null)} className="press mt-1.5 w-full text-[13px] font-medium text-[var(--soft)]">Undo that move</button>}
       {!done && s.hand[0] + s.hand[1] === 0 && s.quiet >= DRAW_AFTER - 20 && <p className="mt-2 text-center text-[12.5px] text-[var(--faint)]">{DRAW_AFTER - s.quiet} moves left without a capture before it&apos;s a draw</p>}
 
-      {done && <button type="button" onClick={onRematch} disabled={busy} className="btn btn-primary mt-4 w-full disabled:opacity-50" style={{ background: theme.b }}>{won ? "Play again 🔁" : "Rematch: get your revenge 🔁"}</button>}
+      {done && <button type="button" onClick={onRematch} disabled={busy} className="btn btn-primary mt-4 w-full disabled:opacity-50" style={{ background: "#ea7a2c" }}>{won ? "Play again 🔁" : "Rematch: get your revenge 🔁"}</button>}
 
-      <div className="mt-4 flex items-center justify-center gap-5 text-[13px] font-medium text-[var(--soft)]">
-        <button type="button" onClick={() => sound.setOn(!sound.on)} className="press">{sound.on ? "🔊 Sound on" : "🔇 Sound off"}</button>
-        <button type="button" onClick={nextTheme} className="press" aria-label={`Board colour: ${theme.name}`}>🎨 {theme.name}</button>
-        <button type="button" onClick={() => setRules(!rules)} className="press">📖 Rules</button>
-        {!done && mine >= 0 && <button type="button" onClick={() => { if (sure) { setSure(false); onResign(); } else setSure(true); }} onBlur={() => setSure(false)} className={`press ${sure ? "text-[#c0392b]" : ""}`}>{sure ? "Tap again to give up" : "🏳️ Give up"}</button>}
-      </div>
-      {rules && (
-        <div className="mt-3 rounded-[18px] bg-white px-4 py-3.5 text-[13.5px] leading-relaxed text-[var(--soft)] ring-1 ring-[var(--line)]">
-          <p><b className="text-[var(--ink)]">1. Place.</b> Take turns putting your 9 pieces on any empty point.</p>
-          <p className="mt-1"><b className="text-[var(--ink)]">2. Slide.</b> Then move one piece a turn along a line to the next empty point.</p>
-          <p className="mt-1"><b className="text-[var(--ink)]">Mill!</b> Three in a row on a line lets you take one of theirs. Pieces in a mill are safe, unless all of theirs are in mills.</p>
-          <p className="mt-1"><b className="text-[var(--ink)]">Win</b> when they&apos;re down to 2 pieces or can&apos;t move. {DRAW_AFTER} moves without a capture is a draw.</p>
-          <p className="mt-1">Tip: open a mill and close it again to take a piece every other turn.</p>
-        </div>
-      )}
     </div>
   );
 }

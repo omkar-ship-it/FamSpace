@@ -61,6 +61,8 @@ export async function startMorris(circleId: string, me: { id: string; name: stri
   // One untouched game per pair: a double-tapped Rematch or a resent Start lands in the same one.
   const pairKey = `morris:${[me.id, others[0]].sort().join(":")}`;
   const players = Math.random() < 0.5 ? [me.id, others[0]] : [others[0], me.id];
+  // Played live only (both on the board at once): quick and focused.
+  live = true;
   const create = () => db.insert(games).values({ circleId, createdBy: me.id, kind: "morris", title: MORRIS.title, emoji: MORRIS.emoji, questions: [], players, live, phase: "open", step: 0, stepAt: new Date(), stake, pairKey }).onConflictDoNothing().returning();
   const waiting = () => db.select().from(games).where(and(eq(games.circleId, circleId), eq(games.pairKey, pairKey))).limit(1);
   let [g] = await create();

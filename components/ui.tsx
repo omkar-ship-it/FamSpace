@@ -29,7 +29,7 @@ export function Avatar({ p, size = 44, ring = 0, className = "" }: { p: { name: 
 
 /** A bottom sheet, sized to the app frame. */
 /** `full`: covers the whole screen (games), content stretched to fill it. */
-export function Sheet({ open, onClose, title, children, full = false }: { open: boolean; onClose: () => void; title?: string; children: React.ReactNode; wide?: boolean; full?: boolean }) {
+export function Sheet({ open, onClose, title, children, full = false, action }: { open: boolean; onClose: () => void; title?: string; children: React.ReactNode; wide?: boolean; full?: boolean; action?: React.ReactNode }) {
   useEffect(() => {
     if (!open) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -58,7 +58,7 @@ export function Sheet({ open, onClose, title, children, full = false }: { open: 
             {title && (
               <div className="flex flex-none items-center justify-between px-5 pb-1 pt-3">
                 <h2 className="text-[19px] font-semibold tracking-[-0.01em]">{title}</h2>
-                <button type="button" onClick={onClose} aria-label="Close" className="press grid h-9 w-9 place-items-center rounded-full bg-[var(--sunk)]"><X size={18} /></button>
+                <span className="flex items-center gap-2">{action}<button type="button" onClick={onClose} aria-label="Close" className="press grid h-9 w-9 place-items-center rounded-full bg-[var(--sunk)]"><X size={18} /></button></span>
               </div>
             )}
             <div className={`scroll min-h-0 flex-1 px-5 pb-6 pt-2 ${full ? "flex flex-col" : ""}`}>{children}</div>
