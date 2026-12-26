@@ -366,18 +366,25 @@ function Main({ me, circles, reload, onAddCircle }: { me: Me; circles: CircleSum
   const [buzzFrom, setBuzzFrom] = useState<Buzz | null>(null);
   const [loveTo, setLoveTo] = useState<{ person: Person; circleId: string } | null>(null);
   const lastBuzz = useRef<{ key: string; at: number } | null>(null);
+  const buzzOpen = useRef(false);
+  useEffect(() => { buzzOpen.current = buzzFrom !== null; }, [buzzFrom]);
   /** Show a buzz once, however it arrives (worker hand-off, inbox check, or a tapped notification). */
-  const showBuzz = (person: Person, url: string | null, circleId: string | null) => {
+  /** `asked`: someone tapped it (the bell), so show it even if it showed before. */
+  const showBuzz = (person: Person, url: string | null, circleId: string | null, asked = false) => {
     const q = new URL(url ?? "/", window.location.origin).searchParams;
     // Newer alerts name the gesture; older ones only carry an emoji.
     const g = q.get("g") ? gesture(q.get("g")) : fromEmoji(q.get("e")), text = q.get("m");
     const key = `${person.id}|${g.id}|${text ?? ""}`;
-    if (lastBuzz.current && lastBuzz.current.key === key && Date.now() - lastBuzz.current.at < 60_000) return;
+    // A tap shows it again, unless that very gesture is on screen right now (two triggers at once).
+    if (lastBuzz.current && lastBuzz.current.key === key && (asked ? buzzOpen.current : Date.now() - lastBuzz.current.at < 60_000)) return;
     lastBuzz.current = { key, at: Date.now() };
+    buzzOpen.current = true;
     setBuzzFrom({ person, circleId, gesture: g.id, text });
   };
   const onBuzzIn = (n: Notice) => { if (n.actor) showBuzz(n.actor, n.url, n.circleId); };
-  const inbox = useInbox(me.id, goTo, onBuzzIn);
+  // Tapping a gesture in the bell opens its full-screen moment (anything else goes where it points).
+  const openNotice = (n: Notice) => { if (n.kind === "buzz" && n.actor) showBuzz(n.actor, n.url, n.circleId, true); else goTo(n); };
+  const inbox = useInbox(me.id, openNotice, onBuzzIn);
   const { data: planData, refresh: refreshPlans } = usePoll<{ plans: Plan[] }>(`/api/circles/${current.id}/events`, tab === "calendar" ? 15_000 : 60_000);
   /** Feels instant: say it's sent straight away, send in the background. */
   const buzz = (to: { id: string; name: string | null }, circleId = current.id, gid = "love", text = "") => {
