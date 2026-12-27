@@ -54,13 +54,13 @@ async function members(circleId: string) {
 }
 
 /** Starts a game. Players get a notification ("Join now" for live). */
-export async function createGame(circleId: string, me: { id: string; name: string | null }, b: { kind?: unknown; title?: unknown; emoji?: unknown; questions?: unknown; pack?: unknown; players?: unknown; live?: unknown; stake?: unknown }): Promise<Game | Err> {
+export async function createGame(circleId: string, me: { id: string; name: string | null }, b: { kind?: unknown; title?: unknown; emoji?: unknown; questions?: unknown; pack?: unknown; players?: unknown; live?: unknown; stake?: unknown; side?: unknown }): Promise<Game | Err> {
   const kind = b.kind === "quiz" || b.kind === "pack" || b.kind === "trivia" || b.kind === "secret" || b.kind === "morris" || b.kind === "puli" ? b.kind : null;
   if (!kind) return { error: "Pick a game." };
   const inCircle = await members(circleId);
   const picked = Array.isArray(b.players) ? [...new Set(b.players.filter((p): p is string => typeof p === "string" && inCircle.includes(p)))] : [];
   if (kind === "secret") return startSecret(circleId, me, picked.filter((p) => p !== me.id), b.live === true, b.stake);
-  if (kind === "puli") return startPuli(circleId, me, picked.filter((p) => p !== me.id), b.stake);
+  if (kind === "puli") return startPuli(circleId, me, picked.filter((p) => p !== me.id), b.stake, b.side);
   if (kind === "morris") return startMorris(circleId, me, picked.filter((p) => p !== me.id), b.live === true, b.stake);
   // You don't play your own quiz (you know the answers); you do play packs and trivia.
   const players = kind === "quiz" ? picked.filter((p) => p !== me.id) : [...new Set([me.id, ...picked])];

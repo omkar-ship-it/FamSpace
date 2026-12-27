@@ -63,7 +63,7 @@ const Board = memo(function Board() {
   );
 });
 
-type Props = { g: Played; me: Person; busy: boolean; name: (id: string) => string; onMove: (move: string, at: number) => Promise<boolean>; onRematch: () => void };
+type Props = { g: Played; me: Person; busy: boolean; name: (id: string) => string; onMove: (move: string, at: number) => Promise<boolean>; onRematch: (side: "goats" | "tigers") => void };
 
 export function PuliRoom({ g, me, busy, name, onMove, onRematch }: Props) {
   const v = g.puli!;
@@ -207,7 +207,10 @@ export function PuliRoom({ g, me, busy, name, onMove, onRematch }: Props) {
 
       {status && <p className={`rounded-[16px] px-4 py-3 text-center text-[14.5px] font-semibold ${myTurn ? "bg-[#fff1e6] text-[#9a4a12]" : "bg-[var(--sunk)] text-[var(--soft)]"}`}>{status}</p>}
       {!done && v.toPlace === 0 && v.quiet >= v.drawAfter - 20 && <p className="mt-2 text-center text-[12.5px] text-[var(--faint)]">{v.drawAfter - v.quiet} turns left without a catch before it&apos;s a draw</p>}
-      {done && <button type="button" onClick={onRematch} disabled={busy} className="btn btn-primary mt-4 w-full disabled:opacity-50" style={{ background: "#ea7a2c" }}>{mySide === 0 ? "Rematch as the tigers" : "Rematch as the goats"}</button>}
+      {done && <>
+        <button type="button" onClick={() => onRematch(mySide === 0 ? "tigers" : "goats")} disabled={busy} className="btn btn-primary mt-4 w-full disabled:opacity-50" style={{ background: "#ea7a2c" }}>{mySide === 0 ? "Rematch as the tigers 🐯" : "Rematch as the goats 🐐"}</button>
+        <button type="button" onClick={() => onRematch(mySide === 0 ? "goats" : "tigers")} disabled={busy} className="press mt-2 w-full py-2 text-[14px] font-semibold text-[var(--soft)] disabled:opacity-50">{mySide === 0 ? "Or stay the goats" : "Or stay the tigers"}</button>
+      </>}
     </div>
   );
 }

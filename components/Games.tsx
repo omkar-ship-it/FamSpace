@@ -360,18 +360,19 @@ function StartSheet({ open, start, onClose, state, me, onStarted }: { open: bool
   const [busy, setBusy] = useState(false);
   const [stake, setStake] = useState("");
   const [own, setOwn] = useState(false);
+  const [side, setSide] = useState<"goats" | "tigers" | null>(null);
   const duel = start?.kind === "secret" || start?.kind === "morris" || start?.kind === "puli";
   const chosen = picked ?? (duel ? (others.length === 1 ? [others[0].id] : []) : others.map((m) => m.id));
   // 9 Men's Morris is live only, so there's nothing to choose.
   const liveOnly = start?.kind === "morris" || start?.kind === "puli";
   const isLive = liveOnly || (live ?? start?.live ?? false);
-  const reset = () => { setPicked(null); setLive(null); setStake(""); setOwn(false); };
+  const reset = () => { setPicked(null); setLive(null); setStake(""); setOwn(false); setSide(null); };
   const close = () => { reset(); onClose(); };
   const go = async () => {
     if (!start) return;
     setBusy(true);
     try {
-      const r = await api<{ id: string }>(`/api/circles/${state.circle.id}/games`, { body: { kind: start.kind, pack: start.pack, title: start.title, questions: start.questions, players: chosen, live: isLive, ...(duel && stake.trim() ? { stake: stake.trim() } : {}) } });
+      const r = await api<{ id: string }>(`/api/circles/${state.circle.id}/games`, { body: { kind: start.kind, pack: start.pack, title: start.title, questions: start.questions, players: chosen, live: isLive, ...(duel && stake.trim() ? { stake: stake.trim() } : {}), ...(start.kind === "puli" && side ? { side } : {}) } });
       say(start.kind === "morris" || start.kind === "puli" ? "Challenge sent! Waiting for them on the board." : duel ? "Challenge sent! Lock in your secret number." : isLive ? "Live game ready. Start when everyone's in." : "Sent! Everyone can play whenever they like.");
       reset();
       onStarted(r.id);
@@ -380,7 +381,7 @@ function StartSheet({ open, start, onClose, state, me, onStarted }: { open: bool
   };
   return (
     <Sheet open={open} onClose={close} title={start ? `${start.emoji ?? ""} ${start.title ?? ""}`.trim() : "Start"}>
-      {start?.kind === "puli" && <p className="pb-4 text-[14px] leading-snug text-[var(--soft)]">Tigers and goats, played live. One of you has 3 tigers, the other 15 goats. Tigers jump goats to catch them; goats work together to trap every tiger. Catch 6 goats, or trap all the tigers, to win. You swap sides each rematch.</p>}
+      {start?.kind === "puli" && <p className="pb-4 text-[14px] leading-snug text-[var(--soft)]">Tigers and goats, played live. One of you has 3 tigers, the other 15 goats. Tigers jump goats to catch them; goats work together to trap every tiger. Catch 6 goats, or trap all the tigers, to win.</p>}
       {start?.kind === "morris" && <p className="pb-4 text-[14px] leading-snug text-[var(--soft)]">The classic Daadi board. Take turns placing your 9 pieces, then slide them. Three in a row is a mill: take one of theirs. Leave them with 2 pieces, or no moves, to win.</p>}
       {start?.kind === "secret" && <p className="pb-4 text-[14px] leading-snug text-[var(--soft)]">You each lock a secret number from 1 to 100, then take turns guessing the other&apos;s. Every guess gets ⬆️ higher or ⬇️ lower. Crack theirs first to win.</p>}
       <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">{duel ? "Who do you challenge?" : "Who plays"}</p>
@@ -396,6 +397,19 @@ function StartSheet({ open, start, onClose, state, me, onStarted }: { open: bool
         })}
       </div>
       <p className="mt-1 text-[12.5px] text-[var(--faint)]">{duel ? "Just the two of you: only you two see this game." : `${start?.kind === "quiz" ? "You made it, so you'll watch the answers come in." : "You play too."} Only the people picked see this game.`}</p>
+      {start?.kind === "puli" && <>
+        <p className="mt-5 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">You play as</p>
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          {([["goats", "Goats", "15 · move first"], ["tigers", "Tigers", "3 · hunt"], [null, "Surprise me", "Swap from last game"]] as const).map(([v, t, sub]) => (
+            <button key={t} type="button" onClick={() => setSide(v)} className="press flex flex-col items-center gap-1 rounded-[16px] border-[1.5px] bg-white px-2 py-3" style={{ borderColor: side === v ? "var(--brand)" : "var(--line)" }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {v ? <img src={`/puli/${v === "goats" ? "goat" : "tiger"}.png`} alt="" width={34} height={34} /> : <span className="text-[28px] leading-[34px]">🎲</span>}
+              <span className="text-[14px] font-semibold">{t}</span>
+              <span className="text-center text-[11.5px] leading-tight text-[var(--soft)]">{sub}</span>
+            </button>
+          ))}
+        </div>
+      </>}
       {!liveOnly && <>
       <p className="mt-5 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">How</p>
       <div className="mt-2 grid grid-cols-2 gap-2">
@@ -520,10 +534,10 @@ function GameSheet({ id, me, onClose, onSwitch }: { id: string | null; me: Perso
     setBusy(false);
     return ok;
   };
-  const rematch = async () => {
+  const rematch = async (side?: "goats" | "tigers") => {
     if (!g) return;
     setBusy(true);
-    try { const r = await api<{ id: string }>(`/api/circles/${g.circleId}/games`, { body: { kind: g.kind === "morris" || g.kind === "puli" ? g.kind : "secret", players: g.players.filter((p) => p !== me.id), live: g.live, stake: g.stake ?? undefined } }); say(g.kind === "morris" || g.kind === "puli" ? "Rematch! Fresh board." : "Rematch sent! Lock in a new number."); onSwitch(r.id); } catch (e) { say((e as Error).message); }
+    try { const r = await api<{ id: string }>(`/api/circles/${g.circleId}/games`, { body: { kind: g.kind === "morris" || g.kind === "puli" ? g.kind : "secret", players: g.players.filter((p) => p !== me.id), live: g.live, stake: g.stake ?? undefined, ...(side ? { side } : {}) } }); say(g.kind === "morris" || g.kind === "puli" ? "Rematch! Fresh board." : "Rematch sent! Lock in a new number."); onSwitch(r.id); } catch (e) { say((e as Error).message); }
     setBusy(false);
   };
   const next = async () => { if (!g) return; setBusy(true); await api<Played>(`/api/games/${g.id}/next`, { body: {} }).then(take).catch((e) => say((e as Error).message)); setBusy(false); };
@@ -531,11 +545,11 @@ function GameSheet({ id, me, onClose, onSwitch }: { id: string | null; me: Perso
   return (
     <Sheet open={Boolean(id)} onClose={() => { setSure(false); onClose(); }} title={g ? (g.kind === "secret" || g.kind === "morris" || g.kind === "puli" ? g.title : `${g.emoji} ${g.title}`) : "Game"} full={g?.kind === "morris" || g?.kind === "puli"} action={g?.kind === "morris" || g?.kind === "puli" ? <SoundToggle /> : undefined}>
       {!g ? <div className="h-40" /> : g.kind === "secret" && g.secret ? (
-        <SecretRoom key={g.id} g={g} me={me} busy={busy} name={name} onMove={secretMove} onRematch={rematch} />
+        <SecretRoom key={g.id} g={g} me={me} busy={busy} name={name} onMove={secretMove} onRematch={() => rematch()} />
       ) : g.kind === "puli" && g.puli ? (
         <PuliRoom key={g.id} g={g} me={me} busy={busy} name={name} onMove={morrisMove} onRematch={rematch} />
       ) : g.kind === "morris" && g.morris ? (
-        <MorrisRoom key={g.id} g={g} me={me} busy={busy} name={name} onMove={morrisMove} onRematch={rematch} />
+        <MorrisRoom key={g.id} g={g} me={me} busy={busy} name={name} onMove={morrisMove} onRematch={() => rematch()} />
       ) : g.live ? (
         <LiveRoom g={g} me={me} host={host} player={player} busy={busy} offset={offset} name={name} onAnswer={sendOne} onNext={next} />
       ) : g.phase === "done" ? (

@@ -115,8 +115,11 @@ export function puliStatus(g: Game, plays: Play[], meId: string): "your-turn" | 
   return v.turn === meId ? "your-turn" : "live";
 }
 
-/** You and one other person, live. Sides swap each rematch; the first game is down to chance. */
-export async function startPuli(circleId: string, me: { id: string; name: string | null }, others: string[], rawStake?: unknown): Promise<Game | Err> {
+/**
+ * You and one other person, live. You can pick your side ("goats" or "tigers");
+ * without a pick, sides swap from your last game together, and the first is down to chance.
+ */
+export async function startPuli(circleId: string, me: { id: string; name: string | null }, others: string[], rawStake?: unknown, rawSide?: unknown): Promise<Game | Err> {
   if (others.length !== 1) return { error: "Pick one person to challenge." };
   const them = others[0];
   const stake = typeof rawStake === "string" ? rawStake.replace(/\s+/g, " ").trim().slice(0, 40) || null : null;
@@ -125,7 +128,9 @@ export async function startPuli(circleId: string, me: { id: string; name: string
   const [prev] = await db.select({ players: games.players }).from(games)
     .where(and(eq(games.circleId, circleId), eq(games.kind, "puli"), sql`${games.players} ? ${me.id}`, sql`${games.players} ? ${them}`))
     .orderBy(desc(games.createdAt)).limit(1);
-  const players = prev ? [prev.players[TIGER], prev.players[GOAT]] : Math.random() < 0.5 ? [me.id, them] : [them, me.id];
+  const side = rawSide === "goats" ? GOAT : rawSide === "tigers" ? TIGER : null;
+  const players = side === GOAT ? [me.id, them] : side === TIGER ? [them, me.id]
+    : prev ? [prev.players[TIGER], prev.players[GOAT]] : Math.random() < 0.5 ? [me.id, them] : [them, me.id];
   const create = () => db.insert(games).values({ circleId, createdBy: me.id, kind: "puli", title: PULI.title, emoji: PULI.emoji, questions: [], players, live: true, phase: "open", step: 0, stepAt: new Date(), stake, pairKey }).onConflictDoNothing().returning();
   const waiting = () => db.select().from(games).where(and(eq(games.circleId, circleId), eq(games.pairKey, pairKey))).limit(1);
   let [g] = await create();
