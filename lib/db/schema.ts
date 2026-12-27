@@ -413,13 +413,13 @@ export const games = pgTable(
   (t) => [index("games_circle_idx").on(t.circleId, t.createdAt), uniqueIndex("games_waiting_pair_idx").on(t.circleId, t.pairKey).where(sql`pair_key is not null`)]
 );
 
-/** One player's answers to a game; each { v, ms } (ms: how fast, live only), null until answered. */
+/** One player's answers to a game; each { v, ms } (ms: how fast, live only; at: server time a board-game move landed), null until answered. */
 export const gamePlays = pgTable(
   "game_plays",
   {
     gameId: uuid("game_id").notNull().references(() => games.id, { onDelete: "cascade" }),
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-    answers: jsonb("answers").$type<({ v: string; ms?: number } | null)[]>().notNull(),
+    answers: jsonb("answers").$type<({ v: string; ms?: number; at?: number } | null)[]>().notNull(),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
     joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
   },

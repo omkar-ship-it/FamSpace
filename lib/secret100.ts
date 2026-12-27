@@ -124,7 +124,7 @@ export async function guessSecret(f: Loaded, meId: string, raw: unknown, at?: un
   // One statement: take the turn (only if nobody moved since), record the guess and, if it's right, end the game.
   const r = await db.execute(sql`
     with t as (update games set step = step + 1${won ? sql`, phase = 'done', done_at = ${now}` : sql``} where id = ${g.id} and step = ${g.step} and phase = 'open' returning id)
-    update game_plays set answers = answers || ${JSON.stringify([{ v: String(n) }])}::jsonb${won ? sql`, finished_at = ${now}` : sql``}
+    update game_plays set answers = answers || ${JSON.stringify([{ v: String(n), at: now.getTime() }])}::jsonb${won ? sql`, finished_at = ${now}` : sql``}
     where game_id = (select id from t) and user_id = ${meId} returning user_id`);
   if (!r.rows.length) return { error: "It's not your turn yet." };
   // No alert for every turn (too many); only when someone cracks it.
@@ -132,6 +132,6 @@ export async function guessSecret(f: Loaded, meId: string, raw: unknown, at?: un
     const tries = Math.floor(g.step / 2) + 1;
     await pushTo([other], { title: `❓ ${nameIn(f, meId)} cracked your number`, body: `${secret} in ${tries} ${tries === 1 ? "guess" : "guesses"}.${g.stake ? ` You owe them: ${g.stake} 🎁` : ""} Rematch?`, url: link(g), tag: `game-${g.id}` });
   }
-  const plays = f.plays.map((p) => (p.userId === meId ? { ...p, answers: [...p.answers, { v: String(n) }], finishedAt: won ? now : p.finishedAt } : p));
+  const plays = f.plays.map((p) => (p.userId === meId ? { ...p, answers: [...p.answers, { v: String(n), at: now.getTime() }], finishedAt: won ? now : p.finishedAt } : p));
   return { ok: true as const, loaded: { ...f, g: { ...g, step: g.step + 1, ...(won ? { phase: "done", doneAt: now } : {}) }, plays } };
 }

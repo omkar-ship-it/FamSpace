@@ -172,7 +172,7 @@ export async function movePuli(f: Loaded, meId: string, raw: unknown, at: unknow
   const now = new Date();
   const res = await db.execute(sql`
     with t as (update games set step = step + 1, step_at = ${now}, pair_key = null${over ? sql`, phase = 'done', done_at = ${now}` : sql``} where id = ${g.id} and step = ${g.step} and phase = 'open' returning id)
-    update game_plays set answers = answers || ${JSON.stringify([{ v }])}::jsonb
+    update game_plays set answers = answers || ${JSON.stringify([{ v, at: now.getTime() }])}::jsonb
     where game_id = (select id from t) and user_id = ${meId} returning user_id`);
   if (!res.rows.length) return { error: "It's not your turn yet." };
   if (over) {
@@ -181,6 +181,6 @@ export async function movePuli(f: Loaded, meId: string, raw: unknown, at: unknow
     const words = r.s.end === "draw" ? `${DRAW_AFTER} turns without a catch` : r.s.end === "caught" ? "The tigers caught 6 goats" : r.s.end === "trapped" ? "The goats trapped every tiger" : "The goats had nowhere to go";
     await pushTo([other], { title: r.s.end === "draw" ? "🐯 Tigers vs Goats: it's a draw" : won ? `🐯 ${nameIn(f, meId)} won Tigers vs Goats` : "🐯 You won Tigers vs Goats!", body: `${words}.${g.stake && won ? ` You owe them: ${g.stake} 🎁` : ""} Rematch?`, url: link(g), tag: `game-${g.id}` });
   }
-  const plays = f.plays.map((p) => (p.userId === meId ? { ...p, answers: [...p.answers, { v }] } : p));
+  const plays = f.plays.map((p) => (p.userId === meId ? { ...p, answers: [...p.answers, { v, at: now.getTime() }] } : p));
   return { ok: true, loaded: { ...f, g: { ...g, step: g.step + 1, stepAt: now, pairKey: null, ...(over ? { phase: "done", doneAt: now } : {}) }, plays } };
 }

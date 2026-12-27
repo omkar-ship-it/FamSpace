@@ -108,7 +108,7 @@ export async function playMorris(f: Loaded, meId: string, raw: unknown, at: unkn
   const v = turnText(t);
   const res = await db.execute(sql`
     with t as (update games set step = step + 1, step_at = ${now}, pair_key = null${over ? sql`, phase = 'done', done_at = ${now}` : sql``} where id = ${g.id} and step = ${g.step} and phase = 'open' returning id)
-    update game_plays set answers = answers || ${JSON.stringify([{ v }])}::jsonb
+    update game_plays set answers = answers || ${JSON.stringify([{ v, at: now.getTime() }])}::jsonb
     where game_id = (select id from t) and user_id = ${meId} returning user_id`);
   if (!res.rows.length) return { error: "It's not your turn yet." };
   const other = g.players[1 - me];
@@ -122,7 +122,7 @@ export async function playMorris(f: Loaded, meId: string, raw: unknown, at: unkn
     // Anytime games: a nudge each turn, replacing the last one.
     await pushTo([other], { title: "⚪ Your move", body: `${who} ${t.take !== null ? "made a mill and took a piece! 😮" : "has played"}. 9 Men's Morris`, url: link(g), tag: `game-${g.id}` });
   }
-  const plays = f.plays.map((p) => (p.userId === meId ? { ...p, answers: [...p.answers, { v }] } : p));
+  const plays = f.plays.map((p) => (p.userId === meId ? { ...p, answers: [...p.answers, { v, at: now.getTime() }] } : p));
   return { ok: true, loaded: { ...f, g: { ...g, step: g.step + 1, stepAt: now, pairKey: null, ...(over ? { phase: "done", doneAt: now } : {}) }, plays } };
 }
 
