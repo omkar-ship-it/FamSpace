@@ -79,7 +79,7 @@ export function DriveCard({ m, mine, circleId, circleName, limit, onPlaces }: { 
           ))}
         </div>
       ) : (
-        <p className="mt-2 text-[13.5px] leading-snug text-[var(--soft)]">{mine ? "No drives yet. Drives are recorded by themselves when you travel faster than 25 km/h, with location set to “Always” on your phone." : `No drives in the last week.`}</p>
+        <p className="mt-2 text-[13.5px] leading-snug text-[var(--soft)]">{mine && !data.trips.length ? "No drives yet. Drives are recorded by themselves when you travel faster than 25 km/h, with location set to “Always” on your phone." : data.trips.length ? "No drives in the last 7 days. Earlier ones below." : "No drives in the last 2 weeks."}</p>
       )}
       {list.length > 0 && (
         <ul className="mt-3 space-y-1">

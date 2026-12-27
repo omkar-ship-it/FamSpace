@@ -28,5 +28,5 @@ export async function GET(req: Request) {
     const [m] = await db.select({ s: memberships.driveShare }).from(memberships).where(and(eq(memberships.userId, me.id), eq(memberships.circleId, circle))).limit(1);
     share = m?.s ?? false;
   }
-  return json({ shared: true, share, trips: await recentTrips(user) });
+  return json({ shared: true, share, trips: await recentTrips(user, circle) });
 }
