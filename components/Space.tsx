@@ -10,12 +10,14 @@ import { SnapshotCard, screenSnap } from "./Screen";
 import { GameTeaser } from "./Game";
 import { ago, api, clock, dayLabel, first, upload, useNow, usePoll, type CircleState, type Member, type Person, type Post } from "./client";
 import { Avatar, Sheet, Spinner, spring, useToast } from "./ui";
+import { DRIVES } from "@/lib/features";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
 const EMOJI = ["❤️", "😂", "😮", "🙏", "🔥"];
 const ACTIVITY = new Set<Post["kind"]>(["arrived", "left", "joined", "sos"]);
 /** An arrival that ended a drive carries its minutes and kilometres. */
-const driveOf = (p: Post) => ((p.data as { drive?: { min: number; km: number } } | null)?.drive ?? null);
+/** Shown only while driving reports are on (lib/features.ts). */
+const driveOf = (p: Post) => (!DRIVES ? null : (p.data as { drive?: { min: number; km: number } } | null)?.drive ?? null);
 
 const staticMap = (lat: number, lng: number) =>
   `https://api.mapbox.com/styles/v1/mapbox/light-v11/static/pin-l+1d5a45(${lng},${lat})/${lng},${lat},14.5,0/640x260@2x?access_token=${TOKEN}`;

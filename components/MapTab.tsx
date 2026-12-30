@@ -10,6 +10,7 @@ import { Avatar, PLACE_ICON, Sheet, spring } from "./ui";
 import { FloatHeart, HoldHeart, useHold } from "./Delight";
 import { prefetchScreen, ScreenCard, today, UsageRing } from "./Screen";
 import { DriveCard } from "./Drive";
+import { DRIVES } from "@/lib/features";
 import { hm } from "@/lib/screenKinds";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
@@ -97,7 +98,8 @@ export function MemberSheet({ circleId, circleName, speedLimit, m, meId, open, o
     <Sheet open={open} onClose={onClose}>
       {m && <MemberBody m={m} meId={meId} myPos={myPos} onNudge={onNudge} onCheckin={onCheckin} now={now} />}
       {m && <ScreenCard key={m.id} m={m} mine={m.id === meId} circleId={circleId} circleName={circleName} />}
-      {m && <DriveCard key={`d-${m.id}`} m={m} mine={m.id === meId} circleId={circleId} circleName={circleName} limit={speedLimit ?? null} />}
+      {/* Driving reports are paused (lib/features.ts). */}
+      {m && DRIVES && <DriveCard key={`d-${m.id}`} m={m} mine={m.id === meId} circleId={circleId} circleName={circleName} limit={speedLimit ?? null} />}
       {m && m.id !== meId && <HoldHeart name={first(m.name)} onSend={() => onBuzz(m)} onNote={() => { onClose(); onLove(m); }} />}
     </Sheet>
   );

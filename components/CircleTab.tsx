@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, searchPlaces, useNow, type CircleState, type CircleSummary, type Found, type Place, type PlaceKind } from "./client";
 import type { Pos } from "./sharing";
 import { Avatar, PLACE_ICON, Sheet, Spinner, Toggle, useToast } from "./ui";
+import { DRIVES } from "@/lib/features";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
 const SIZES = [50, 100, 150, 250, 400, 600];
@@ -278,6 +279,8 @@ export function CircleTab({ state, meId, circles, myPos, onRefresh, onSwitch, on
           </ul>
         </section>
 
+        {/* Driving alerts: paused with driving reports (lib/features.ts). */}
+        {DRIVES && (
         <section>
           <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">Driving alerts</h2>
           <div className="rounded-[24px] bg-white p-4">
@@ -291,6 +294,7 @@ export function CircleTab({ state, meId, circles, myPos, onRefresh, onSwitch, on
             <p className="mt-2 text-[12px] text-[var(--faint)]">One alert per drive, after it ends. Drives marked “I was a passenger” never alert.</p>
           </div>
         </section>
+        )}
 
         <section>
           <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">You in this circle</h2>
