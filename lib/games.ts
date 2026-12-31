@@ -113,8 +113,10 @@ async function startSecret(circleId: string, me: { id: string; name: string | nu
   if (!g) {
     const [w] = await waiting();
     if (w && w.phase === "setup" && w.createdAt.getTime() > Date.now() - 10 * 60_000) return w;
-    // Left waiting over 10 minutes (or already under way): let it go and start a fresh one.
-    if (w) await db.update(games).set({ pairKey: null }).where(eq(games.id, w.id));
+    // Left waiting over 10 minutes: the fresh challenge replaces it (so the list doesn't show two).
+    // Already under way: let it be and start a fresh one.
+    if (w && w.phase === "setup") await db.delete(games).where(and(eq(games.id, w.id), eq(games.phase, "setup")));
+    else if (w) await db.update(games).set({ pairKey: null }).where(eq(games.id, w.id));
     [g] = await create();
     if (!g) { const [again] = await waiting(); if (again) return again; return { error: "Try again." }; }
   }
@@ -324,10 +326,12 @@ export async function myGames(circleId: string, meId: string) {
   const duels = rows.filter((r) => r.kind === "secret" || r.kind === "word" || r.kind === "morris" || r.kind === "puli").map((r) => r.id);
   const secretPlays = duels.length ? await db.select().from(gamePlays).where(inArray(gamePlays.gameId, duels)) : [];
   const done = rows.length ? await db.select({ g: gamePlays.gameId, n: sql<number>`count(*) filter (where ${gamePlays.finishedAt} is not null)::int` }).from(gamePlays).where(inArray(gamePlays.gameId, rows.map((r) => r.id))).groupBy(gamePlays.gameId) : [];
-  return rows.map((g) => {
+  // A challenge nobody finished setting up within a day has gone stale: leave it out.
+  const stale = (g: (typeof rows)[number]) => (g.kind === "secret" || g.kind === "word") && g.phase === "setup" && g.createdAt.getTime() < Date.now() - 864e5;
+  return rows.filter((g) => !stale(g)).map((g) => {
     const p = mine.find((m) => m.gameId === g.id);
     const finished = done.find((d) => d.g === g.id)?.n ?? 0;
     const status = g.kind === "secret" ? secretStatus(g, secretPlays.filter((x) => x.gameId === g.id), meId) : g.kind === "word" ? wordStatus(g, secretPlays.filter((x) => x.gameId === g.id), meId) : g.kind === "morris" ? morrisStatus(g, secretPlays.filter((x) => x.gameId === g.id), meId) : g.kind === "puli" ? puliStatus(g, secretPlays.filter((x) => x.gameId === g.id), meId) : g.phase === "done" ? "results" : g.live ? (g.phase === "lobby" ? "lobby" : "live") : g.players.includes(meId) && !p?.finishedAt ? "your-turn" : "waiting";
-    return { id: g.id, kind: g.kind, title: g.kind === "puli" ? PULI.title : g.title, emoji: g.emoji, createdBy: g.createdBy, live: g.live, status, players: g.players.length, finished, createdAt: g.createdAt.toISOString() };
+    return { id: g.id, kind: g.kind, title: g.kind === "puli" ? PULI.title : g.title, emoji: g.emoji, createdBy: g.createdBy, live: g.live, status, players: g.players.length, finished, createdAt: g.createdAt.toISOString(), waitingForSecrets: (g.kind === "secret" || g.kind === "word") && g.phase === "setup" };
   });
 }

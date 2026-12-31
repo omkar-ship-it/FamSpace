@@ -84,24 +84,6 @@ function Letters({ states }: { states: Record<string, string> }) {
   );
 }
 
-/** Who's closer: five slots each. Mine show the letters I've placed; theirs only which slots they've found. */
-function Score({ label, found, letters, extra, turn }: { label: string; found: boolean[]; letters?: (string | null)[]; extra: number; turn: boolean }) {
-  const n = found.filter(Boolean).length;
-  return (
-    <div className="rounded-[18px] bg-white px-2.5 py-3 text-center transition-shadow" style={{ boxShadow: turn ? `0 0 0 2.5px ${GREEN}` : "inset 0 0 0 1px var(--line)" }}>
-      <p className="truncate text-[12px] font-semibold text-[var(--soft)]">{label}</p>
-      <div className="mt-2 flex justify-center gap-[4px]">
-        {found.map((f, i) => (
-          <span key={`${i}-${f}`} className={`grid h-[26px] w-[26px] place-items-center rounded-[6px] text-[13px] font-extrabold ${f ? "pop-in text-white" : ""}`} style={{ background: f ? GREEN : "var(--sunk)" }}>
-            {f ? letters?.[i] ?? "" : ""}
-          </span>
-        ))}
-      </div>
-      <p className="mt-1.5 text-[12.5px] font-semibold">{n} of 5 found{extra ? <span className="font-medium text-[#a07a10]"> · +{extra} 🟨</span> : null}</p>
-    </div>
-  );
-}
-
 export function WordRoom({ g, me, busy, name, onMove, onCheck, onRematch }: { g: Played; me: Person; busy: boolean; name: (id: string) => string; onMove: (b: { lock: string } | { guess: string }) => Promise<boolean>; onCheck: (w: string) => Promise<string | null>; onRematch: () => void }) {
   const s = g.word!;
   const other = g.players.find((p) => p !== me.id) ?? g.createdBy;
@@ -127,25 +109,29 @@ export function WordRoom({ g, me, busy, name, onMove, onCheck, onRematch }: { g:
   const heard = useRef(theirCount);
   useEffect(() => { if (theirCount > heard.current) navigator.vibrate?.(20); heard.current = theirCount; }, [theirCount]);
   const progressOf = (id: string) => s.progress?.find((p) => p.userId === id) ?? { found: [0, 1, 2, 3, 4].map((i) => s.guesses.some((x) => x.by === id && x.clue[i] === "g")), extra: 0 };
-  const myLetters = [0, 1, 2, 3, 4].map((i) => mine.find((x) => x.clue[i] === "g")?.w?.[i] ?? null);
-  const rounds = Math.max(mine.length + (pending !== null ? 1 : 0), theirs.length);
-  /** Round by round: my guess on the left (letters), theirs on the right (colours; letters once it's over). */
-  const board = rounds > 0 && (
-    <div className="mt-3 rounded-[18px] bg-white px-2.5 py-2.5 ring-1 ring-[var(--line)]">
-      <div className="grid grid-cols-[18px_1fr_auto] items-center gap-x-2 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--faint)]">
-        <span>#</span><span className="text-center">You</span><span className="w-[110px] text-center">{them}</span>
+  // Mine by default; theirs one tap away. "New" counts their guesses since I last looked.
+  const [view, setView] = useState<"me" | "them">("me");
+  const [looked, setLooked] = useState(theirCount);
+  const show = (v: "me" | "them") => { setView(v); if (v === "them") setLooked(theirCount); };
+  const fresh = view === "them" ? 0 : Math.max(0, theirCount - looked);
+  const rows = view === "me" ? mine : theirs;
+  const tab = (v: "me" | "them", label: string, badge = 0) => (
+    <button type="button" onClick={() => show(v)} aria-pressed={view === v} className="press relative flex-1 rounded-[12px] py-2 text-[13.5px] font-semibold transition-colors"
+      style={{ background: view === v ? "#fff" : "transparent", color: view === v ? INK : "var(--soft)", boxShadow: view === v ? "0 1px 4px rgba(0,0,0,.12)" : "none" }}>
+      {label}{badge ? <span className="ml-1.5 rounded-full bg-[#d9a823] px-1.5 py-[1px] text-[11px] font-bold text-white">{badge} new</span> : null}
+    </button>
+  );
+  /** One board that grows a row per guess: mine (letters) or theirs (colours; letters once it's over). */
+  const board = (
+    <div className="mt-4">
+      <div className="flex gap-1 rounded-[14px] bg-[var(--sunk)] p-1">
+        {tab("me", "Your guesses")}
+        {tab("them", `${them}'s guesses`, fresh)}
       </div>
-      <div className="space-y-1.5">
-        {Array.from({ length: rounds }, (_, r) => {
-          const a = mine[r], b = theirs[r];
-          return (
-            <div key={r} className="grid grid-cols-[18px_1fr_auto] items-center gap-x-2">
-              <span className="text-[12px] font-semibold text-[var(--faint)]">{r + 1}</span>
-              <div>{a ? <Tiles word={a.w ?? ""} clue={a.clue} size={30} gap={4} flip={r >= seen.me} /> : r === mine.length && pending !== null ? <Tiles word={pending} size={30} gap={4} faded /> : null}</div>
-              <div className="w-[110px]">{b ? <Tiles word={b.w ?? ""} clue={b.clue} size={19} gap={3} flip={r >= seen.them} /> : null}</div>
-            </div>
-          );
-        })}
+      <div className="mt-3 space-y-1.5">
+        {rows.map((x, r) => <Tiles key={`${view}-${r}`} word={x.w ?? ""} clue={x.clue} size={48} flip={r >= (view === "me" ? seen.me : seen.them)} />)}
+        {view === "me" && !done && (pending !== null ? <Tiles word={pending} size={48} faded /> : myTurn ? <Tiles word={val} size={48} /> : null)}
+        {!rows.length && !(view === "me" && myTurn) && <p className="py-3 text-center text-[13.5px] text-[var(--faint)]">{view === "me" ? "No guesses yet" : `${them} hasn't guessed yet`}</p>}
       </div>
     </div>
   );
@@ -180,13 +166,19 @@ export function WordRoom({ g, me, busy, name, onMove, onCheck, onRematch }: { g:
   const face = (id: string, label: string) => {
     const p = person(id);
     const turn = s.turn === id;
-    return (
-      <div className="flex flex-1 flex-col items-center gap-1.5">
+    const pr = progressOf(id), n = pr.found.filter(Boolean).length;
+    const playing = g.phase === "open" && !done;
+    const body = (
+      <>
         <span className={`rounded-full p-[3px] ${turn ? "bg-[#3f9a5e]" : ""}`}>{p ? <Avatar p={p} size={54} /> : null}</span>
         <span className="text-[14px] font-semibold">{label}</span>
         <span className="text-[12px] text-[var(--soft)]">{g.phase === "setup" ? (s.locked.includes(id) ? "🔒 Locked in" : "Picking…") : s.winner === id ? "🏆 Winner" : turn ? "Guessing…" : `${tries(id)} ${tries(id) === 1 ? "guess" : "guesses"}`}</span>
-      </div>
+        {playing && <span className="text-[12.5px] font-semibold text-[#2f8653]">{n} of 5 found{pr.extra ? <span className="font-medium text-[#a07a10]"> · +{pr.extra} 🟨</span> : null}</span>}
+      </>
     );
+    // Tapping a face shows that person's guesses.
+    return g.phase === "setup" ? <div className="flex flex-1 flex-col items-center gap-1">{body}</div>
+      : <button type="button" onClick={() => show(id === me.id ? "me" : "them")} className="press flex flex-1 flex-col items-center gap-1">{body}</button>;
   };
 
   return (
@@ -258,20 +250,18 @@ export function WordRoom({ g, me, busy, name, onMove, onCheck, onRematch }: { g:
           <p className="mt-1 text-[13.5px] text-[var(--soft)]">Waiting for {them} to lock theirs…</p>
         </div>
       ) : (
-        <div className="mt-4">
-          <div className="grid grid-cols-2 gap-2">
-            <Score label={`You → ${them}'s word`} found={progressOf(me.id).found} letters={myLetters} extra={progressOf(me.id).extra} turn={myTurn} />
-            <Score label={`${them} → your word`} found={progressOf(other).found} extra={progressOf(other).extra} turn={s.turn === other} />
-          </div>
+        <div>
           {board}
           <p className="mt-3 text-center text-[13px] text-[var(--soft)]">{myTurn ? <span className="text-[15px] font-semibold text-[var(--ink)]">Your turn: guess {them}&apos;s word</span> : pending !== null ? "Checking…" : `${them} is guessing your word (${s.mySecret})…`}</p>
           {error && <p className="mt-2 text-center text-[13.5px] text-[#c2413b]">{error}</p>}
-          {myTurn && pending === null && <Entry val={val} onChange={type} onSubmit={submit} button="Guess" ready={val.length === 5} busy={busy} autoFocus />}
-          <Letters states={states} />
+          {myTurn && pending === null && (view === "me"
+            ? <Entry val={val} onChange={type} onSubmit={submit} button="Guess" ready={val.length === 5} busy={busy} autoFocus />
+            : <button type="button" onClick={() => show("me")} className="btn btn-primary mt-3 h-12 w-full" style={{ background: "#2f8653" }}>Back to your guesses</button>)}
+          {view === "me" && <Letters states={states} />}
         </div>
       )}
 
-      {done && board}
+      {done && s.guesses.length > 0 && board}
     </div>
   );
 }
