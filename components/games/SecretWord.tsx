@@ -1,0 +1,271 @@
+"use client";
+
+/**
+ * Secret Word: lock a five-letter word, then take turns guessing the other's.
+ * Every guess gets a colour per letter: green right place, yellow in the word
+ * somewhere else, grey not in it. You see the other person's colours, never
+ * their letters, until it's over. Mirrors the app's src/components/games/SecretWord.tsx.
+ */
+import { useEffect, useRef, useState } from "react";
+import { letterStates, type Played } from "@/lib/gameKinds";
+import { wordIdeas } from "@/lib/wordIdeas";
+import type { Person } from "../client";
+import { Avatar } from "../ui";
+import { Confetti } from "../Confetti";
+
+const GREEN = "#3f9a5e", YELLOW = "#d9a823", GREY = "#8f969c", INK = "#1f2a24";
+const tone = (c: string | undefined) => (c === "g" ? GREEN : c === "y" ? YELLOW : c === "." ? GREY : null);
+
+/** The Secret Word mark: a green letter tile. */
+export function WordMark({ size = 40 }: { size?: number }) {
+  return (
+    <span className="relative grid flex-none select-none place-items-center font-black text-white" style={{ width: size, height: size, borderRadius: size * 0.28, fontSize: size * 0.56, lineHeight: 1, background: `linear-gradient(145deg,#4fb574,#2c7a49)`, boxShadow: `inset 0 -${size * 0.07}px 0 rgba(0,0,0,.2), inset 0 ${size * 0.05}px 0 rgba(255,255,255,.25)` }}>
+      W
+      <span className="absolute rounded-[3px]" style={{ right: size * 0.1, top: size * 0.1, width: size * 0.18, height: size * 0.18, background: YELLOW }} />
+    </span>
+  );
+}
+
+/** Its picture in the Games grid: a guess row of coloured letter tiles on a deep green. */
+export function WordArt() {
+  const row: [string, string][] = [["W", "g"], ["O", "y"], ["R", "."], ["D", "g"], ["S", "y"]];
+  return (
+    <span className="relative flex h-full w-full items-center justify-center overflow-hidden" style={{ background: "radial-gradient(circle at 30% 20%, #5cc184 0, #2f8653 50%, #154a2c 100%)" }}>
+      <span className="secret-float flex gap-[3px]">
+        {row.map(([l, c], i) => (
+          <span key={i} className="grid place-items-center rounded-[6px] font-black text-white shadow-[0_4px_10px_rgba(0,0,0,.3)]" style={{ width: "clamp(15px,4.4vw,24px)", height: "clamp(15px,4.4vw,24px)", fontSize: "clamp(10px,3vw,15px)", background: c === "." ? "#6e7a73" : tone(c)! }}>{l}</span>
+        ))}
+      </span>
+    </span>
+  );
+}
+
+/** Five letter tiles; empty ones are outlined. */
+function Tiles({ word, clue, size = 50, faded }: { word: string; clue?: string; size?: number; faded?: boolean }) {
+  return (
+    <div className="flex justify-center gap-1.5" style={{ opacity: faded ? 0.6 : 1 }}>
+      {Array.from({ length: 5 }, (_, i) => {
+        const l = word[i] ?? "", bg = tone(clue?.[i]);
+        return (
+          <span key={i} className={`grid place-items-center rounded-[10px] font-extrabold ${l && !bg ? "pop-in" : ""}`}
+            style={{ width: size, height: size, fontSize: size * 0.5, background: bg ?? "#fff", color: bg ? "#fff" : INK, boxShadow: bg ? "none" : `inset 0 0 0 2px ${l ? "#9aa59f" : "var(--line)"}` }}>
+            {l}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+const ROWS = ["QWERTYUIOP", "ASDFGHJKL", "+ZXCVBNM-"];
+
+/** On-screen keyboard; letters coloured by what my guesses found. "+" is Enter, "-" is delete. */
+function Keys({ states, onKey, enter }: { states: Record<string, string>; onKey: (k: string) => void; enter: string }) {
+  return (
+    <div className="mt-4 space-y-1.5 select-none">
+      {ROWS.map((r, ri) => (
+        <div key={ri} className="flex justify-center gap-1">
+          {[...r].map((k) => {
+            const wide = k === "+" || k === "-";
+            const bg = tone(states[k.toLowerCase()]);
+            return (
+              <button key={k} type="button" onClick={() => onKey(k)} aria-label={k === "+" ? enter : k === "-" ? "Delete letter" : k}
+                className="press grid h-12 place-items-center rounded-[8px] text-[15px] font-bold"
+                style={{ flex: wide ? 1.6 : 1, maxWidth: wide ? 64 : 40, background: bg ?? "var(--sunk)", color: bg ? "#fff" : INK, fontSize: k === "+" ? 12 : 15 }}>
+                {k === "+" ? enter : k === "-" ? "⌫" : k}
+              </button>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function WordRoom({ g, me, busy, name, onMove, onCheck, onRematch }: { g: Played; me: Person; busy: boolean; name: (id: string) => string; onMove: (b: { lock: string } | { guess: string }) => Promise<boolean>; onCheck: (w: string) => Promise<string | null>; onRematch: () => void }) {
+  const s = g.word!;
+  const other = g.players.find((p) => p !== me.id) ?? g.createdBy;
+  const person = (id: string) => g.people.find((p) => p.id === id);
+  const them = name(other);
+  const [val, setVal] = useState("");
+  const [pending, setPending] = useState<string | null>(null);
+  const [ideas, setIdeas] = useState<string[] | null>(null);
+  const [sure, setSure] = useState(false);
+  const [check, setCheck] = useState<{ w: string; error: string | null } | null>(null);
+  const done = Boolean(s.winner) || g.phase === "done";
+  const myTurn = s.turn === me.id;
+  const picking = !done && s.mySecret === null;
+  const typing = picking || (myTurn && pending === null);
+  const tries = (id: string) => s.guesses.filter((x) => x.by === id).length;
+  const won = Boolean(s.winner) && s.winner === me.id;
+  const mine = s.guesses.filter((x) => x.by === me.id);
+  const theirs = s.guesses.filter((x) => x.by === other);
+  const states = letterStates(me.id, s.guesses);
+  const [error, setError] = useState<string | null>(null);
+
+  // Picking: as soon as five letters are in, ask the server whether it's a fair word.
+  useEffect(() => {
+    if (!picking || val.length !== 5) return;
+    let stop = false;
+    onCheck(val).then((e) => { if (!stop) setCheck({ w: val, error: e }); });
+    return () => { stop = true; };
+  }, [picking, val, onCheck]);
+  const verdict = picking && val.length === 5 && check?.w === val ? check : null;
+
+  const submit = async () => {
+    if (busy || val.length !== 5) return;
+    if (picking) {
+      if (!verdict || verdict.error) return;
+      if (!sure) { setSure(true); return; }
+      if (await onMove({ lock: val })) { setVal(""); setSure(false); }
+      return;
+    }
+    if (!myTurn || pending !== null) return;
+    const w = val;
+    setPending(w); setVal(""); setError(null);
+    const ok = await onMove({ guess: w });
+    setPending(null);
+    if (!ok) setVal(w);
+  };
+  const key = (k: string) => {
+    if (!typing || busy) return;
+    setSure(false); setError(null);
+    if (k === "+") { submit(); return; }
+    if (k === "-") { setVal((v) => v.slice(0, -1)); return; }
+    if (/^[A-Z]$/.test(k)) setVal((v) => (v.length < 5 ? v + k : v));
+  };
+  // A real keyboard works too.
+  const keyRef = useRef(key);
+  useEffect(() => { keyRef.current = key; });
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement)?.tagName === "INPUT") return;
+      const k = e.key === "Enter" ? "+" : e.key === "Backspace" ? "-" : e.key.length === 1 ? e.key.toUpperCase() : "";
+      if (k === "+" || k === "-" || /^[A-Z]$/.test(k)) { e.preventDefault(); keyRef.current(k); }
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, []);
+
+  const face = (id: string, label: string) => {
+    const p = person(id);
+    const turn = s.turn === id;
+    return (
+      <div className="flex flex-1 flex-col items-center gap-1.5">
+        <span className={`rounded-full p-[3px] ${turn ? "bg-[#3f9a5e]" : ""}`}>{p ? <Avatar p={p} size={54} /> : null}</span>
+        <span className="text-[14px] font-semibold">{label}</span>
+        <span className="text-[12px] text-[var(--soft)]">{g.phase === "setup" ? (s.locked.includes(id) ? "🔒 Locked in" : "Picking…") : s.winner === id ? "🏆 Winner" : turn ? "Guessing…" : `${tries(id)} ${tries(id) === 1 ? "guess" : "guesses"}`}</span>
+      </div>
+    );
+  };
+  /** Their guesses at my word: colours only (letters once it's over). */
+  const theirStrip = theirs.length > 0 && !done && (
+    <div className="mt-4 rounded-[18px] bg-white px-4 py-3 ring-1 ring-[var(--line)]">
+      <div className="flex items-baseline justify-between gap-2"><p className="text-[13px] text-[var(--soft)]">{them}&apos;s guesses at your word</p><p className="flex-none text-[12px] text-[var(--faint)]">yours: {s.mySecret}</p></div>
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1.5">
+        {theirs.map((x, i) => (
+          <span key={i} className="flex gap-[3px]">{[...x.clue].map((c, j) => <span key={j} className="h-3.5 w-3.5 rounded-[3px]" style={{ background: tone(c)! }} />)}</span>
+        ))}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="pt-1">
+      <div className="flex items-start gap-2 rounded-[22px] px-2 py-4" style={{ background: "linear-gradient(135deg,#eef7f0,#e0f0e5)" }}>
+        {face(me.id, "You")}
+        <span className="mt-4 text-[15px] font-black tracking-wider text-[#3f9a5e]">VS</span>
+        {face(other, them)}
+      </div>
+      {g.stake && !done && <p className="mt-2.5 rounded-[14px] bg-[#fff3d6] px-3.5 py-2.5 text-center text-[14px] font-medium text-[#7a5200]">🎁 Playing for: <span className="font-semibold">{g.stake}</span></p>}
+
+      {done ? (
+        <div className="mt-4 text-center">
+          {won ? (
+            <div className="pop-in relative rounded-[24px] px-5 py-6 text-white" style={{ background: "linear-gradient(145deg,#2f8653,#c79a1c)" }}>
+              <p className="text-[56px] leading-none">🏆</p>
+              <p className="mt-2 text-[28px] font-extrabold tracking-tight">You won!</p>
+              <p className="mt-1 text-[14.5px] text-white/85">You cracked {them}&apos;s word in {tries(me.id)} {tries(me.id) === 1 ? "guess" : "guesses"}</p>
+              <p className="mt-3 text-[24px] tracking-[0.3em]">🎉✨🎊</p>
+              <Confetti top={52} />
+            </div>
+          ) : s.winner ? (
+            <div className="pop-in rounded-[24px] bg-[#eceef3] px-5 py-6">
+              <p className="text-[56px] leading-none">😔</p>
+              <p className="mt-2 text-[26px] font-bold tracking-tight">You lost this one</p>
+              <p className="mt-1 text-[14.5px] text-[var(--soft)]">{them} cracked your word in {tries(other)} {tries(other) === 1 ? "guess" : "guesses"}</p>
+            </div>
+          ) : (
+            <p className="text-[20px] font-semibold tracking-tight">Game over</p>
+          )}
+          {g.stake && s.winner && <p className="mt-3 rounded-[14px] bg-[#fff3d6] px-3.5 py-2.5 text-[14.5px] text-[#7a5200]">🎁 {won ? `${them} owes you` : `You owe ${them}`}: <span className="font-semibold">{g.stake}</span></p>}
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            {[me.id, other].map((id) => (
+              <div key={id} className="rounded-[18px] bg-white px-3 py-3 ring-1 ring-[var(--line)]">
+                <p className="text-[12px] text-[var(--soft)]">{id === me.id ? "Your word" : `${them}'s word`}</p>
+                <p className="text-[24px] font-extrabold tracking-[0.12em]">{s.secrets?.find((x) => x.userId === id)?.w ?? "?"}</p>
+              </div>
+            ))}
+          </div>
+          <button type="button" onClick={onRematch} disabled={busy} className="btn btn-primary mt-4 w-full disabled:opacity-50" style={{ background: "#2f8653" }}>{won ? "Play again 🔁" : "Rematch: get your revenge 🔁"}</button>
+        </div>
+      ) : picking ? (
+        <div className="mt-5">
+          <p className="text-[17px] font-semibold">Pick your secret word</p>
+          <p className="text-[13.5px] text-[var(--soft)]">5 letters. {them} will try to guess it, so make it a tricky one.</p>
+          <div className="mt-4"><Tiles word={val} /></div>
+          <p className="mt-2 h-5 text-center text-[13.5px] font-medium" style={{ color: verdict?.error ? "#c2413b" : GREEN }}>
+            {val.length < 5 ? "" : !verdict ? "Checking…" : verdict.error ?? "✓ Good word"}
+          </p>
+          {sure ? (
+            <div className="mt-2 rounded-[18px] bg-[#eef7f0] px-4 py-3.5 text-center">
+              <p className="text-[15px] font-semibold">Lock {val}? {them} has to guess this.</p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => setSure(false)} className="btn h-12 bg-white ring-1 ring-[var(--line)]">Change</button>
+                <button type="button" onClick={submit} disabled={busy} className="btn btn-primary h-12 disabled:opacity-50" style={{ background: "#2f8653" }}>{busy ? "…" : "Lock 🔒"}</button>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+              <button type="button" onClick={() => setIdeas(wordIdeas())} className="press rounded-full bg-white px-3.5 py-2 text-[13.5px] font-semibold ring-1 ring-[var(--line)]">💡 {ideas ? "More ideas" : "Give me ideas"}</button>
+              {ideas?.map((w) => <button key={w} type="button" onClick={() => { setVal(w.toUpperCase()); setSure(false); }} className="press rounded-full bg-[#eef7f0] px-3.5 py-2 text-[13.5px] font-bold tracking-wider text-[#2f8653]">{w.toUpperCase()}</button>)}
+            </div>
+          )}
+          {!sure && <Keys states={{}} onKey={key} enter="LOCK" />}
+        </div>
+      ) : g.phase === "setup" ? (
+        <div className="mt-5 rounded-[18px] bg-white px-4 py-4 text-center ring-1 ring-[var(--line)]">
+          <p className="text-[13px] text-[var(--soft)]">Your secret word</p>
+          <p className="mt-1 text-[30px] font-extrabold tracking-[0.15em]">🔒 {s.mySecret}</p>
+          <p className="mt-1 text-[13.5px] text-[var(--soft)]">Waiting for {them} to lock theirs…</p>
+        </div>
+      ) : (
+        <div className="mt-4">
+          <p className="mb-2 text-center text-[13px] text-[var(--soft)]">{myTurn ? <span className="text-[15px] font-semibold text-[var(--ink)]">Your turn: guess {them}&apos;s word</span> : pending !== null ? "Checking…" : `${them} is guessing your word…`}</p>
+          <div className="space-y-1.5">
+            {mine.map((x, i) => <Tiles key={i} word={x.w ?? ""} clue={x.clue} size={46} />)}
+            {pending !== null ? <Tiles word={pending} size={46} faded /> : myTurn ? <Tiles word={val} size={46} /> : null}
+          </div>
+          {error && <p className="mt-2 text-center text-[13.5px] text-[#c2413b]">{error}</p>}
+          {myTurn && pending === null && <Keys states={states} onKey={key} enter="GUESS" />}
+          {theirStrip}
+        </div>
+      )}
+
+      {done && s.guesses.length > 0 && (
+        <>
+          <p className="mb-2 mt-6 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">Guesses</p>
+          <ul className="space-y-1.5">
+            {[...s.guesses].reverse().map((x, i) => (
+              <li key={s.guesses.length - i} className="flex items-center gap-2.5 rounded-[14px] bg-white px-3 py-2 ring-1 ring-[var(--line)]">
+                {person(x.by) ? <Avatar p={person(x.by)!} size={26} /> : null}
+                <span className="flex-1 text-[13.5px] text-[var(--soft)]">{x.by === me.id ? "You" : them}</span>
+                <Tiles word={x.w ?? ""} clue={x.clue} size={26} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
