@@ -6,7 +6,7 @@
  * somewhere else, grey not in it. You see the other person's colours, never
  * their letters, until it's over. Mirrors the app's src/components/games/SecretWord.tsx.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { letterStates, type Played } from "@/lib/gameKinds";
 import { wordIdeas } from "@/lib/wordIdeas";
 import type { Person } from "../client";
@@ -57,27 +57,29 @@ function Tiles({ word, clue, size = 50, faded }: { word: string; clue?: string; 
   );
 }
 
-const ROWS = ["QWERTYUIOP", "ASDFGHJKL", "+ZXCVBNM-"];
-
-/** On-screen keyboard; letters coloured by what my guesses found. "+" is Enter, "-" is delete. */
-function Keys({ states, onKey, enter }: { states: Record<string, string>; onKey: (k: string) => void; enter: string }) {
+/** Typing with the phone's own keyboard: one box for five letters, and the button beside it. */
+function Entry({ val, onChange, onSubmit, button, ready, busy, autoFocus }: { val: string; onChange: (v: string) => void; onSubmit: () => void; button: string; ready: boolean; busy: boolean; autoFocus?: boolean }) {
   return (
-    <div className="mt-4 space-y-1.5 select-none">
-      {ROWS.map((r, ri) => (
-        <div key={ri} className="flex justify-center gap-1">
-          {[...r].map((k) => {
-            const wide = k === "+" || k === "-";
-            const bg = tone(states[k.toLowerCase()]);
-            return (
-              <button key={k} type="button" onClick={() => onKey(k)} aria-label={k === "+" ? enter : k === "-" ? "Delete letter" : k}
-                className="press grid h-12 place-items-center rounded-[8px] text-[15px] font-bold"
-                style={{ flex: wide ? 1.6 : 1, maxWidth: wide ? 64 : 40, background: bg ?? "var(--sunk)", color: bg ? "#fff" : INK, fontSize: k === "+" ? 12 : 15 }}>
-                {k === "+" ? enter : k === "-" ? "⌫" : k}
-              </button>
-            );
-          })}
-        </div>
-      ))}
+    <form onSubmit={(e) => { e.preventDefault(); onSubmit(); }} className="mt-3 flex gap-2">
+      <input value={val} onChange={(e) => onChange(e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 5))} autoFocus={autoFocus}
+        autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="go" placeholder="5 letters" aria-label="Your word"
+        className="h-14 min-w-0 flex-1 rounded-[16px] bg-white px-4 text-center text-[26px] font-extrabold tracking-[0.3em] ring-1 ring-[var(--line)] outline-none placeholder:text-[17px] placeholder:font-medium placeholder:tracking-normal focus:ring-2 focus:ring-[#3f9a5e]" />
+      <button type="submit" disabled={!ready || busy} className="btn btn-primary h-14 min-w-[104px] px-5 disabled:opacity-40" style={{ background: "#2f8653" }}>{busy ? "…" : button}</button>
+    </form>
+  );
+}
+
+/** The letters my guesses have tried, coloured by what they found (just to look at, not to tap). */
+function Letters({ states }: { states: Record<string, string> }) {
+  const rank: Record<string, number> = { g: 0, y: 1, ".": 2 };
+  const tried = Object.keys(states).sort((a, b) => rank[states[a]] - rank[states[b]] || a.localeCompare(b));
+  if (!tried.length) return null;
+  return (
+    <div className="mt-4">
+      <p className="mb-1.5 text-center text-[12px] text-[var(--faint)]">Letters you&apos;ve tried</p>
+      <div className="flex flex-wrap justify-center gap-1">
+        {tried.map((l) => <span key={l} className="grid h-6 w-6 place-items-center rounded-[5px] text-[12px] font-bold text-white" style={{ background: tone(states[l])! }}>{l}</span>)}
+      </div>
     </div>
   );
 }
@@ -95,7 +97,6 @@ export function WordRoom({ g, me, busy, name, onMove, onCheck, onRematch }: { g:
   const done = Boolean(s.winner) || g.phase === "done";
   const myTurn = s.turn === me.id;
   const picking = !done && s.mySecret === null;
-  const typing = picking || (myTurn && pending === null);
   const tries = (id: string) => s.guesses.filter((x) => x.by === id).length;
   const won = Boolean(s.winner) && s.winner === me.id;
   const mine = s.guesses.filter((x) => x.by === me.id);
@@ -127,25 +128,7 @@ export function WordRoom({ g, me, busy, name, onMove, onCheck, onRematch }: { g:
     setPending(null);
     if (!ok) setVal(w);
   };
-  const key = (k: string) => {
-    if (!typing || busy) return;
-    setSure(false); setError(null);
-    if (k === "+") { submit(); return; }
-    if (k === "-") { setVal((v) => v.slice(0, -1)); return; }
-    if (/^[A-Z]$/.test(k)) setVal((v) => (v.length < 5 ? v + k : v));
-  };
-  // A real keyboard works too.
-  const keyRef = useRef(key);
-  useEffect(() => { keyRef.current = key; });
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement)?.tagName === "INPUT") return;
-      const k = e.key === "Enter" ? "+" : e.key === "Backspace" ? "-" : e.key.length === 1 ? e.key.toUpperCase() : "";
-      if (k === "+" || k === "-" || /^[A-Z]$/.test(k)) { e.preventDefault(); keyRef.current(k); }
-    };
-    window.addEventListener("keydown", on);
-    return () => window.removeEventListener("keydown", on);
-  }, []);
+  const type = (v: string) => { setVal(v); setSure(false); setError(null); };
 
   const face = (id: string, label: string) => {
     const p = person(id);
@@ -213,10 +196,10 @@ export function WordRoom({ g, me, busy, name, onMove, onCheck, onRematch }: { g:
         <div className="mt-5">
           <p className="text-[17px] font-semibold">Pick your secret word</p>
           <p className="text-[13.5px] text-[var(--soft)]">5 letters. {them} will try to guess it, so make it a tricky one.</p>
-          <div className="mt-4"><Tiles word={val} /></div>
           <p className="mt-2 h-5 text-center text-[13.5px] font-medium" style={{ color: verdict?.error ? "#c2413b" : GREEN }}>
             {val.length < 5 ? "" : !verdict ? "Checking…" : verdict.error ?? "✓ Good word"}
           </p>
+          {!sure && <Entry val={val} onChange={type} onSubmit={submit} button="Lock 🔒" ready={Boolean(verdict && !verdict.error)} busy={busy} autoFocus />}
           {sure ? (
             <div className="mt-2 rounded-[18px] bg-[#eef7f0] px-4 py-3.5 text-center">
               <p className="text-[15px] font-semibold">Lock {val}? {them} has to guess this.</p>
@@ -231,7 +214,6 @@ export function WordRoom({ g, me, busy, name, onMove, onCheck, onRematch }: { g:
               {ideas?.map((w) => <button key={w} type="button" onClick={() => { setVal(w.toUpperCase()); setSure(false); }} className="press rounded-full bg-[#eef7f0] px-3.5 py-2 text-[13.5px] font-bold tracking-wider text-[#2f8653]">{w.toUpperCase()}</button>)}
             </div>
           )}
-          {!sure && <Keys states={{}} onKey={key} enter="LOCK" />}
         </div>
       ) : g.phase === "setup" ? (
         <div className="mt-5 rounded-[18px] bg-white px-4 py-4 text-center ring-1 ring-[var(--line)]">
@@ -244,10 +226,11 @@ export function WordRoom({ g, me, busy, name, onMove, onCheck, onRematch }: { g:
           <p className="mb-2 text-center text-[13px] text-[var(--soft)]">{myTurn ? <span className="text-[15px] font-semibold text-[var(--ink)]">Your turn: guess {them}&apos;s word</span> : pending !== null ? "Checking…" : `${them} is guessing your word…`}</p>
           <div className="space-y-1.5">
             {mine.map((x, i) => <Tiles key={i} word={x.w ?? ""} clue={x.clue} size={46} />)}
-            {pending !== null ? <Tiles word={pending} size={46} faded /> : myTurn ? <Tiles word={val} size={46} /> : null}
+            {pending !== null ? <Tiles word={pending} size={46} faded /> : null}
           </div>
           {error && <p className="mt-2 text-center text-[13.5px] text-[#c2413b]">{error}</p>}
-          {myTurn && pending === null && <Keys states={states} onKey={key} enter="GUESS" />}
+          {myTurn && pending === null && <Entry val={val} onChange={type} onSubmit={submit} button="Guess" ready={val.length === 5} busy={busy} autoFocus />}
+          <Letters states={states} />
           {theirStrip}
         </div>
       )}
