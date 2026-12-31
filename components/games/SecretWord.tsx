@@ -6,7 +6,7 @@
  * somewhere else, grey not in it. You see the other person's colours, never
  * their letters, until it's over. Mirrors the app's src/components/games/SecretWord.tsx.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { letterStates, type Played } from "@/lib/gameKinds";
 import { wordIdeas } from "@/lib/wordIdeas";
 import type { Person } from "../client";
@@ -41,14 +41,14 @@ export function WordArt() {
 }
 
 /** Five letter tiles; empty ones are outlined. */
-function Tiles({ word, clue, size = 50, faded }: { word: string; clue?: string; size?: number; faded?: boolean }) {
+function Tiles({ word, clue, size = 50, faded, flip, gap = 6 }: { word: string; clue?: string; size?: number; faded?: boolean; flip?: boolean; gap?: number }) {
   return (
-    <div className="flex justify-center gap-1.5" style={{ opacity: faded ? 0.6 : 1 }}>
+    <div className="flex justify-center" style={{ gap, opacity: faded ? 0.6 : 1 }}>
       {Array.from({ length: 5 }, (_, i) => {
         const l = word[i] ?? "", bg = tone(clue?.[i]);
         return (
-          <span key={i} className={`grid place-items-center rounded-[10px] font-extrabold ${l && !bg ? "pop-in" : ""}`}
-            style={{ width: size, height: size, fontSize: size * 0.5, background: bg ?? "#fff", color: bg ? "#fff" : INK, boxShadow: bg ? "none" : `inset 0 0 0 2px ${l ? "#9aa59f" : "var(--line)"}` }}>
+          <span key={i} className={`grid place-items-center font-extrabold ${flip ? "flip-in" : l && !bg ? "pop-in" : ""}`}
+            style={{ width: size, height: size, borderRadius: Math.max(4, size * 0.2), fontSize: size * 0.5, animationDelay: flip ? `${i * 110}ms` : undefined, background: bg ?? "#fff", color: bg ? "#fff" : INK, boxShadow: bg ? "none" : `inset 0 0 0 2px ${l ? "#9aa59f" : "var(--line)"}` }}>
             {l}
           </span>
         );
@@ -84,6 +84,24 @@ function Letters({ states }: { states: Record<string, string> }) {
   );
 }
 
+/** Who's closer: five slots each. Mine show the letters I've placed; theirs only which slots they've found. */
+function Score({ label, found, letters, extra, turn }: { label: string; found: boolean[]; letters?: (string | null)[]; extra: number; turn: boolean }) {
+  const n = found.filter(Boolean).length;
+  return (
+    <div className="rounded-[18px] bg-white px-2.5 py-3 text-center transition-shadow" style={{ boxShadow: turn ? `0 0 0 2.5px ${GREEN}` : "inset 0 0 0 1px var(--line)" }}>
+      <p className="truncate text-[12px] font-semibold text-[var(--soft)]">{label}</p>
+      <div className="mt-2 flex justify-center gap-[4px]">
+        {found.map((f, i) => (
+          <span key={`${i}-${f}`} className={`grid h-[26px] w-[26px] place-items-center rounded-[6px] text-[13px] font-extrabold ${f ? "pop-in text-white" : ""}`} style={{ background: f ? GREEN : "var(--sunk)" }}>
+            {f ? letters?.[i] ?? "" : ""}
+          </span>
+        ))}
+      </div>
+      <p className="mt-1.5 text-[12.5px] font-semibold">{n} of 5 found{extra ? <span className="font-medium text-[#a07a10]"> · +{extra} 🟨</span> : null}</p>
+    </div>
+  );
+}
+
 export function WordRoom({ g, me, busy, name, onMove, onCheck, onRematch }: { g: Played; me: Person; busy: boolean; name: (id: string) => string; onMove: (b: { lock: string } | { guess: string }) => Promise<boolean>; onCheck: (w: string) => Promise<string | null>; onRematch: () => void }) {
   const s = g.word!;
   const other = g.players.find((p) => p !== me.id) ?? g.createdBy;
@@ -102,6 +120,35 @@ export function WordRoom({ g, me, busy, name, onMove, onCheck, onRematch }: { g:
   const mine = s.guesses.filter((x) => x.by === me.id);
   const theirs = s.guesses.filter((x) => x.by === other);
   const states = letterStates(me.id, s.guesses);
+  // Rows already there when the game opened sit still; new ones turn over.
+  const [seen] = useState(() => ({ me: mine.length, them: theirs.length }));
+  const theirCount = theirs.length;
+  // Their new guess arrived: a little buzz, so it's noticed while thinking about yours.
+  const heard = useRef(theirCount);
+  useEffect(() => { if (theirCount > heard.current) navigator.vibrate?.(20); heard.current = theirCount; }, [theirCount]);
+  const progressOf = (id: string) => s.progress?.find((p) => p.userId === id) ?? { found: [0, 1, 2, 3, 4].map((i) => s.guesses.some((x) => x.by === id && x.clue[i] === "g")), extra: 0 };
+  const myLetters = [0, 1, 2, 3, 4].map((i) => mine.find((x) => x.clue[i] === "g")?.w?.[i] ?? null);
+  const rounds = Math.max(mine.length + (pending !== null ? 1 : 0), theirs.length);
+  /** Round by round: my guess on the left (letters), theirs on the right (colours; letters once it's over). */
+  const board = rounds > 0 && (
+    <div className="mt-3 rounded-[18px] bg-white px-2.5 py-2.5 ring-1 ring-[var(--line)]">
+      <div className="grid grid-cols-[18px_1fr_auto] items-center gap-x-2 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--faint)]">
+        <span>#</span><span className="text-center">You</span><span className="w-[110px] text-center">{them}</span>
+      </div>
+      <div className="space-y-1.5">
+        {Array.from({ length: rounds }, (_, r) => {
+          const a = mine[r], b = theirs[r];
+          return (
+            <div key={r} className="grid grid-cols-[18px_1fr_auto] items-center gap-x-2">
+              <span className="text-[12px] font-semibold text-[var(--faint)]">{r + 1}</span>
+              <div>{a ? <Tiles word={a.w ?? ""} clue={a.clue} size={30} gap={4} flip={r >= seen.me} /> : r === mine.length && pending !== null ? <Tiles word={pending} size={30} gap={4} faded /> : null}</div>
+              <div className="w-[110px]">{b ? <Tiles word={b.w ?? ""} clue={b.clue} size={19} gap={3} flip={r >= seen.them} /> : null}</div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
   const [error, setError] = useState<string | null>(null);
 
   // Picking: as soon as five letters are in, ask the server whether it's a fair word.
@@ -141,17 +188,6 @@ export function WordRoom({ g, me, busy, name, onMove, onCheck, onRematch }: { g:
       </div>
     );
   };
-  /** Their guesses at my word: colours only (letters once it's over). */
-  const theirStrip = theirs.length > 0 && !done && (
-    <div className="mt-4 rounded-[18px] bg-white px-4 py-3 ring-1 ring-[var(--line)]">
-      <div className="flex items-baseline justify-between gap-2"><p className="text-[13px] text-[var(--soft)]">{them}&apos;s guesses at your word</p><p className="flex-none text-[12px] text-[var(--faint)]">yours: {s.mySecret}</p></div>
-      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1.5">
-        {theirs.map((x, i) => (
-          <span key={i} className="flex gap-[3px]">{[...x.clue].map((c, j) => <span key={j} className="h-3.5 w-3.5 rounded-[3px]" style={{ background: tone(c)! }} />)}</span>
-        ))}
-      </div>
-    </div>
-  );
 
   return (
     <div className="pt-1">
@@ -223,32 +259,19 @@ export function WordRoom({ g, me, busy, name, onMove, onCheck, onRematch }: { g:
         </div>
       ) : (
         <div className="mt-4">
-          <p className="mb-2 text-center text-[13px] text-[var(--soft)]">{myTurn ? <span className="text-[15px] font-semibold text-[var(--ink)]">Your turn: guess {them}&apos;s word</span> : pending !== null ? "Checking…" : `${them} is guessing your word…`}</p>
-          <div className="space-y-1.5">
-            {mine.map((x, i) => <Tiles key={i} word={x.w ?? ""} clue={x.clue} size={46} />)}
-            {pending !== null ? <Tiles word={pending} size={46} faded /> : null}
+          <div className="grid grid-cols-2 gap-2">
+            <Score label={`You → ${them}'s word`} found={progressOf(me.id).found} letters={myLetters} extra={progressOf(me.id).extra} turn={myTurn} />
+            <Score label={`${them} → your word`} found={progressOf(other).found} extra={progressOf(other).extra} turn={s.turn === other} />
           </div>
+          {board}
+          <p className="mt-3 text-center text-[13px] text-[var(--soft)]">{myTurn ? <span className="text-[15px] font-semibold text-[var(--ink)]">Your turn: guess {them}&apos;s word</span> : pending !== null ? "Checking…" : `${them} is guessing your word (${s.mySecret})…`}</p>
           {error && <p className="mt-2 text-center text-[13.5px] text-[#c2413b]">{error}</p>}
           {myTurn && pending === null && <Entry val={val} onChange={type} onSubmit={submit} button="Guess" ready={val.length === 5} busy={busy} autoFocus />}
           <Letters states={states} />
-          {theirStrip}
         </div>
       )}
 
-      {done && s.guesses.length > 0 && (
-        <>
-          <p className="mb-2 mt-6 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--faint)]">Guesses</p>
-          <ul className="space-y-1.5">
-            {[...s.guesses].reverse().map((x, i) => (
-              <li key={s.guesses.length - i} className="flex items-center gap-2.5 rounded-[14px] bg-white px-3 py-2 ring-1 ring-[var(--line)]">
-                {person(x.by) ? <Avatar p={person(x.by)!} size={26} /> : null}
-                <span className="flex-1 text-[13.5px] text-[var(--soft)]">{x.by === me.id ? "You" : them}</span>
-                <Tiles word={x.w ?? ""} clue={x.clue} size={26} />
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      {done && board}
     </div>
   );
 }

@@ -86,8 +86,25 @@ export function wordView(g: Game, plays: Play[], meId: string) {
     turn: !done && g.phase === "open" ? g.players[g.step % 2] : null,
     guesses: all.map((x) => ({ by: x.by, w: x.by === meId || done ? x.w.toUpperCase() : null, clue: x.clue })),
     winner,
+    progress: g.players.map((uid) => progressOf(uid, all)),
     secrets: done ? plays.filter((p) => p.answers[0]).map((p) => ({ userId: p.userId, w: (five(p.answers[0]!.v) ?? "").toUpperCase() })) : null,
   };
+}
+
+/**
+ * How close someone is to the other's word, safe to show both players: which
+ * positions they've found (green in any guess) and how many more letters they
+ * know are in the word but haven't placed yet. No letters.
+ */
+function progressOf(uid: string, all: { by: string; w: string; clue: string }[]) {
+  const mine = all.filter((x) => x.by === uid);
+  const found = [0, 1, 2, 3, 4].map((i) => mine.some((x) => x.clue[i] === "g"));
+  const placed = new Set<string>(), known = new Set<string>();
+  for (const x of mine) for (let i = 0; i < 5; i++) {
+    if (x.clue[i] === "g") placed.add(x.w[i]);
+    if (x.clue[i] !== ".") known.add(x.w[i]);
+  }
+  return { userId: uid, found, extra: [...known].filter((l) => !placed.has(l)).length };
 }
 
 /** Where you stand, for the games list. */
