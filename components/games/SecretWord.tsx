@@ -26,14 +26,14 @@ export function WordMark({ size = 40 }: { size?: number }) {
   );
 }
 
-/** Its picture in the Games grid: a guess row of coloured letter tiles on a deep green. */
+/** Its picture in the Games grid: four big letter tiles spelling WORD, gently floating, on a deep green. */
 export function WordArt() {
-  const row: [string, string][] = [["W", "g"], ["O", "y"], ["R", "."], ["D", "g"], ["S", "y"]];
+  const cells: [string, string][] = [["W", "g"], ["O", "y"], ["R", "."], ["D", "g"]];
   return (
-    <span className="relative flex h-full w-full items-center justify-center overflow-hidden" style={{ background: "radial-gradient(circle at 30% 20%, #5cc184 0, #2f8653 50%, #154a2c 100%)" }}>
-      <span className="secret-float flex gap-[3px]">
-        {row.map(([l, c], i) => (
-          <span key={i} className="grid place-items-center rounded-[6px] font-black text-white shadow-[0_4px_10px_rgba(0,0,0,.3)]" style={{ width: "clamp(15px,4.4vw,24px)", height: "clamp(15px,4.4vw,24px)", fontSize: "clamp(10px,3vw,15px)", background: c === "." ? "#6e7a73" : tone(c)! }}>{l}</span>
+    <span className="relative flex h-full w-full items-center justify-center overflow-hidden [container-type:inline-size]" style={{ background: "radial-gradient(circle at 30% 20%, #5cc184 0, #2f8653 50%, #154a2c 100%)" }}>
+      <span className="secret-float grid grid-cols-2" style={{ gap: "4.5cqw" }}>
+        {cells.map(([l, c]) => (
+          <span key={l} className="grid place-items-center font-black leading-none text-white" style={{ width: "33cqw", height: "33cqw", borderRadius: "7cqw", fontSize: "21cqw", background: c === "." ? "#7d8a83" : tone(c)!, boxShadow: "inset 0 -2.3cqw 0 rgba(0,0,0,.22), 0 1.5cqw 4cqw rgba(0,0,0,.3)" }}>{l}</span>
         ))}
       </span>
     </span>

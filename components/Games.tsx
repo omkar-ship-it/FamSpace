@@ -122,7 +122,8 @@ export function GamesTab({ state, me, bell, focusGame, onFocused }: { state: Cir
         </div>
 
         <h2 className="mb-2.5 mt-7 px-1.5 text-[12px] font-semibold uppercase tracking-[0.09em] text-[var(--faint)]">Games</h2>
-        <div className="grid grid-cols-3 gap-3">
+        {/* Two by two, so every picture is big and every name fits. */}
+        <div className="grid grid-cols-2 gap-3 gap-y-4">
           <GameTile art={<SecretArt />} name="Secret100" sub="Guess the number" onClick={() => secret100(false)} />
           <GameTile art={<WordArt />} name="Secret Word" sub="Guess the word" onClick={secretWord} />
           <GameTile art={<MorrisArt />} name="9 Men's Morris" sub="Daadi · strategy" onClick={morris} />
