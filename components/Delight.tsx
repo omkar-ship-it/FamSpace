@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { first, type Member, type Person, type Post } from "./client";
 import { Avatar, spring } from "./ui";
 import { MORE, TONES, TOP, faceInside, gesture, seasonal } from "@/lib/gestures";
+import { Confetti } from "./Confetti";
 
 /* ------------------------------------------------------------------ time */
 
@@ -253,6 +254,13 @@ function Splash({ bits }: { bits: string[] }) {
 }
 
 /** What arrives: the gesture, moving the way it feels (a heartbeat, a squeeze, a punch, flowers falling), their words, and a reply in one tap. */
+/** Confetti from the middle of the moment, then once more a moment later. */
+function Bursts() {
+  const [n, setN] = useState(0);
+  useEffect(() => { const t = window.setTimeout(() => setN(1), 2300); return () => window.clearTimeout(t); }, []);
+  return <Confetti key={n} top={112} />;
+}
+
 export function BuzzOverlay({ from, gesture: gid, text, onClose, onBack, onNote }: { from: Person | null; gesture?: string; text?: string | null; onClose: () => void; onBack: (reply: string) => void; onNote: () => void }) {
   const [back, setBack] = useState(false);
   const g = gesture(gid);
@@ -280,6 +288,7 @@ export function BuzzOverlay({ from, gesture: gid, text, onClose, onBack, onNote 
           {(g.motion === "rain" || g.motion === "rise") && g.bits && <Shower bits={g.bits} up={g.motion === "rise"} />}
           {g.motion === "burst" && g.bits && <Splash bits={g.bits} />}
           <div className="relative grid h-56 w-56 place-items-center">
+            {g.confetti && <Bursts />}
             {g.motion === "clap" && <motion.span className="absolute inset-4 rounded-full border-[5px] border-white/80" initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: [0.4, 0.4, 1.6], opacity: [0, 1, 0] }} transition={{ duration: 0.75, times: [0, 0.3, 1], repeat: Infinity, repeatDelay: 0.85 }} />}
             {ring && [0, 1, 2].map((i) => (
               <motion.span key={i} className="absolute inset-0 rounded-full border-2 border-white/60" initial={{ scale: 0.6, opacity: 0.8 }} animate={{ scale: 1.5, opacity: 0 }} transition={{ duration: g.motion === "squeeze" ? 3 : 2.2, repeat: Infinity, delay: i * 0.7, ease: "easeOut" }} />
