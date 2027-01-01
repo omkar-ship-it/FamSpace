@@ -5,7 +5,7 @@ import { Heart, Lock } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { first, type Member, type Person, type Post } from "./client";
 import { Avatar, spring } from "./ui";
-import { MORE, TONES, TOP, faceInside, gesture } from "@/lib/gestures";
+import { MORE, TONES, TOP, faceInside, gesture, seasonal } from "@/lib/gestures";
 
 /* ------------------------------------------------------------------ time */
 
@@ -324,6 +324,13 @@ export function LoveSheet({ to, onClose, onSend }: { to: Person | null; onClose:
               <span className="relative"><Avatar p={to} size={48} /><motion.span key={pick} initial={{ scale: 0.4 }} animate={{ scale: 1 }} transition={spring} className="absolute -bottom-1 -right-1 text-[22px]">{g.emoji}</motion.span></span>
               <div className="min-w-0 flex-1"><p className="text-[19px] font-semibold tracking-[-0.01em]">Send to {first(to.name)}</p><p className="truncate text-[13.5px] text-[var(--soft)]">{g.label} · {g.body}</p></div>
             </div>
+            {/* In season (e.g. New Year): one big button first. */}
+            {seasonal().map((x) => (
+              <motion.button key={x.id} type="button" whileTap={{ scale: 0.97 }} aria-pressed={pick === x.id} onClick={() => choose(x.id)} className="mt-4 flex w-full items-center justify-center gap-3 rounded-[20px] py-3.5 text-white"
+                style={{ background: `linear-gradient(135deg, ${TONES[x.tone].bg[1]}, ${TONES[x.tone].bg[2]})`, boxShadow: pick === x.id ? "inset 0 0 0 3px #ffd36b" : "0 6px 18px -8px rgba(15,17,51,.6)" }}>
+                <span className="text-[30px] leading-none">{x.emoji}</span><span className="text-[17px] font-bold">{x.label}</span><span className="text-[22px] leading-none">✨</span>
+              </motion.button>
+            ))}
             <div className="mt-4 grid grid-cols-3 gap-2">
               {TOP.map((x) => (
                 <motion.button key={x.id} type="button" whileTap={{ scale: 0.94 }} aria-pressed={pick === x.id} onClick={() => choose(x.id)} className="flex flex-col items-center justify-center gap-1 rounded-[18px] py-3 transition-colors" style={{ background: pick === x.id ? "#ffe3e8" : "var(--card)", boxShadow: pick === x.id ? "inset 0 0 0 2px #e2304f" : "0 1px 2px rgba(22,32,27,.05)" }}>
