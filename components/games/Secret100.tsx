@@ -12,6 +12,7 @@ import { secretRange, type Played } from "@/lib/gameKinds";
 import type { Person } from "../client";
 import { Avatar } from "../ui";
 import { Confetti } from "../Confetti";
+import { WinParty } from "./WinParty";
 
 /** The Secret100 mark: a purple square with a big question mark. */
 export function SecretMark({ size = 40 }: { size?: number }) {
@@ -90,6 +91,7 @@ export function SecretRoom({ g, me, busy, name, onMove, onRematch }: { g: Played
 
       {done ? (
         <div className="mt-4 text-center">
+          <WinParty gameId={g.id} won={won} colors={["#8a63e0", "#5b3f8f"]} line={`You cracked ${them}'s number in ${tries(me.id)} ${tries(me.id) === 1 ? "guess" : "guesses"}`} stake={g.stake ? `${them} owes you: ${g.stake}` : null} again={{ label: "Play again 🔁", onClick: onRematch }} busy={busy} />
           {won ? (
             <div className="pop-in relative rounded-[24px] px-5 py-6 text-white" style={{ background: "linear-gradient(145deg,#6a45c4,#c2417a)" }}>
               <p className="text-[56px] leading-none">🏆</p>

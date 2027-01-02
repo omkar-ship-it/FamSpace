@@ -120,3 +120,7 @@ button { -webkit-user-select: none; user-select: none; }
 .morris-glow { animation: morris-glow .4s ease-out both; }
 @keyframes morris-glow { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .morris-piece { transition: none; } .morris-drop, .morris-wiggle, .morris-target, .morris-glow { animation: none; } .morris-poof { display: none; } }
+/* Games: the full-screen win moment's turning light rays. */
+.win-rays { background: repeating-conic-gradient(from 0deg, rgba(255,255,255,.13) 0deg 9deg, transparent 9deg 24deg); -webkit-mask-image: radial-gradient(circle, #000 8%, transparent 45%); mask-image: radial-gradient(circle, #000 8%, transparent 45%); transform: translate(-50%, -50%); animation: win-turn 18s linear infinite; }
+@keyframes win-turn { from { transform: translate(-50%, -50%) rotate(0deg); } to { transform: translate(-50%, -50%) rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .win-rays { animation: none; } }

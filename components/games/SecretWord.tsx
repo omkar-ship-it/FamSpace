@@ -12,6 +12,7 @@ import { wordIdeas } from "@/lib/wordIdeas";
 import type { Person } from "../client";
 import { Avatar } from "../ui";
 import { Confetti } from "../Confetti";
+import { WinParty } from "./WinParty";
 
 const GREEN = "#3f9a5e", YELLOW = "#d9a823", GREY = "#8f969c", INK = "#1f2a24";
 const tone = (c: string | undefined) => (c === "g" ? GREEN : c === "y" ? YELLOW : c === "." ? GREY : null);
@@ -192,6 +193,7 @@ export function WordRoom({ g, me, busy, name, onMove, onCheck, onRematch }: { g:
 
       {done ? (
         <div className="mt-4 text-center">
+          <WinParty gameId={g.id} won={won} colors={["#4cb877", "#2f8653"]} line={`You cracked ${them}'s word in ${tries(me.id)} ${tries(me.id) === 1 ? "guess" : "guesses"}`} stake={g.stake ? `${them} owes you: ${g.stake}` : null} again={{ label: "Play again 🔁", onClick: onRematch }} busy={busy} />
           {won ? (
             <div className="pop-in relative rounded-[24px] px-5 py-6 text-white" style={{ background: "linear-gradient(145deg,#2f8653,#c79a1c)" }}>
               <p className="text-[56px] leading-none">🏆</p>

@@ -13,6 +13,7 @@ import type { Played } from "@/lib/gameKinds";
 import type { Person } from "../client";
 import { Avatar } from "../ui";
 import { Confetti } from "../Confetti";
+import { WinParty } from "./WinParty";
 import { useSounds } from "./Morris";
 
 const PIECE = ["/puli/goat.png", "/puli/tiger.png"];
@@ -165,6 +166,7 @@ export function PuliRoom({ g, me, busy, name, onMove, onRematch }: Props) {
 
       {done && (
         <div className="mt-3 text-center">
+          <WinParty gameId={g.id} won={won} emoji={mySide === 1 ? "🐯" : "🐐"} colors={["#f59e42", "#d9457f"]} line={reason} stake={g.stake ? `${themName} owes you: ${g.stake}` : null} again={{ label: mySide === 0 ? "Rematch as the tigers 🐯" : "Rematch as the goats 🐐", onClick: () => onRematch(mySide === 0 ? "tigers" : "goats") }} busy={busy} />
           {won ? (
             <div className="pop-in relative rounded-[24px] px-5 py-5 text-white" style={{ background: "linear-gradient(145deg,#f59e42,#e2508a)" }}>
               <p className="text-[48px] leading-none">{mySide === 1 ? "🐯" : "🐐"}</p>

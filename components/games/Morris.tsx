@@ -13,6 +13,7 @@ import type { Played } from "@/lib/gameKinds";
 import type { Person } from "../client";
 import { Avatar } from "../ui";
 import { Confetti } from "../Confetti";
+import { WinParty } from "./WinParty";
 
 /** White and orange pieces, round and smooth, drawn once as pictures (light to show, same on every screen). */
 const COIN = ["/morris/white.png", "/morris/orange.png"];
@@ -217,6 +218,7 @@ export function MorrisRoom({ g, me, busy, name, onMove, onRematch }: Props) {
 
       {done && (
         <div className="mt-3 text-center">
+          <WinParty gameId={g.id} won={won} colors={["#f59e42", "#d9457f"]} line={reason} stake={g.stake ? `${themName} owes you: ${g.stake}` : null} again={{ label: "Play again 🔁", onClick: onRematch }} busy={busy} />
           {won ? (
             <div className="pop-in relative rounded-[24px] px-5 py-5 text-white" style={{ background: "linear-gradient(145deg,#f59e42,#e2508a)" }}>
               <p className="text-[48px] leading-none">🏆</p>
